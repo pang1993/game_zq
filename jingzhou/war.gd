@@ -44,8 +44,9 @@ func _init(network,side=2):
 		"armies":[],"events":[],"recruited":[]}
 	log_event("统领%s军，夺取沿江九处据点。"%LORD[side])
 
-func date_text():
-	return "第 %d 日  %02d时"%[s.tick/DAY+1,(s.tick%DAY)/10]
+func date_text(offset=0):
+	var tick=s.tick+offset
+	return "第 %d 日  %02d:%02d"%[tick/DAY+1,tick%DAY/10,tick%10*6]
 
 func log_event(message):
 	s.events.push_front("%d日  %s"%[s.tick/DAY+1,message])
@@ -95,8 +96,67 @@ func recruit(i,side):
 	log_event("%s征兵 %d 人。"%[SITES[i][0],limits[0]])
 	return true
 
-func supply(path,men):
-	return ceili(men*(0.022+routes.travel(path)*0.00048))
+func supply(path,men,urgent=false):
+	return ceili(men*(0.022+routes.travel(path)*0.00048))*(2 if urgent else 1)
+
+func capacity(at):
+	return maxi(0,int((s.men[at]-10)/10)*10)
+
+# Limit a suggested order by both the garrison reserve and grain on hand.
+func affordable(path,urgent=false):
+	var at=path[0]
+	var low=0
+	var high=capacity(at)/10
+	while low<high:
+		var mid=(low+high+1)/2
+		if supply(path,mid*10,urgent)<=s.grain[at]:
+			low=mid
+		else:
+			high=mid-1
+	return low*10
+
+# An intermediate post can fall while the column is on the move.
+# Forecast the first actual contact, even on a former friendly route.
+func threats():
+	var result=[]
+	for order in s.armies:
+		if order.side==s.player or order.men==0:
+			continue
+		var eta=-order.elapsed
+		for k in range(order.leg+1,order.path.size()):
+			var at=order.path[k]
+			eta+=routes.duration(order.path[k-1],at,order.get("urgent",false))
+			if s.owners[at]==order.side:
+				continue
+			if s.owners[at]==s.player:
+				result.append({"order":order,"at":at,"eta":eta,"path":order.path.slice(order.leg,k+1)})
+			break
+	result.sort_custom(func(a,b):return a.eta<b.eta if a.eta!=b.eta else a.order.id<b.order.id)
+	return result
+
+func relief(at):
+	var result=[]
+	if s.owners[at]!=s.player:
+		return result
+	for i in SITES.size():
+		if i==at or s.owners[i]!=s.player or capacity(i)==0 or not officers(i):
+			continue
+		var path=routes.find(i,at,s.owners)
+		if not path or not affordable(path):
+			continue
+		result.append({"origin":i,"normal":routes.travel(path),"urgent":routes.travel(path,true),
+			"limit":affordable(path,true)})
+	result.sort_custom(func(a,b):return a.normal<b.normal)
+	return result
+
+func intercept_target(alert):
+	if alert.path.size()!=2 or routes.afloat(alert.path[0],alert.at):
+		return -1
+	var origin=alert.path[0]
+	var path=routes.find(alert.at,origin,s.owners)
+	if s.owners[origin]==s.player or path!=[alert.at,origin] or not officers(alert.at) or not affordable(path):
+		return -1
+	return origin
 
 func attack(h,men):
 	return roundi(men*(0.82+HERO[h].force*0.0046))
@@ -107,18 +167,18 @@ func defense(at):
 		bonus=maxf(bonus,HERO[h].guard*0.001)
 	return roundi(s.men[at]*([1.09,1.29,1.0][SITES[at][1]]+bonus))
 
-func dispatch(side,a,b,h,men,cargo=0):
+func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	if pending or s.outcome!=0 or a<0 or a>=9 or s.owners[a]!=side or h not in officers(a):
 		return false
 	var path=routes.find(a,b,s.owners)
-	if path.is_empty() or cargo<0:
+	if path.is_empty() or cargo<0 or (urgent and (men==0 or s.owners[b]!=side)):
 		return false
 	if men==0:
 		if s.owners[b]!=side or cargo!=0:
 			return false
 	elif men<10 or men>s.men[a]-10 or men%10!=0:
 		return false
-	var cost=supply(path,men)
+	var cost=supply(path,men,urgent)
 	if s.grain[a]<cost+cargo:
 		return false
 	s.serial+=1
@@ -126,18 +186,16 @@ func dispatch(side,a,b,h,men,cargo=0):
 	s.men[a]-=men
 	s.station[h]=-1
 	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
-		"hero":h,"men":men,"cargo":cargo})
+		"hero":h,"men":men,"cargo":cargo,"urgent":urgent})
 	var action="率 %d 人"%men if men else "奉调"
-	log_event("%s%s从%s前往%s。"%[HERO[h].name,action,SITES[a][0],SITES[b][0]])
+	log_event("%s%s从%s%s%s。"%[HERO[h].name,action,SITES[a][0],"驰援" if urgent else "前往",SITES[b][0]])
 	return true
 
 func remaining(order):
-	return routes.travel(order.path.slice(order.leg))-order.elapsed
+	return routes.travel(order.path.slice(order.leg),order.get("urgent",false))-order.elapsed
 
 func progress(order):
-	var a=order.path[order.leg]
-	var b=order.path[order.leg+1]
-	return (order.elapsed+carry/TICK)/routes.duration(a,b)
+	return (order.elapsed+carry/TICK)/routes.leg_duration(order)
 
 func shelter(side,at):
 	var choice=-2
@@ -272,7 +330,7 @@ func resolve():
 				continue
 			if other.path[other.leg]!=b or other.path[other.leg+1]!=a:
 				continue
-			if order.elapsed+other.elapsed<routes.duration(a,b):
+			if not routes.crossed(order,other):
 				continue
 			meet(order,b,other)
 			if pending:
@@ -282,7 +340,7 @@ func resolve():
 	for order in s.armies.duplicate():
 		var a=order.path[order.leg]
 		var b=order.path[order.leg+1]
-		if order.elapsed<routes.duration(a,b):
+		if order.elapsed<routes.leg_duration(order):
 			continue
 		if order.leg+2<order.path.size() and s.owners[b]==order.side:
 			order.leg+=1
@@ -371,13 +429,18 @@ func finish_tick():
 		if side!=s.player and s.tick>=246+side*32 and (s.tick-246-side*32)%144==0:
 			computer(side)
 
-func advance(seconds):
+func advance(seconds,watch=false):
 	carry+=seconds
 	while not pending and carry>=TICK and s.outcome==0:
 		carry-=TICK
+		var serial=s.serial
 		step()
+		if watch and s.serial!=serial and threats().any(func(a):return a.order.id>serial):
+			carry=0.0
+			return true
 	if pending or s.outcome!=0:
 		carry=0.0
+	return false
 
 func save(path=SLOT):
 	var file=FileAccess.open(path,FileAccess.WRITE)
@@ -441,7 +504,9 @@ func valid_save(data):
 				return false
 			if k>0 and at not in routes.links[o.path[k-1]]:
 				return false
-		if o.elapsed>=routes.duration(o.path[o.leg],o.path[o.leg+1])+int(data.get("in_contact")==true):
+		if typeof(o.get("urgent",false))!=TYPE_BOOL or (o.get("urgent",false) and o.men==0):
+			return false
+		if o.elapsed>=routes.leg_duration(o)+int(data.get("in_contact")==true):
 			return false
 		marching[o.hero]=o.id
 	for h in HERO.size():

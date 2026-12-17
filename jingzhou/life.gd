@@ -225,7 +225,7 @@ func troops(orders,partial):
 		var b=order.path[order.leg+1]
 		var km=routes.lengths[Vector2i(a,b)]
 		var aboard=routes.afloat(a,b)
-		var t=(order.elapsed+partial)/routes.duration(a,b)
+		var t=(order.elapsed+partial)/routes.leg_duration(order)
 		for kind in [group.men,group.ships]:
 			var ship_group=kind==group.ships
 			for j in kind.size():

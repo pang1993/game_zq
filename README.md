@@ -1,16 +1,16 @@
-# 荆州风云 V0.5.5
+# 荆州风云 V0.5.6
 
 在夔门至江陵的 3D 地图上，选择刘备、孙权或曹操，指挥麾下四将，统一沿江九处据点。战局与峡江巡游共用一张地图。山川取自现代地形，城关、港口与三方部署按玩法设计，详见[地理来源](gorge/SOURCES.md)。
 
-![关羽率军突阵](previews/lead-v055.png)
+![当阳告急，江陵援军能否赶上](previews/intel-v056.png)
 
-[开发路线与远景](ROADMAP.md) · [第一仗怎么打](#3d-战场) · [游戏测试](#游戏测试)
+[当阳救援试玩](#当阳救援) · [开发路线与远景](ROADMAP.md) · [第一仗怎么打](#3d-战场) · [游戏测试](#游戏测试)
 
 ## 启动
 
 在 Mac 上双击「启动游戏.command」，或在项目目录运行 `godot --path .`。启动后直接进入三方选势力界面，点击主公或按 **1 / 2 / 3** 开局。已有存档时可以点右上方「继续战局」。游戏离线运行，依赖本机 Godot 4 和中文字体，已在 macOS 与 Godot 4.7.2 上验证。
 
-[三方开局](previews/school-v055.png) · [军令](previews/order-v052.png) · [驿道行军](previews/march-v050.png) · [峡江船队](previews/fleet-v050.png) · [夜行](previews/night-v050.png) · [统一荆州](previews/end-v051.png)
+[三方开局](previews/school-v055.png) · [军令](previews/urgent-v056.png) · [驿道行军](previews/march-v050.png) · [峡江船队](previews/fleet-v050.png) · [夜行](previews/night-v050.png) · [统一荆州](previews/end-v051.png)
 
 ## 开局与用兵
 
@@ -28,6 +28,19 @@
 
 macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可继续读取 V0.5.0 的荆州进度。新开一局不会自动覆盖存档。
 
+## 当阳救援
+
+1. 按 **3** 选曹操，再按 **3** 开四倍速。先不征兵、不出征，第二日 03:48 周瑜从夷陵率 300 人袭当阳。地图会标红进军路线并自动暂停。
+2. 点击右上方的红色预警或按 **J**。在「前线军情」里查看各地驻军、粮草、驻将和相邻敌军。点据点可切换防区，点「定位」可返回地图近观。多支来军可逐支查看，筛选和时间比较以最先抵达的敌军为准。
+3. 点击江陵一行的「急行」，调整兵力后按回车。按默认的 360 人出发，曹仁将在 14:18 抵达，当阳守军增至 590 人。周瑜预计 15:06 到达。普通行军要到 17:42 才能赶到。
+4. 也可从当阳选择「驿道拦截」，在路上先迎战周瑜。拦截会抽走城内驻军，胜后余兵将继续攻向夷陵。水路来敌须在岸上迎击。
+
+急行只用于带兵增援己方据点。每段耗时取普通行军的 75%，向上取整到 0.1 小时。出发时扣双倍行军粮，随军运送的粮草另计。沿途失守或发生遭遇战会改变结果。同一时刻抵达的部队按出发顺序处理，接警后派出的援军须早于敌军到达才能赶上第一战。
+
+打开军情页会暂停计时。右上角的「遇袭自动暂停」默认开启，可在本次启动内关闭。关闭后仍会显示预警。
+
+[地图预警](previews/warning-v056.png) · [驰援军令](previews/urgent-v056.png)
+
 ## 3D 战场
 
 ### 直接试玩南津关
@@ -38,7 +51,7 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 2. 再战时保持默认布阵，等敌方中军从「坚守」改为「齐射」，再按 **T**。可以暂停下令，恢复后看冲击和战报。
 3. 换边试试程普。看到对方亮出突阵后，选对应一路施放铁壁。过早施放会让对手等到铁壁失效。
 
-[演武布阵](previews/lesson-v055.png) · [两军将技](previews/skills-v055.png) · [南翼骑兵](previews/horse-v055.png) · [击穿箭阵](previews/break-v055.png) · [开场强攻战报](previews/lesson-report-v055.png) · [伺机突阵战报](previews/success-v055.png)
+[关羽率军突阵](previews/lead-v055.png) · [演武布阵](previews/lesson-v055.png) · [两军将技](previews/skills-v055.png) · [南翼骑兵](previews/horse-v055.png) · [击穿箭阵](previews/break-v055.png) · [开场强攻战报](previews/lesson-report-v055.png) · [伺机突阵战报](previews/success-v055.png)
 
 ### 战役中出兵
 
@@ -101,6 +114,8 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 
 ### 游戏测试
 
+- `godot --headless --path . --script tests/front.gd` 验证电脑发兵、精确到达时间、同刻交战、跨段急行、驿道拦截与旧存档。
+- `godot --path . --script tests/front_ui.gd` 验证多路预警与定位、四倍速暂停、援军筛选、拦截军令和实际入战兵力。
 - `godot --headless --path . --script tests/tactics.gd` 对照演武三种打法，验证兵种、技能、冷却、反制及无将驻守。
 - `godot --path . --script tests/drill.gd` 验证演武换边、鼠标与键盘下令、技能特效、重试和不写存档。
 - `godot --path . --script tests/legion.gd` 检查山坡树根、地表贴图、十二将的武器与旗号、主将跟拍与特写、步阵、火光、战损动画、混音、暂停、静音和无将驻守。

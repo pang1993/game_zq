@@ -1,0 +1,105 @@
+extends "res://tests/jingzhou.gd"
+
+func invasion(routes):
+	var w=War.new(routes,2)
+	w.interactive=true
+	check(w.dispatch(1,5,8,4,300),"Zhou Yu marches")
+	return w
+
+func run():
+	var view=preload("res://gorge/panorama.gd").new()
+	root.add_child(view)
+	view.setup()
+	var routes=preload("res://jingzhou/routes.gd").new(view.region)
+	var w=War.new(routes,2)
+	w.interactive=true
+	check(w.advance(230*War.TICK,true),"auto pause before overshooting")
+	check(w.s.tick==278 and w.carry==0.0,"stop on first enemy departure")
+	var alert=w.threats().front()
+	check(alert.at==8 and alert.order.hero==4 and alert.order.men==300 and alert.eta==113,"real AI attack on Dangyang")
+	check(w.date_text(alert.eta)=="第 2 日  15:06" and w.date_text(105)=="第 2 日  14:18","precise arrival clock")
+	check(w.intercept_target(alert)==5,"intercept from the garrison")
+	check(not w.advance(War.TICK,true) and w.threats()[0].eta==112,"resume without repeated alerts")
+	w=War.new(routes,2)
+	check(not w.advance(230*War.TICK) and w.s.tick>278,"watch optional")
+	w=invasion(routes)
+	var options=w.relief(8)
+	check(options.size()==1 and options[0].origin==7,"only connected friendly reserve")
+	check(options[0].urgent==105 and options[0].normal==139,"rescue window")
+	check(w.supply([7,8],200,true)==36 and w.supply([7,8],200)==18,"double cost")
+	check(not w.dispatch(2,7,8,8,0,0,true) and not w.dispatch(2,7,6,8,200,0,true),"only friendly reinforcement")
+	w.s.grain[7]=35
+	check(not w.dispatch(2,7,8,8,200,0,true) and w.relief(8)[0].limit==190,"respect grain")
+	w.s.grain[7]=1
+	check(w.relief(8)[0].limit==0,"ordinary march still affordable")
+	w.s.grain[7]=0
+	check(not w.relief(8),"no grain")
+	w.s.grain[7]=175
+	check(w.dispatch(2,7,8,8,200,10,true) and w.s.grain[7]==129,"cargo charged only once")
+	for i in 60: w.step()
+	check(w.remaining(w.s.armies[1])==45 and is_equal_approx(w.progress(w.s.armies[1]),60.0/105),"position and timing")
+	var file=OS.get_temp_dir().path_join("march-%d.dat"%Time.get_ticks_usec())
+	w.s.armies[0].erase("urgent")
+	check(w.save(file),"mixed save")
+	w=War.new(routes,2)
+	w.interactive=true
+	check(w.restore(file) and w.threats()[0].eta==53 and w.remaining(w.s.armies[1])==45,"legacy and urgent orders")
+	DirAccess.remove_absolute(file)
+	var invalid=w.s.duplicate(true)
+	invalid.armies[1].urgent=1
+	check(not w.valid_save(invalid),"invalid march mode")
+	for i in 44: w.step()
+	check(w.s.men[8]==230,"not a tick early")
+	w.step()
+	check(w.s.men[8]==430 and w.s.grain[8]==150 and w.s.station[8]==8,"arrive on time")
+	for i in 8: w.step()
+	check(w.pending.men==[300,430] and w.fast_result().winner==1,"reinforcement flips battle")
+	w=invasion(routes)
+	w.dispatch(2,7,8,8,200)
+	for i in 113: w.step()
+	check(w.pending.men==[300,230] and w.fast_result().winner==0,"ordinary march too late")
+	w=invasion(routes)
+	for i in 8: w.step()
+	w.dispatch(2,7,8,8,200,0,true)
+	for i in 105: w.step()
+	check(w.pending.men==[300,230],"earlier departure wins tie")
+	w=invasion(routes)
+	check(w.dispatch(2,8,5,10,180),"intercept")
+	for i in 56: w.step()
+	check(not w.pending,"before road encounter")
+	w.step()
+	check(w.pending.kind==3 and w.pending.men==[300,180],"road encounter before siege")
+	w=War.new(routes,2)
+	w.dispatch(1,6,7,7,100)
+	check(w.intercept_target(w.threats()[0])==-1,"no interception on river")
+	w=War.new(routes,2)
+	w.dispatch(1,4,8,6,100)
+	check(w.threats()[0].eta==141,"multi-leg forecast")
+	w.s.owners[5]=2
+	check(w.threats()[0].at==5 and w.threats()[0].eta==28,"new front stops column")
+	w.s.owners[5]=0
+	check(not w.threats(),"third faction blocks threat")
+	w=War.new(routes,2)
+	w.dispatch(2,7,8,8,200,0,true)
+	w.s.owners[8]=1
+	w.s.station[4]=8
+	w.dispatch(1,8,7,4,120)
+	w.interactive=true
+	for i in 59: w.step()
+	check(not w.pending,"unequal march before crossing")
+	w.step()
+	check(w.pending.kind==3,"unequal march crossing")
+	# A two-leg urgent march rounds each segment, not the grand total.
+	w=War.new(routes,0)
+	check(w.dispatch(0,3,1,0,150,10,true),"urgent upriver")
+	var ticks=ceili(83*0.75)+ceili(103*0.75)
+	check(w.remaining(w.s.armies[0])==ticks,"round each segment up")
+	for i in 63: w.step()
+	check(w.s.armies[0].leg==1 and w.remaining(w.s.armies[0])==78,"intermediate stop")
+	for i in 78: w.step()
+	check(not w.s.armies and w.s.men[1]==240 and w.s.grain[1]==92,"arrive upriver with cargo")
+	w=invasion(routes)
+	w.dispatch(1,6,8,7,70)
+	check(w.threats().size()==2 and w.threats().front().order.hero==7,"prioritize earliest attack")
+	print("Front: %d checks, %d errors"%[checks,errors])
+	quit(1 if errors else 0)

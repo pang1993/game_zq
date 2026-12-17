@@ -25,9 +25,19 @@ func afloat(a,b):
 	return a!=8 and b!=8
 
 # Campaign clock uses tenths of an hour. Allow time to muster at each stop.
-func duration(a,b):
+func duration(a,b,urgent=false):
 	var speed=(6.7 if a<b else 5.1) if afloat(a,b) else 4.7
-	return 13+ceili(10.0*lengths[Vector2i(a,b)]/speed)
+	var ticks=13+ceili(10.0*lengths[Vector2i(a,b)]/speed)
+	return ceili(ticks*0.75) if urgent else ticks
+
+func leg_duration(order):
+	return duration(order.path[order.leg],order.path[order.leg+1],order.get("urgent",false))
+
+# Relative progress matters when one column is on a forced march.
+func crossed(first,second):
+	var t1=leg_duration(first)
+	var t2=leg_duration(second)
+	return first.elapsed*t2+second.elapsed*t1>=t1*t2
 
 func sample(a,b,ratio):
 	var t=clampf(ratio,0,1)
@@ -65,10 +75,10 @@ func find(a,b,owner):
 					open.append(n)
 	return []
 
-func travel(path):
+func travel(path,urgent=false):
 	var total=0
 	for j in range(1,path.size()):
-		total+=duration(path[j-1],path[j])
+		total+=duration(path[j-1],path[j],urgent)
 	return total
 
 func mode(path):

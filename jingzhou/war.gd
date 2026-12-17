@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Works=preload("res://jingzhou/works.gd")
 const Region=preload("res://gorge/region.gd")
 const SITES=Region.SITES
 const LORD=["刘备","孙权","曹操"]
@@ -34,7 +35,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":1,"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":2,"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -59,15 +60,73 @@ func officers(at):
 			result.append(h)
 	return result
 
+func building_bonus(i,kind):
+	if i not in s.cities:
+		return 0
+	return s.cities[i].levels[kind]*Works.TYPES[kind].gain
+
+func build_reason(i,kind,side):
+	if pending or s.outcome or i not in s.cities or s.owners[i]!=side or kind<0 or kind>=Works.TYPES.size():
+		return "仅可建设己方城池"
+	var city=s.cities[i]
+	if city.kind>=0:
+		return "已有工程在建"
+	if city.levels[kind]>=Works.MAX_LEVEL:
+		return "已至最高级"
+	var cost=Works.quote(city,kind)
+	if s.money[i]<cost.money or s.grain[i]<cost.grain:
+		return "钱粮不足"
+	return ""
+
+func build(i,kind,side):
+	if build_reason(i,kind,side)!="":
+		return false
+	var city=s.cities[i]
+	var cost=Works.quote(city,kind)
+	s.money[i]-=cost.money
+	s.grain[i]-=cost.grain
+	city.kind=kind
+	city.due=s.tick+cost.ticks
+	if side==s.player:
+		log_event("%s兴建%s，预计%s完工。"%[SITES[i][0],Works.TYPES[kind].name,date_text(cost.ticks)])
+	return true
+
+func finish_works():
+	for i in s.cities:
+		var city=s.cities[i]
+		if city.kind<0 or city.due>s.tick:
+			continue
+		var kind=city.kind
+		city.levels[kind]+=1
+		city.kind=-1
+		city.due=0
+		if s.owners[i]==s.player:
+			log_event("%s%s完工，升至 %d 级。"%[SITES[i][0],Works.TYPES[kind].name,city.levels[kind]])
+
+# Keep one levy and marching provisions in reserve. AI pays the same prices.
+func computer_build(i,side):
+	if i not in s.cities or s.cities[i].kind>=0:
+		return
+	var frontier=routes.links[i].any(func(j):return s.owners[j]!=side)
+	var priorities=[Works.WALL,Works.BARRACKS,Works.MARKET,Works.FARM] if frontier else [Works.MARKET,Works.FARM,Works.BARRACKS,Works.WALL]
+	if s.grain[i]<100:
+		priorities.push_front(Works.FARM)
+	for kind in priorities:
+		var cost=Works.quote(s.cities[i],kind)
+		if s.money[i]>=cost.money+40 and s.grain[i]>=cost.grain+60 and build(i,kind,side):
+			return
+
 func income(i):
 	var kind=SITES[i][1]
 	# Grain from surrounding villages, taxes from households and harbour trade.
 	var pop=s.people[i]
-	return [6+int(pop/230)+[10,2,4][kind],4+int(pop/240)+[6,0,14][kind]]
+	var food=6+int(pop/230)+[10,2,4][kind]+building_bonus(i,Works.FARM)
+	var tax=4+int(pop/240)+[6,0,14][kind]+building_bonus(i,Works.MARKET)
+	return [food,tax]
 
 func levy(i):
 	if SITES[i][1]==Region.CITY:
-		return [RECRUIT,40,12]
+		return [RECRUIT+building_bonus(i,Works.BARRACKS),40,12+4*s.cities[i].levels[Works.BARRACKS]]
 	# A faction isolated from every city can still muster a small militia.
 	for j in 9:
 		if s.owners[i]==s.owners[j] and SITES[j][1]==Region.CITY:
@@ -161,11 +220,12 @@ func intercept_target(alert):
 func attack(h,men):
 	return roundi(men*(0.82+HERO[h].force*0.0046))
 
-func defense(at):
+func defense(at,extra_wall=0):
 	var bonus=0.0
 	for h in officers(at):
 		bonus=maxf(bonus,HERO[h].guard*0.001)
-	return roundi(s.men[at]*([1.09,1.29,1.0][SITES[at][1]]+bonus))
+	var wall=building_bonus(at,Works.WALL)+extra_wall*Works.TYPES[Works.WALL].gain
+	return roundi(s.men[at]*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
 
 func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	if pending or s.outcome!=0 or a<0 or a>=9 or s.owners[a]!=side or h not in officers(a):
@@ -286,6 +346,10 @@ func apply_battle(result):
 	s.grain[b]+=order.cargo
 	if victor==0:
 		var displaced=officers(b)
+		# Finished improvements stay with the city. Interrupted work is lost.
+		if b in s.cities:
+			s.cities[b].kind=-1
+			s.cities[b].due=0
 		s.owners[b]=order.side
 		s.men[b]=left[0]
 		s.station[h]=b
@@ -373,6 +437,7 @@ func computer(side):
 			continue
 		if s.men[i]<360:
 			recruit(i,side)
+		computer_build(i,side)
 		var available=officers(i)
 		if available.is_empty() or s.men[i]<80:
 			continue
@@ -415,6 +480,8 @@ func step():
 	if pending or s.outcome!=0:
 		return
 	s.tick+=1
+	# Buildings finished at midnight or enemy arrival count immediately.
+	finish_works()
 	if s.tick%DAY==0:
 		daily()
 	for order in s.armies:
@@ -431,8 +498,9 @@ func finish_tick():
 
 func advance(seconds,watch=false):
 	carry+=seconds
-	while not pending and carry>=TICK and s.outcome==0:
-		carry-=TICK
+	# Repeated subtraction of 0.15 can leave a whole tick just below the threshold.
+	while not pending and carry+1e-9>=TICK and s.outcome==0:
+		carry=maxf(0.0,carry-TICK)
 		var serial=s.serial
 		step()
 		if watch and s.serial!=serial and threats().any(func(a):return a.order.id>serial):
@@ -460,6 +528,10 @@ func restore(path=SLOT):
 	if file==null:
 		return false
 	var data=file.get_var()
+	file.close()
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==1 and not data.has("cities"):
+		data.version=2
+		data.cities=Works.initial()
 	if not valid_save(data):
 		return false
 	s=data
@@ -470,11 +542,13 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=1 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=2 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
 			return false
+	if not Works.valid(data.cities,data.tick):
+		return false
 	for key in ["owners","men","grain","money","people","station"]:
 		if data[key].size()!=s[key].size():
 			return false

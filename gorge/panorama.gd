@@ -15,6 +15,7 @@ var reflection=preload("res://gorge/reflection.gd").new()
 var boat
 var harbours=[]
 var flags=[]
+var towns={}
 var eye=Vector2.ZERO
 var yaw=0.0
 var pitch=deg_to_rad(51)
@@ -75,6 +76,20 @@ func setup():
 	contact.position.z=-1
 	reset()
 
+func add_pole(g,pole):
+	g.box(Vector3(pole.x,pole.y*0.5,pole.z),Vector3(0.032,pole.y,0.032),Color("4c2e1d"))
+	g.crown(pole,0.046,0.104,Color("ffd785"))
+
+func update_town(i,levels):
+	var town=towns[i]
+	if levels==town.levels:
+		return
+	var g=Settlement.new()
+	g.town(i,levels)
+	add_pole(g,town.pole)
+	town.model.mesh=g.mesh()
+	town.levels=levels.duplicate()
+
 func create_sites():
 	for i in SITES.size():
 		var kind=SITES[i][1]
@@ -97,9 +112,10 @@ func create_sites():
 			if i==6:
 				sailing_ship(g,Vector3(2.285,-0.297,1.243),0.379,PI/2)
 			pole=Vector3(0.155,1.728,0.298)
-		g.box(Vector3(pole.x,pole.y*0.5,pole.z),Vector3(0.032,pole.y,0.032),Color("4c2e1d"))
-		g.crown(pole,0.046,0.104,Color("ffd785"))
+		add_pole(g,pole)
 		var model=g.build(world,region.masonry)
+		if kind==Region.CITY:
+			towns[i]={"model":model,"levels":[0,0,0,0],"pole":pole}
 		model.position=region.anchors[i]
 		model.rotation.y=region.site_rotation(i)
 		model.scale=Vector3.ONE*size_factor

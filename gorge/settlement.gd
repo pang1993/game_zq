@@ -129,7 +129,41 @@ func gate(p,w):
 	box(p+Vector3.UP*0.615*w,Vector3(1.008,0.067,0.558)*w,BASE)
 	pavilion(p+Vector3.UP*0.635*w,0.902*w,2,SLATE)
 
-func town(i):
+# Reserve the eastern plots for level one and mirror them west for level two.
+# Roll the underlying lot before choosing its use to keep adjacent homes stable.
+func city_lot(at,span,tile,layout,row,used):
+	if used.farm and row==3:
+		# Raised timber granaries with straw roofs.
+		box(at+Vector3.UP*0.047,Vector3(0.38,0.092,0.32),BASE)
+		for dx in [-0.091,0.091]:
+			var p=at+Vector3(dx,0.085,0)
+			box(p+Vector3.UP*0.16,Vector3(0.16,0.32,0.19),Color("bb844c"))
+			for h in [0.06,0.18,0.29]:
+				box(p+Vector3.UP*h,Vector3(0.172,0.021,0.20),TIMBER)
+			crown(p+Vector3.UP*0.32,0.157,0.14,Color("dfb560"),8)
+	elif used.market and row==5:
+		# A covered row of stalls and a striped awning over the counters.
+		var center=at-Vector3.BACK*0.052
+		house(center,0.346,Color("88463599"))
+		for j in 6:
+			var a=at+Vector3((j-3)*0.059,0.178,0.04)
+			var down=Vector3(0,-0.043,0.136)
+			var edge=Vector3.RIGHT*0.059
+			quad(a,a+edge,a+edge+down,a+down,Color("e6bf72") if j%2 else RED)
+		box(at+Vector3(0,0.043,0.131),Vector3(0.352,0.088,0.065),TIMBER)
+	elif used.barracks and row==2:
+		pavilion(at,0.406,1,SLATE)
+		for dx in [-0.159,0.159]:
+			var p=at+Vector3(dx,0,0.156)
+			box(p+Vector3.UP*0.354,Vector3(0.019,0.708,0.019),TIMBER)
+			crown(p+Vector3.UP*0.708,0.032,0.065,GOLD)
+			box(p+Vector3(0.075,0.53,0),Vector3(0.15,0.29,0.018),Color("a12d1c"))
+			box(p+Vector3(0.075,0.62,0),Vector3(0.15,0.033,0.023),Color("f0c878"))
+	else:
+		courtyard(at,span,tile,layout)
+
+func town(i,levels=[0,0,0,0]):
+	const Works=preload("res://jingzhou/works.gd")
 	var grand=i==7
 	var width=2.14 if grand else 1.88
 	var depth=1.62 if grand else 1.42
@@ -141,12 +175,19 @@ func town(i):
 	box(Vector3(0,0.073,0),Vector3(0.312,0.02,2*depth+0.42),Color("c0ac8e44"))
 	box(Vector3(0,0.071,0.496),Vector3(2*width,0.02,0.134),Color("b29c7844"))
 	for side in [-1,1]:
+		var tier=1 if side==1 else 2
+		var used={"farm":levels[Works.FARM]>=tier,"market":levels[Works.MARKET]>=tier,"barracks":levels[Works.BARRACKS]>=tier}
 		rampart(Vector3(side*width,0,0),Vector3.BACK,2*depth,0.414)
 		for end in [-1,1]:
 			rampart(Vector3(side*(width+0.36)*0.5,0,end*depth),Vector3.RIGHT,width-0.36,0.414)
 			var at=Vector3(side*width,0,end*depth)
 			box(at+Vector3.UP*0.224,Vector3(0.347,0.66,0.347),WALL)
-			pavilion(at+Vector3.UP*0.545,0.49,1,SLATE)
+			var fortified=levels[Works.WALL]>0
+			pavilion(at+Vector3.UP*0.545,0.56 if fortified else 0.49,2 if fortified else 1,SLATE)
+			if levels[Works.WALL]==2:
+				var post=Vector3(side*width*0.62,0,end*depth)
+				box(post+Vector3.UP*0.249,Vector3(0.36,0.60,0.313),WALL)
+				pavilion(post+Vector3.UP*0.549,0.454,1,SLATE)
 		gate(Vector3(0,0.083,side*depth),0.83)
 		# Narrow housing plots around a walled administrative quarter.
 		var columns=3 if grand else 2
@@ -163,7 +204,11 @@ func town(i):
 					continue
 				var at=Vector3(x+rng.randf_range(-0.017,0.017),0.086,z+rng.randf_range(-0.041,0.041))
 				var span=spacing*rng.randf_range(0.795,0.968)
-				courtyard(at,span,tile,rng.randi_range(0,3))
+				var layout=rng.randi_range(0,3)
+				if col==0:
+					city_lot(at,span,tile,layout,row,used)
+				else:
+					courtyard(at,span,tile,layout)
 		for j in 2:
 			house(Vector3(0.485*side,0.091,0.79+0.31*j),0.386,TILE)
 		box(Vector3(side*0.755,0.148,-0.385),Vector3(0.044,0.18,1.549),WALL)

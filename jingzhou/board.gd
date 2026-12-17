@@ -4,6 +4,7 @@ const War=preload("res://jingzhou/war.gd")
 const GUIDE=["据秭归守峡口，顺江争南津关","扼守夷陵，先取当阳或防守峡口","自江陵出发，经当阳进军夷陵"]
 const RATE=[1,2,4]
 var war
+var council=preload("res://jingzhou/council.gd").new()
 var panel="lords"
 var destination=-1
 var hero=-1
@@ -49,6 +50,8 @@ func open_tour():
 	reset_view()
 
 func paint_flags():
+	for i in war.s.cities:
+		view.update_town(i,war.s.cities[i].levels)
 	for i in SITES.size():
 		view.flags[i].set_shader_parameter("tint",War.COLOR[war.s.owners[i]])
 
@@ -242,7 +245,7 @@ func update_world(delta):
 			following=-1
 			paused=true
 		paint_flags()
-	if following>=0:
+	if following>=0 and panel!="city" and not (panel=="confirm" and previous_panel=="city"):
 		var order=current_order(following)
 		if order==null:
 			following=-1
@@ -307,6 +310,7 @@ func back():
 		"end": choose_lord()
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
+		"city": council.close(self)
 		"menu","target","log": panel=""
 		"help": panel="menu"
 		_: panel="menu"
@@ -321,6 +325,9 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel in ["","intel","city"] and event.keycode==KEY_I:
+		if panel=="city": back()
+		else: council.open(self)
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
@@ -459,6 +466,14 @@ func draw_pin(i):
 	if alerts.any(func(a):return a.at==i):
 		box(Rect2(x-3,rect.position.y,5,44),RED)
 		line(x,rect.end.y-1,rect.end.x,rect.end.y-1,DANGER,3)
+	if side==war.s.player and i in war.s.cities and panel=="":
+		var city=war.s.cities[i]
+		if city.kind>=0:
+			var duration=War.Works.quote(city,city.kind).ticks
+			var ratio=1.0-float(city.due-war.s.tick)/duration
+			line(x,rect.position.y,rect.end.x,rect.position.y,DEEP,4)
+			line(x,rect.position.y,x+ratio*w,rect.position.y,JADE,4)
+			diamond(x+ratio*w,rect.position.y,4,JADE)
 	bind_hit(rect,pick.bind(i))
 
 func route_line(path,tint):
@@ -574,16 +589,17 @@ func footer():
 	var terms=war.levy(i)
 	btn(Rect2(884,771,224,52),"征兵  +%d"%terms[0] if reason=="" else reason,recruit,2,own and reason=="","",17)
 	btn(Rect2(1119,771,287,52),("选择进军目标" if max_size()>0 else "调将回防") if own else "返回己方据点",target if own else home,1,not own or (not list.is_empty() and (max_size()>0 or s.owners.count(side)>1)),"",19)
-	var hint="征兵消耗 40 钱、12 粮。选择进军目标后可派将。"
-	if not own:
-		hint="敌方据点。请从己方驻有武将的据点出发。"
-	elif list.is_empty():
-		hint="无驻将，可从其他据点调兵进驻。"
-	elif s.men[i]<20:
-		hint="兵少时可单独调将。若仅剩关港，可招募 20 名乡勇。"
-	elif SITES[i][1]!=Region.CITY:
-		hint="招募乡勇消耗 18 钱、6 粮。" if terms else "关隘有防御加成，港口贸易收入更高。"
+	var hint="选择己方城池进行建设"
+	var has_city=s.cities.keys().any(func(n):return s.owners[n]==s.player)
+	if own and i in s.cities:
+		var city=s.cities[i]
+		hint="征兵耗 %d 钱、%d 粮"%[terms[1],terms[2]]
+		if city.kind>=0:
+			hint="%s在建  ·  余 %.1f 小时"%[War.Works.TYPES[city.kind].name,(city.due-s.tick)/10.0]
+	elif own:
+		hint="乡勇耗 18 钱、6 粮" if terms else "关港暂不能建设"
 	txt(hint,735,861,16,DIM)
+	btn(Rect2(959,839,216,43),"城池内政   I",council.open.bind(self),0,has_city,"",17)
 	btn(Rect2(1190,839,216,43),"前线军情   J",open_intel,1 if alerts else 0,true,"",17)
 
 func home():
@@ -741,8 +757,9 @@ func dialog_panel():
 	elif panel=="help":
 		label("荆州用兵",x,197,31)
 		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
+		lines.append("按 I 建设城池。城破后已建成果保留，在建工程中止。")
 		for i in lines.size():
-			txt(lines[i],x,263+i*45,18,PAPER)
+			txt(lines[i],x,253+i*43,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
 	else:
 		label("一统荆州" if war.s.outcome>0 else "兵败荆州",720,273,48,GOLD,1)
@@ -772,6 +789,9 @@ func _draw():
 			btn(Rect2(1271,28,137,46),"显示地名  H",toggle_labels,3,true,"",16)
 		return
 	alerts=war.threats()
+	if panel=="city":
+		council.draw(self)
+		return
 	if view.distance>80 and panel=="target":
 		for i in SITES.size():
 			if reachable(i) and i in life.routes.links[chosen_site]:
@@ -930,6 +950,8 @@ func front_detail():
 		names.append(War.HERO[h].name)
 	label(SITES[at][0],661,214,29,PAPER)
 	txt("防守 %d    /    驻将  %s"%[war.defense(at),"  ".join(names) if names else "无"],778,214,17,GOLD)
+	if at in war.s.cities:
+		btn(Rect2(1076,193,105,42),"内政  I",council.open.bind(self),0,true,"",16)
 	btn(Rect2(1192,193,122,42),"定位",locate_front,0,true,"",17)
 	var card=Rect2(662,256,652,128)
 	if incoming:
@@ -965,6 +987,13 @@ func front_detail():
 		var lead=reinforcements.front()
 		info="%d 支援军在途    /    %s率 %d 人先至，尚需 %.1f 小时"%[reinforcements.size(),War.HERO[lead.hero].name,lead.men,war.remaining(lead)/10.0]
 	txt(info,663,415,17,JADE if reinforcements else DIM)
+	if at in war.s.cities and war.s.cities[at].kind>=0:
+		var city=war.s.cities[at]
+		var ticks=city.due-war.s.tick
+		var status="%s  余 %.1f 时"%[War.Works.TYPES[city.kind].name,ticks/10.0]
+		if city.kind==War.Works.WALL and eta>=0:
+			status="城防完工后 %d"%war.defense(at,1) if ticks<=eta else "城防赶不上首战"
+		txt(status,1314,415,16,GOLD,2)
 	rule(662,444,652)
 	label("调兵驰援",662,480,22,PAPER)
 	txt("按首支敌军抵达时间比较" if incoming else "选择出发地与行军方式",793,481,16,DIM)

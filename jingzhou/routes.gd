@@ -1,0 +1,79 @@
+extends RefCounted
+
+# The seven consecutive river reaches follow the surveyed polyline.
+# Three post roads meet at Dangyang, site 8.
+var region
+var links=[]
+var lengths={}
+
+func _init(data):
+	region=data
+	for i in 9:
+		links.append([])
+	for i in 7:
+		connect_sites(i,i+1,region.station[i+1]-region.station[i])
+	for i in region.roads:
+		connect_sites(8,i,region.roads[i].get_baked_length())
+
+func connect_sites(a,b,km):
+	links[a].append(b)
+	links[b].append(a)
+	lengths[Vector2i(a,b)]=km
+	lengths[Vector2i(b,a)]=km
+
+func afloat(a,b):
+	return a!=8 and b!=8
+
+# Campaign clock uses tenths of an hour. Allow time to muster at each stop.
+func duration(a,b):
+	var speed=(6.7 if a<b else 5.1) if afloat(a,b) else 4.7
+	return 13+ceili(10.0*lengths[Vector2i(a,b)]/speed)
+
+func sample(a,b,ratio):
+	var t=clampf(ratio,0,1)
+	if afloat(a,b):
+		return region.river.sample_baked(lerpf(region.station[a],region.station[b],t))
+	var curve=region.roads[b if a==8 else a]
+	var p=curve.sample_baked(curve.get_baked_length()*(t if a==8 else 1.0-t))
+	p.y=region.ground(Vector2(p.x,p.z))
+	return p
+
+# Only friendly strongholds allow transit. A hostile site may be the
+# destination, but cannot be bypassed by issuing a longer order.
+func find(a,b,owner):
+	if a==b or a<0 or b<0 or a>=links.size() or b>=links.size():
+		return []
+	var cost={a:0}
+	var previous={}
+	var open=[a]
+	while not open.is_empty():
+		open.sort_custom(func(x,y): return cost[x]<cost[y])
+		var v=open.pop_front()
+		if v==b:
+			var path=[b]
+			while path[0]!=a:
+				path.push_front(previous[path[0]])
+			return path
+		for n in links[v]:
+			if n!=b and owner[n]!=owner[a]:
+				continue
+			var next=cost[v]+duration(v,n)
+			if next<cost.get(n,INF):
+				cost[n]=next
+				previous[n]=v
+				if n not in open:
+					open.append(n)
+	return []
+
+func travel(path):
+	var total=0
+	for j in range(1,path.size()):
+		total+=duration(path[j-1],path[j])
+	return total
+
+func mode(path):
+	var land=8 in path
+	var water=false
+	for j in range(1,path.size()):
+		water=water or afloat(path[j-1],path[j])
+	return ("水陆联运" if water else "驿道") if land else "江运"

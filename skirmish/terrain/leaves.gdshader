@@ -1,0 +1,27 @@
+shader_type spatial;
+render_mode cull_disabled, ambient_light_disabled, specular_disabled;
+uniform sampler2D sprig : filter_linear_mipmap, repeat_disable;
+varying float sky;
+varying float bark;
+varying vec3 here;
+void vertex() {
+	here=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	bark=step(UV.x,-0.5);
+	float wind=sin(1.63*TIME+here.x*0.63+here.z*0.317)+0.44*sin(2.6*TIME+here.z);
+	VERTEX.x+=wind*VERTEX.y*0.009;
+	sky=clamp(VERTEX.y*0.79+0.3,0.0,1.0);
+}
+void fragment(){
+	vec4 leaf=texture(sprig,UV);
+	if (bark<0.5 && leaf.a<0.31) discard;
+	vec3 wood=vec3(0.247,0.178,0.12)*(0.85+0.21*sin(here.x*53.+here.z*64.));
+	vec3 blade=COLOR.rgb*(0.55+leaf.r*1.17);
+	float haze=0.78*smoothstep(33.,144.,-VERTEX.z);
+	ALBEDO=mix(wood,blade,(1.-bark)*leaf.g)*(1.-haze);
+	EMISSION=vec3(0.63,0.697,0.701)*haze;
+}
+void light(){
+	float side=abs(dot(NORMAL,LIGHT));
+	vec3 sun=vec3(0.971,0.818,0.573)*(0.51+0.49*side)*ATTENUATION;
+	DIFFUSE_LIGHT+=vec3(0.49,0.575,0.63)+sun*sky;
+}

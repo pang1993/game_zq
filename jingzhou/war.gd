@@ -1,0 +1,453 @@
+extends RefCounted
+
+const Region=preload("res://gorge/region.gd")
+const SITES=Region.SITES
+const LORD=["刘备","孙权","曹操"]
+const SEAL=["刘","孙","曹"]
+const COLOR=[Color("25785a"),Color("b34b31"),Color("325d96")]
+const HOME=[3,5,7]
+# Slot order is part of the save format. Four officers per faction.
+const HERO=[
+	{"name":"关羽","portrait":3,"force":98,"guard":85},
+	{"name":"刘备","portrait":2,"force":75,"guard":74},
+	{"name":"张飞","portrait":0,"force":97,"guard":82},
+	{"name":"赵云","portrait":12,"force":96,"guard":89},
+	{"name":"周瑜","portrait":25,"force":78,"guard":72},
+	{"name":"黄盖","portrait":27,"force":88,"guard":85},
+	{"name":"程普","portrait":26,"force":84,"guard":85},
+	{"name":"韩当","portrait":28,"force":83,"guard":78},
+	{"name":"曹仁","portrait":7,"force":85,"guard":94},
+	{"name":"曹操","portrait":6,"force":77,"guard":75},
+	{"name":"夏侯惇","portrait":4,"force":91,"guard":84},
+	{"name":"典韦","portrait":14,"force":97,"guard":83},
+]
+const SLOT="user://jingzhou_050.dat"
+const DAY=240
+const TICK=0.15
+const RECRUIT=50
+var routes
+var s
+var carry=0.0
+var pending={}
+var interactive=false
+
+func _init(network,side=2):
+	routes=network
+	s={
+		"version":1,"player":side,"tick":80,"outcome":0,"serial":0,
+		"owners":[0,0,0,0,1,1,1,2,2],
+		"men":[80,90,130,420,140,430,160,490,230],
+		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
+		"grain":[48,82,90,160,64,165,95,175,140],
+		"money":[30,55,50,150,40,145,70,150,100],
+		"station":[3,3,2,1,5,5,4,6,7,7,8,8],
+		"armies":[],"events":[],"recruited":[]}
+	log_event("统领%s军，夺取沿江九处据点。"%LORD[side])
+
+func date_text():
+	return "第 %d 日  %02d时"%[s.tick/DAY+1,(s.tick%DAY)/10]
+
+func log_event(message):
+	s.events.push_front("%d日  %s"%[s.tick/DAY+1,message])
+	s.events.resize(mini(30,s.events.size()))
+
+func officers(at):
+	var result=[]
+	for h in HERO.size():
+		if s.station[h]==at:
+			result.append(h)
+	return result
+
+func income(i):
+	var kind=SITES[i][1]
+	# Grain from surrounding villages, taxes from households and harbour trade.
+	var pop=s.people[i]
+	return [6+int(pop/230)+[10,2,4][kind],4+int(pop/240)+[6,0,14][kind]]
+
+func levy(i):
+	if SITES[i][1]==Region.CITY:
+		return [RECRUIT,40,12]
+	# A faction isolated from every city can still muster a small militia.
+	for j in 9:
+		if s.owners[i]==s.owners[j] and SITES[j][1]==Region.CITY:
+			return []
+	return [20,18,6]
+
+func recruit_reason(i):
+	var limits=levy(i)
+	if pending or s.outcome!=0 or not limits:
+		return "仅城池征兵"
+	if i in s.recruited:
+		return "今日已征"
+	if s.money[i]<limits[1] or s.grain[i]<limits[2] or s.people[i]<240+limits[0]:
+		return "钱粮或人口不足"
+	return ""
+
+func recruit(i,side):
+	if s.owners[i]!=side or recruit_reason(i)!="":
+		return false
+	var limits=levy(i)
+	s.money[i]-=limits[1]
+	s.grain[i]-=limits[2]
+	s.people[i]-=limits[0]
+	s.men[i]+=limits[0]
+	s.recruited.append(i)
+	log_event("%s征兵 %d 人。"%[SITES[i][0],limits[0]])
+	return true
+
+func supply(path,men):
+	return ceili(men*(0.022+routes.travel(path)*0.00048))
+
+func attack(h,men):
+	return roundi(men*(0.82+HERO[h].force*0.0046))
+
+func defense(at):
+	var bonus=0.0
+	for h in officers(at):
+		bonus=maxf(bonus,HERO[h].guard*0.001)
+	return roundi(s.men[at]*([1.09,1.29,1.0][SITES[at][1]]+bonus))
+
+func dispatch(side,a,b,h,men,cargo=0):
+	if pending or s.outcome!=0 or a<0 or a>=9 or s.owners[a]!=side or h not in officers(a):
+		return false
+	var path=routes.find(a,b,s.owners)
+	if path.is_empty() or cargo<0:
+		return false
+	if men==0:
+		if s.owners[b]!=side or cargo!=0:
+			return false
+	elif men<10 or men>s.men[a]-10 or men%10!=0:
+		return false
+	var cost=supply(path,men)
+	if s.grain[a]<cost+cargo:
+		return false
+	s.serial+=1
+	s.grain[a]-=cost+cargo
+	s.men[a]-=men
+	s.station[h]=-1
+	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
+		"hero":h,"men":men,"cargo":cargo})
+	var action="率 %d 人"%men if men else "奉调"
+	log_event("%s%s从%s前往%s。"%[HERO[h].name,action,SITES[a][0],SITES[b][0]])
+	return true
+
+func remaining(order):
+	return routes.travel(order.path.slice(order.leg))-order.elapsed
+
+func progress(order):
+	var a=order.path[order.leg]
+	var b=order.path[order.leg+1]
+	return (order.elapsed+carry/TICK)/routes.duration(a,b)
+
+func shelter(side,at):
+	var choice=-2
+	var shortest=INF
+	for i in 9:
+		if s.owners[i]!=side:
+			continue
+		var distance=routes.region.centers[i].distance_squared_to(routes.region.centers[at])
+		if distance<shortest:
+			choice=i
+			shortest=distance
+	return choice
+
+func settle(order,b):
+	var side=order.side
+	var h=order.hero
+	var previous=s.owners[b]
+	var name=HERO[h].name
+	var place=SITES[b][0]
+	if order.men==0:
+		s.station[h]=b if previous==side else shelter(side,b)
+		log_event("%s抵达%s任职。"%[name,place] if previous==side else "%s途中遇敌，调任中止。"%name)
+		return
+	if previous==side:
+		s.men[b]+=order.men
+		s.grain[b]+=order.cargo
+		s.station[h]=b
+		log_event("%s进驻%s，增兵 %d，运粮 %d。"%[name,place,order.men,order.cargo])
+		return
+
+func retreat_order(order,b,men):
+	var at=shelter(order.side,b)
+	s.station[order.hero]=at
+	if at>=0:
+		s.men[at]+=men
+	s.armies.erase(order)
+
+func meet(order,b,other=null):
+	var opposite=s.owners[b] if other==null else other.side
+	var guard=-1
+	if other!=null:
+		guard=other.hero
+	else:
+		for h in officers(b):
+			if guard<0 or HERO[h].guard>HERO[guard].guard:
+				guard=h
+	var here=order.path[order.leg]
+	var site=SITES[b][0]
+	var title=site+"之战" if other==null else SITES[here][0]+" · "+site
+	pending={"order":order,"other":other,"at":b,"title":title,
+		"kind":SITES[b][1] if other==null else 3,
+		"sides":[order.side,opposite],"heroes":[order.hero,guard],
+		"men":[order.men,s.men[b] if other==null else other.men],
+		"power":[attack(order.hero,order.men),defense(b) if other==null else attack(guard,other.men)],
+		"player":0 if order.side==s.player else 1}
+	if interactive and s.player in pending.sides:
+		return
+	apply_battle(fast_result())
+
+func fast_result():
+	var army=pending.men
+	var power=pending.power
+	var win=0 if power[0]>power[1] else 1
+	var loss=1-win
+	var left=army.duplicate()
+	var ratio=0.68 if win==0 else 0.67
+	left[win]=maxi(1,army[win]-roundi(ratio*power[loss]*army[win]/power[win]))
+	left[loss]=0 if loss==1 and pending.other==null else floori(army[loss]*0.25)
+	return {"winner":win,"left":left}
+
+func apply_battle(result):
+	var clash=pending
+	pending={}
+	var order=clash.order
+	var b=clash.at
+	var left=result.left
+	var h=order.hero
+	var place=SITES[b][0]
+	var victor=result.winner
+	if clash.other!=null:
+		var victor_order=order if victor==0 else clash.other
+		var loser=clash.other if victor==0 else order
+		victor_order.men=left[victor]
+		victor_order.cargo+=loser.cargo
+		retreat_order(loser,loser.path[loser.leg],left[1-victor])
+		log_event("%s在驿道击退%s，余兵 %d 人继续行军。"%[HERO[victor_order.hero].name,HERO[loser.hero].name,victor_order.men])
+		return
+	s.grain[b]+=order.cargo
+	if victor==0:
+		var displaced=officers(b)
+		s.owners[b]=order.side
+		s.men[b]=left[0]
+		s.station[h]=b
+		s.armies.erase(order)
+		var at=shelter(clash.sides[1],b)
+		for id in displaced:
+			s.station[id]=at
+		if at>=0:
+			s.men[at]+=left[1]
+		for id in HERO.size():
+			if id/4==order.side and s.station[id]==-2:
+				s.station[id]=b
+		log_event("%s攻克%s，余兵 %d。"%[HERO[h].name,place,s.men[b]])
+	else:
+		s.men[b]=left[1]
+		retreat_order(order,b,left[0])
+		log_event("%s攻%s失利，守军余 %d 人。"%[HERO[h].name,place,s.men[b]])
+
+func complete_battle(result):
+	if not pending or result.get("winner") not in [0,1] or result.get("left",[]).size()!=2:
+		return false
+	for i in 2:
+		var count=result.left[i]
+		if typeof(count)!=TYPE_INT or count<int(result.winner==i) or count>pending.men[i]:
+			return false
+	apply_battle(result)
+	finish_tick()
+	return true
+
+# Each order moves once before resolving contacts. Resuming a battle processes
+# the remaining orders in the same tick, without charging an extra hour.
+func resolve():
+	for order in s.armies.duplicate():
+		if not order in s.armies or order.men==0:
+			continue
+		var a=order.path[order.leg]
+		var b=order.path[order.leg+1]
+		if routes.afloat(a,b):
+			continue
+		for other in s.armies.duplicate():
+			if order.side==other.side or other.men==0:
+				continue
+			if other.path[other.leg]!=b or other.path[other.leg+1]!=a:
+				continue
+			if order.elapsed+other.elapsed<routes.duration(a,b):
+				continue
+			meet(order,b,other)
+			if pending:
+				return
+			if order not in s.armies:
+				break
+	for order in s.armies.duplicate():
+		var a=order.path[order.leg]
+		var b=order.path[order.leg+1]
+		if order.elapsed<routes.duration(a,b):
+			continue
+		if order.leg+2<order.path.size() and s.owners[b]==order.side:
+			order.leg+=1
+			order.elapsed=0
+		elif order.men>0 and s.owners[b]!=order.side:
+			meet(order,b)
+			if pending:
+				return
+		else:
+			settle(order,b)
+			s.armies.erase(order)
+	if s.owners.count(s.player)==9 and not s.armies.any(func(o): return o.side!=s.player):
+		s.outcome=1
+	elif s.player not in s.owners and not s.armies.any(func(o): return o.side==s.player):
+		s.outcome=-1
+
+func daily():
+	s.recruited.clear()
+	for i in 9:
+		var yields=income(i)
+		s.grain[i]+=yields[0]
+		s.money[i]+=yields[1]
+		s.people[i]+=maxi(4,yields[0]/2)
+
+func computer(side):
+	var best=[]
+	var score=-INF
+	for i in 9:
+		if s.owners[i]!=side:
+			continue
+		if s.men[i]<360:
+			recruit(i,side)
+		var available=officers(i)
+		if available.is_empty() or s.men[i]<80:
+			continue
+		var h=available[0]
+		var count=floori(s.men[i]*0.70/10)*10
+		for j in routes.links[i]:
+			if s.armies.any(func(o):return o.side==side and o.path[-1]==j):
+				continue
+			var value=0.0
+			if s.owners[j]!=side:
+				value=attack(h,count)-defense(j)
+				if value<0:
+					continue
+				value+=120
+			elif s.men[j]<s.men[i]*0.45 and routes.links[j].any(func(k): return s.owners[k]!=side) and not routes.links[i].any(func(k):return s.owners[k]!=side):
+				value=30
+			else:
+				continue
+			if value>score and supply([i,j],count)<=s.grain[i]:
+				score=value
+				best=[i,j,h,count]
+	if best:
+		dispatch(side,best[0],best[1],best[2],best[3])
+		return
+	# Move a reserve officer to an unattended garrison, including after a
+	# successful attack has left all commanders on the same front.
+	for j in 9:
+		if s.owners[j]!=side or officers(j) or s.men[j]<120:
+			continue
+		if s.armies.any(func(o):return o.side==side and o.path[-1]==j):
+			continue
+		for i in 9:
+			if s.owners[i]!=side or not officers(i):
+				continue
+			if officers(i).size()>1 or s.men[i]<40:
+				if dispatch(side,i,j,officers(i)[-1],0):
+					return
+
+func step():
+	if pending or s.outcome!=0:
+		return
+	s.tick+=1
+	if s.tick%DAY==0:
+		daily()
+	for order in s.armies:
+		order.elapsed+=1
+	finish_tick()
+
+func finish_tick():
+	resolve()
+	if pending or s.outcome!=0:
+		return
+	for side in 3:
+		if side!=s.player and s.tick>=246+side*32 and (s.tick-246-side*32)%144==0:
+			computer(side)
+
+func advance(seconds):
+	carry+=seconds
+	while not pending and carry>=TICK and s.outcome==0:
+		carry-=TICK
+		step()
+	if pending or s.outcome!=0:
+		carry=0.0
+
+func save(path=SLOT):
+	var file=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:
+		return false
+	# A tactical save restores the exact contact, before orders are issued.
+	var data=s.duplicate()
+	if pending:
+		data["in_contact"]=true
+	file.store_var(data)
+	var written=file.get_error()==OK
+	file.close()
+	return written
+
+func restore(path=SLOT):
+	var file=FileAccess.open(path,FileAccess.READ)
+	if file==null:
+		return false
+	var data=file.get_var()
+	if not valid_save(data):
+		return false
+	s=data
+	pending={}
+	carry=0.0
+	if s.erase("in_contact"):
+		finish_tick()
+	return true
+
+func valid_save(data):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=1 or not data.has_all(s.keys()):
+		return false
+	for key in s:
+		if typeof(data[key])!=typeof(s[key]):
+			return false
+	for key in ["owners","men","grain","money","people","station"]:
+		if data[key].size()!=s[key].size():
+			return false
+		for n in data[key]:
+			if typeof(n)!=TYPE_INT or (n<0 and key!="station"):
+				return false
+	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
+		return false
+	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
+		return false
+	if data.owners.max()>2 or data.men.min()<1:
+		return false
+	var marching={}
+	for o in data.armies:
+		if typeof(o)!=TYPE_DICTIONARY or typeof(o.get("path"))!=TYPE_ARRAY:
+			return false
+		for key in ["id","side","hero","men","cargo","leg","elapsed"]:
+			if typeof(o.get(key))!=TYPE_INT or o[key]<0:
+				return false
+		if o.id<1 or o.id>data.serial or o.id in marching.values() or o.hero in marching:
+			return false
+		if o.hero>=HERO.size() or o.side!=o.hero/4 or o.leg>=o.path.size()-1:
+			return false
+		for k in o.path.size():
+			var at=o.path[k]
+			if typeof(at)!=TYPE_INT or at<0 or at>=SITES.size():
+				return false
+			if k>0 and at not in routes.links[o.path[k-1]]:
+				return false
+		if o.elapsed>=routes.duration(o.path[o.leg],o.path[o.leg+1])+int(data.get("in_contact")==true):
+			return false
+		marching[o.hero]=o.id
+	for h in HERO.size():
+		var at=data.station[h]
+		if at< -2 or at>=SITES.size() or (at==-1)!=(h in marching):
+			return false
+		if at>=0 and data.owners[at]!=h/4:
+			return false
+	return true

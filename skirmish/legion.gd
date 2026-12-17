@@ -1,0 +1,219 @@
+extends RefCounted
+
+const Geo=preload("res://gorge/geometry.gd")
+const War=preload("res://jingzhou/war.gd")
+const Art=preload("res://skirmish/armour.gd")
+const Rider=preload("res://skirmish/rider.gd")
+const BRASS=Color("d9ad5b")
+const FILES=8
+const CAP=72
+var world
+var sim
+var groups=[]
+var flags=[]
+var riders=[]
+var fallen=[]
+var casualties=[]
+var counts=[0,0,0,0,0,0]
+var previous=[]
+var arrows
+var kits=[]
+var effects=preload("res://skirmish/effects.gd").new()
+
+static func banner(parent,p,dye,k):
+	var post=Geo.new()
+	post.box(Vector3.UP*2.08,Vector3(0.083,4.24,0.083),Color("512e19"))
+	post.box(Vector3(0.74,4.08,0),Vector3(1.9,0.061,0.061),Color("704525"))
+	post.crown(Vector3.UP*4.2,0.105,0.36,BRASS)
+	var pole=post.build(parent)
+	pole.position=p
+	pole.scale=Vector3.ONE*k
+	var cloth=MeshInstance3D.new()
+	var fabric=PlaneMesh.new()
+	fabric.orientation=PlaneMesh.FACE_Z
+	fabric.size=Vector2(1.72,2.04)
+	fabric.subdivide_width=14
+	fabric.subdivide_depth=5
+	cloth.mesh=fabric
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://skirmish/standard.gdshader")
+	mat.set_shader_parameter("fabric",Art.Patterns.texture("alluvium"))
+	mat.set_shader_parameter("tint",dye)
+	mat.set_shader_parameter("phase",float(p.x+p.z))
+	cloth.material_override=mat
+	cloth.position=Vector3(0.89,3.04,0)
+	pole.add_child(cloth)
+	return pole
+
+func batch(mesh,material,cap):
+	var m=MultiMesh.new()
+	m.transform_format=MultiMesh.TRANSFORM_3D
+	m.use_custom_data=true
+	m.use_colors=true
+	m.mesh=mesh
+	m.instance_count=cap
+	for i in cap:
+		m.set_instance_color(i,Color.WHITE)
+	m.visible_instance_count=0
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=m
+	node.material_override=material
+	world.add_child(node)
+	return m
+
+func setup(stage,battle,noise):
+	world=stage
+	sim=battle
+	effects.setup(stage,sim,noise)
+	var arrow=Geo.new()
+	arrow.box(Vector3.ZERO,Vector3(0.025,0.025,1.16),Color("362317"))
+	arrow.box(Vector3(0,0,-0.52),Vector3(0.034,0.073,0.167),Color("ead6ad"))
+	arrow.box(Vector3(0,0,0.56),Vector3(0.057,0.048,0.123),Art.IRON)
+	var material=StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo=true
+	material.vertex_color_is_srgb=true
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	arrows=batch(arrow.mesh(),material,144)
+	for kit in 3:
+		var m=ShaderMaterial.new()
+		m.shader=preload("res://skirmish/infantry.gdshader")
+		m.set_shader_parameter("kit",kit)
+		m.set_shader_parameter("weave",Art.Patterns.texture("alluvium"))
+		kits.append(m)
+	for team in 2:
+		var dye=War.COLOR[sim.clash.sides[team]].lightened(0.064)
+		var meshes=[]
+		for kit in 3:
+			meshes.append(Art.new().infantry(dye,kit))
+		fallen.append(batch(meshes[1],kits[1],26))
+		casualties.append([])
+		for lane in 3:
+			var line=[]
+			for kit in 3:
+				line.append(batch(meshes[kit],kits[kit],CAP))
+			groups.append(line)
+			previous.append([])
+			var flag=banner(world,Vector3(0,0,lane),dye,0.937)
+			flag.rotation.y=0.34
+			flags.append(flag)
+		var hero=sim.clash.heroes[team]
+		var rider=null
+		if hero>=0:
+			rider=Rider.new()
+			world.add_child(rider)
+			rider.setup(hero,sim.clash.sides[team],team==sim.player)
+		riders.append(rider)
+
+func update():
+	var t=sim.clock+sim.carry
+	if sim.result:
+		t=sim.clock
+	effects.begin(t)
+	for mat in kits:
+		mat.set_shader_parameter("clock",t)
+	for id in 6:
+		place(id,t)
+	for team in 2:
+		mount(team,t)
+		track_fallen(team,t)
+	var count=0
+	for shot in sim.shots:
+		var f=clampf((t-shot.from)/(shot.to-shot.from),0,1)
+		var delta=shot.end-shot.start
+		var h=1.2+delta.length()*0.17
+		var pos=shot.start.lerp(shot.end,f)
+		for i in 21:
+			var spread=Vector3(sin(i*33.8)*1.44,0.25*cos(i*3.5),cos(19.3*i)*2.9)
+			var trajectory=h+0.545*sin(i*7.8)
+			var p=Vector3(pos.x,1.55*(1-f)+0.63*f+4*trajectory*f*(1-f),pos.y)+spread
+			var dir=Vector3(delta.x,-0.92+4*trajectory*(1-2*f),delta.y)
+			arrows.set_instance_transform(count,Transform3D(Basis.looking_at(-dir.normalized()),p))
+			count+=1
+	arrows.visible_instance_count=count
+	effects.end()
+
+func mount(team,t):
+	var rider=riders[team]
+	if rider==null:
+		return
+	var idx=3*team+1
+	if sim.ranks[idx].routed:
+		idx=team*3+(2 if sim.ranks[team*3].routed else 0)
+	var r=sim.ranks[idx]
+	rider.visible=not r.routed
+	rider.staff.visible=rider.visible
+	if rider.visible:
+		var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
+		rider.move(r,front(r),dir,t)
+		effects.shade(rider.position,1.94,0.76)
+
+func track_fallen(team,t):
+	var m=fallen[team]
+	var bodies=casualties[team]
+	while bodies and t-bodies.front().time>5.6:
+		bodies.pop_front()
+	for j in bodies.size():
+		var body=bodies[j]
+		var age=t-body.time
+		var f=smoothstep(0.0,0.63,age)
+		var dir=body.pose.basis*Basis(Vector3.UP,body.spin*f)
+		var pose=dir*Basis(Vector3.RIGHT,-1.57*f)
+		var origin=body.pose.origin+Vector3.UP*(0.21*f-1.15*smoothstep(4.7,5.6,age))
+		m.set_instance_transform(j,Transform3D(pose,origin))
+		m.set_instance_custom_data(j,Color(0,0,0,0.4))
+	m.visible_instance_count=bodies.size()
+
+func front(r):
+	var q=r.position+r.facing*minf(sim.carry,sim.STEP)*r.speed
+	return Vector3(q.x,0,q.y)
+
+func place(id,t):
+	var r=sim.ranks[id]
+	var group=groups[id]
+	var full=mini(r.start,clampi(ceili(r.start*0.8),12,CAP))
+	var count=0 if r.routed else ceili(float(full)*r.men/maxi(1,r.start))
+	var ranged=r.mode==sim.VOLLEY
+	var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
+	var p=front(r)
+	var old=previous[id]
+	if count<counts[id] and r.hit>0:
+		var pile=casualties[r.side]
+		for j in mini(5,counts[id]-count):
+			var index=posmod(roundi(r.hit*17)+j*3,mini(FILES,old.size()))
+			pile.append({"pose":old[index],"time":t,"spin":sin(12*index+t)*1.12})
+			if pile.size()>26:
+				pile.pop_front()
+	counts[id]=count
+	old.clear()
+	var visible_counts=[0,0,0]
+	flags[id].visible=count>0
+	flags[id].position=p+dir*Vector3(0,0,-maxf(1.2,ceilf(float(count)/FILES)*0.898))
+	if count:
+		effects.flank(p,dir,r,id,t)
+	var moving=r.speed/3.55
+	for j in count:
+		var row=j/FILES
+		var file=j%FILES
+		var seed=fposmod(j*0.7189+id*0.45,1.0)
+		var width=mini(FILES,count-row*FILES)
+		var stagger=(seed-0.5)*(0.21 if r.mode==sim.BRACE else 0.38)
+		var lateral=(file-(width-1)*0.5)*0.845+sin(j*16.4)*0.063
+		var hit=clampf(1.0-(t-r.hit)*3.52,0,1) if row<=1 and seed<0.7 else 0.0
+		var swing=clampf(1.0-absf(t-r.swing-0.13-0.153*seed)/0.249,0,1)
+		if row>1 and not ranged:
+			swing*=0.16
+		var local=Vector3(lateral,0,-row*0.905+stagger+swing*0.269-hit*0.114)
+		var angle=(seed-0.5)*(0.193+0.22*swing)
+		var basis=dir*Basis(Vector3.UP,angle)
+		var tr=Transform3D(basis.scaled(Vector3.ONE*(0.946+0.108*seed)),p+dir*local)
+		var kit=2 if ranged else (1 if row==0 and file%2==1 else 0)
+		var slot=visible_counts[kit]
+		group[kit].set_instance_transform(slot,tr)
+		var thrust=maxf(swing,0.61) if r.mode==sim.BRACE and kit==0 and row<=1 else swing
+		group[kit].set_instance_custom_data(slot,Color(moving,thrust,hit,seed))
+		visible_counts[kit]+=1
+		effects.shade(tr.origin,0.56,0.38)
+		if not row:
+			old.append(tr)
+	for kit in 3:
+		group[kit].visible_instance_count=visible_counts[kit]

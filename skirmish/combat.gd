@@ -1,0 +1,330 @@
+extends "res://canvas.gd"
+
+signal resolved(result)
+signal dismissed
+const War=preload("res://jingzhou/war.gd")
+const Battle=preload("res://skirmish/battle.gd")
+const Stage=preload("res://skirmish/stage.gd")
+const KIND=["城下决战","关前决战","港口争夺","驿道遭遇"]
+const FULL=Rect2(0,0,1440,900)
+var stage
+var sim
+var instant
+var phase="deploy"
+var prior=""
+var rate=1
+var selected=-1
+var turning=false
+var dirty=true
+var hud=true
+var sounds=preload("res://skirmish/sound.gd").new()
+
+func setup(war,portraits,panorama):
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	setup_fonts()
+	textures=portraits
+	sim=Battle.new(war.pending)
+	instant=war.fast_result()
+	stage=Stage.new()
+	add_child(stage)
+	stage.setup(sim,panorama)
+	add_child(sounds)
+	visibility_changed.connect(sync_audio)
+	clip_contents=true
+
+func sync_audio():
+	sounds.freeze(not is_visible_in_tree() or phase in ["paused","retreat"])
+
+func _process(delta):
+	if not is_visible_in_tree():
+		return
+	time+=delta
+	pointer=get_local_mouse_position()
+	if phase=="running":
+		sim.advance(minf(0.2,delta)*rate)
+		sounds.update(sim,stage.tracking)
+		if sim.result:
+			finish()
+		dirty=true
+	if dirty or stage.near:
+		stage.update(delta)
+		dirty=false
+	queue_redraw()
+
+func finish():
+	if phase=="report":
+		return
+	phase="report"
+	hud=true
+	sounds.finish(sim.result.winner==sim.player)
+	turning=false
+	resolved.emit(sim.result)
+
+func fast():
+	if phase!="deploy":
+		return
+	sim.result=instant
+	sim.result.reason="快速结算"
+	finish()
+
+func select(lane):
+	selected=lane
+	stage.lane=lane
+
+func command(mode):
+	sim.order(selected,mode)
+	dirty=true
+
+func toggle():
+	if phase in ["deploy","paused"]:
+		if phase=="deploy":
+			sounds.start()
+		phase="running"
+		sync_audio()
+	elif phase=="running":
+		phase="paused"
+		sync_audio()
+	elif phase=="report":
+		dismissed.emit()
+
+func retreat():
+	prior=phase
+	phase="retreat"
+	sync_audio()
+
+func cancel_retreat():
+	phase=prior
+	sync_audio()
+
+func give_up():
+	sim.withdraw()
+	finish()
+
+func change_speed():
+	rate=3 if rate==1 else 1
+
+func follow_hero():
+	var officer=stage.legion.riders[sim.player]
+	if officer!=null and officer.visible:
+		stage.hero_camera()
+		dirty=true
+
+func camera(close):
+	if close:
+		stage.close_camera()
+	else:
+		stage.reset_camera()
+	dirty=true
+
+func _input(event):
+	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var key=event.keycode
+	if key==KEY_M:
+		sounds.toggle()
+	elif key==KEY_H and phase in ["deploy","running","paused"]:
+		hud=not hud
+		hits.clear()
+	elif key==KEY_ESCAPE and not hud:
+		hud=true
+	elif phase=="retreat":
+		if key==KEY_ESCAPE:
+			cancel_retreat()
+	elif phase=="report":
+		if key in [KEY_ESCAPE,KEY_SPACE,KEY_ENTER]:
+			dismissed.emit()
+	else:
+		match key:
+			KEY_SPACE,KEY_ENTER: toggle()
+			KEY_ESCAPE:
+				if phase!="deploy": toggle()
+			KEY_0,KEY_1,KEY_2,KEY_3: select(key-KEY_1)
+			KEY_Q,KEY_W,KEY_E: command([KEY_Q,KEY_W,KEY_E].find(key))
+			KEY_R:
+				if phase=="running": sim.drum()
+			KEY_C: camera(true)
+			KEY_G: follow_hero()
+			KEY_F: camera(false)
+			KEY_TAB: change_speed()
+	get_viewport().set_input_as_handled()
+
+func _gui_input(event):
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			for j in range(hits.size()-1,-1,-1):
+				if hits[j][0].has_point(event.position):
+					var action=hits[j][1]
+					hits.clear()
+					action.call()
+					return
+		if event.button_index==MOUSE_BUTTON_RIGHT:
+			turning=event.pressed
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			var step=1.11 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else 0.9
+			stage.zoom(pow(step,event.factor))
+			dirty=true
+	elif event is InputEventMouseMotion:
+		if turning:
+			stage.turn=clampf(stage.turn-event.relative.x*0.004,-0.85,0.85)
+			stage.angle=clampf(stage.angle+event.relative.y*0.15,5 if stage.tracking else 13,56)
+			dirty=true
+		mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if hits.any(func(h):return h[0].has_point(event.position)) else Control.CURSOR_ARROW
+	elif event is InputEventMagnifyGesture:
+		stage.zoom(1.0/event.factor)
+		dirty=true
+
+func captain(side):
+	var h=sim.clash.heroes[side]
+	return War.HERO[h].name if h>=0 else "守备军"
+
+func army_header(side):
+	var left=side==sim.player
+	var id=sim.clash.sides[side]
+	var hero=sim.clash.heroes[side]
+	var x=27 if left else 1331
+	var base=128 if left else 883
+	var dye=War.COLOR[id]
+	if hero>=0:
+		portrait(War.HERO[hero].portrait,x,15,82)
+	else:
+		box(Rect2(x,15,82,82),dye,GOLD)
+		label(War.SEAL[id],x+41,56,36,PAPER,1)
+	box(Rect2(base,18,44,32),dye,EDGE)
+	label(War.SEAL[id],base+22,34,20,PAPER,1)
+	label(captain(side),base+56,34,24,PAPER)
+	var men=sim.result.left[side] if sim.result else sim.strength(side,true)
+	txt(("余兵 %d / %d" if sim.result else "在阵 %d / %d")%[men,sim.clash.men[side]],base+429,34,18,GOLD,2)
+	box(Rect2(base,59,429,9),Color("293837"))
+	var w=429.0*men/sim.clash.men[side]
+	box(Rect2(base if left else base+429-w,59,w,9),dye.lightened(0.25))
+	txt(["攻方","守方"][side] if sim.clash.other==null else "野战",base,86,16,DIM)
+	txt("出战战力  %d"%sim.clash.power[side],base+429,86,16,DIM,2)
+
+func badges():
+	if stage.tracking:
+		return
+	for i in 6:
+		var r=sim.ranks[i]
+		var own=r.side==sim.player
+		var age=sim.clock-r.hit
+		if age<1.03 and r.last_loss>0:
+			var at=Vector3(r.position.x,1.96+age*2.3,r.position.y)
+			if not stage.lens.is_position_behind(at):
+				var point=stage.lens.unproject_position(at)
+				var dx=-25 if own else 25
+				if point.y>140 and point.y<721:
+					txt("−%d"%r.last_loss,point.x+dx+1,point.y+2,21,INK,1)
+					txt("−%d"%r.last_loss,point.x+dx,point.y,21,Color("ffcf7f"),1)
+		if r.routed:
+			continue
+		var p=stage.legion.flags[i].position
+		if stage.lens.is_position_behind(p):
+			continue
+		var screen=stage.lens.unproject_position(p+Vector3.UP*1.6)
+		var x=screen.x+(-95 if own else 115)
+		var y=screen.y-7
+		if x<0 or x>1440 or y<111 or y>745:
+			continue
+		x=clampf(x,92,1348)
+		y=clampf(y,150,717)
+		var rect=Rect2(x-81,y-21,162,42)
+		var chosen=own and (selected==-1 or selected==r.lane)
+		var dye=War.COLOR[sim.clash.sides[r.side]]
+		var hit=clampf(1.0-(sim.clock-r.hit)*3.0,0,1)
+		var deep=dye.darkened(0.53).lerp(RED,hit*0.67)
+		draw_line(Vector2(x,y),screen,Color(GOLD,0.86),1.4,true)
+		box(rect,Color(deep,0.95),GOLD if chosen else Color(INK,0.7),2 if chosen else 1)
+		txt(Battle.WINGS[r.lane],x-70,y-2,16,PAPER)
+		txt(Battle.ORDERS[r.mode],x-19,y-2,16,GOLD)
+		txt(r.men,x+70,y-2,16,PAPER,2)
+		line(x-79,y+18,x-79+158*r.morale/100.0,y+18,JADE if own else Color("ee8d6a"),3)
+		if own:
+			bind_hit(rect,select.bind(r.lane))
+			bind_hit(Rect2(screen-Vector2(42,29),Vector2(84,58)),select.bind(r.lane))
+
+func controls():
+	box(Rect2(0,747,1440,153),Color(INK,0.985))
+	line(0,747,1440,747,GOLD,2)
+	for i in 4:
+		var r=sim.ranks[sim.player*3+maxi(i-1,0)]
+		var name="全军" if i==0 else (Battle.WINGS[i-1] if not r.routed else "溃退")
+		btn(Rect2(24+i*107,770,99,51),name+" "+str(i),select.bind(i-1),2 if selected==i-1 else 0,i==0 or not r.routed,"",17)
+	for i in 3:
+		var chosen=true
+		for r in sim.ranks:
+			if r.side==sim.player and not r.routed and selected in [-1,r.lane] and r.mode!=i:
+				chosen=false
+		btn(Rect2(465+i*119,770,111,51),Battle.ORDERS[i]+"  "+["Q","W","E"][i],command.bind(i),1 if chosen else 0,true,"",18)
+	var cd=ceili(sim.drum_ready-sim.clock)
+	var drum="擂鼓  R" if cd<=0 else ("振奋中" if sim.clock<sim.drum_until else "擂鼓 %d秒"%cd)
+	btn(Rect2(831,770,129,51),drum,sim.drum,2,phase=="running" and cd<=0,"",17)
+	btn(Rect2(975,770,98,51),"%d 倍"%rate,change_speed,0,true,"",17)
+	btn(Rect2(1084,770,177,51),{"deploy":"开战","running":"暂停","paused":"继续"}[phase]+"  空格",toggle,1,true,"",19)
+	btn(Rect2(1272,770,144,51),"快速结算" if phase=="deploy" else "撤军",fast if phase=="deploy" else retreat,0,true,"",17)
+	var hint="我军在左   ·   选全军或一路下令，名牌下方为士气"
+	if Rect2(831,770,129,51).has_point(pointer):
+		hint="擂鼓    ·    恢复 19 点士气，提升全军伤害 6 秒"
+	elif phase=="deploy" and Rect2(1272,770,144,51).has_point(pointer):
+		hint="快速结算按出战战力判定，战力相同则守方获胜。"
+	elif stage.tracking:
+		hint="%s · %s    G 切换远近    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
+	elif stage.near:
+		hint="选择一路跟随，滚轮缩放，右键旋转，H 隐藏界面。"
+	txt(hint,25,860,17,DIM)
+	txt("突击克齐射   /   坚守克突击   /   齐射克坚守",468,860,17,GOLD)
+	btn(Rect2(908,839,115,43),"音效  M" if sounds.enabled else "静音  M",sounds.toggle,0 if sounds.enabled else 3,true,"",16)
+	var general=stage.legion.riders[sim.player]
+	var shot="跟拍" if stage.portrait else ("特写" if stage.tracking else "主将")
+	btn(Rect2(1034,839,120,43),shot+"  G",follow_hero,2 if stage.tracking else 0,general!=null and general.visible,"",16)
+	btn(Rect2(1165,839,120,43),"近观  C",camera.bind(true),0,true,"",16)
+	btn(Rect2(1296,839,120,43),"全景  F",camera.bind(false),0,true,"",16)
+
+func report():
+	box(FULL,Color(0.018,0.032,0.03,0.52))
+	frame(Rect2(383,174,674,553))
+	var victory=sim.result.winner==sim.player
+	label("此 战 告 捷" if victory else "兵 败 退 守",720,242,41,GOLD,1)
+	txt(sim.clash.title+"     /     "+sim.result.reason,720,306,19,PAPER,1)
+	rule(431,349,578)
+	for i in 2:
+		var side=sim.player if i==0 else 1-sim.player
+		var men=sim.clash.men[side]
+		var left=sim.result.left[side]
+		var y=402+65*i
+		label(("我军   " if i==0 else "敌军   ")+captain(side),442,y,22,PAPER)
+		txt("损失  %d"%(men-left),698,y,19,DIM)
+		txt("余兵  %d"%left,997,y,19,GOLD,2)
+	rule(431,518,578)
+	var win=sim.result.winner
+	var action=["攻占","守住"][win]+War.SITES[sim.clash.at][0]
+	if sim.clash.other!=null:
+		action="赢得遭遇战，继续行军"
+	txt("%s军%s。"%[War.LORD[sim.clash.sides[win]],action],720,567,20,JADE if victory else PAPER,1)
+	btn(Rect2(441,626,558,60),"返回大地图    /    空格",toggle,1)
+
+func _draw():
+	if not stage:
+		return
+	hits.clear()
+	draw_texture_rect(stage.get_texture(),FULL,false)
+	if not hud:
+		return
+	box(Rect2(0,0,1440,111),Color(INK,0.986))
+	line(0,110,1440,110,GOLD,2)
+	army_header(sim.player)
+	army_header(1-sim.player)
+	label(sim.clash.title,720,37,27,PAPER,1)
+	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"战报","retreat":"暂停"}[phase]
+	txt("%s   ·   %s   %02d 秒"%[KIND[sim.clash.kind],state,ceili(Battle.LIMIT-sim.clock)],720,80,16,GOLD,1)
+	if phase=="report":
+		report()
+	elif phase=="retreat":
+		box(FULL,Color(0,0,0,0.48))
+		frame(Rect2(422,288,596,325))
+		label("下令撤军？",720,362,31,PAPER,1)
+		txt("本战判负，撤离时再损失约两成余兵。",720,425,19,DIM,1)
+		btn(Rect2(467,492,242,59),"继续交战  Esc",cancel_retreat,2)
+		btn(Rect2(731,492,242,59),"确认撤军",give_up,1)
+	else:
+		badges()
+		controls()

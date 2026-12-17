@@ -1,0 +1,15 @@
+.godot/
+.DS_Store
+*.log
+.archive/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+build/
+exports/
+export_credentials.cfg
+user_data/
+*.dat

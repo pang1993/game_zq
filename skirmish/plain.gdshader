@@ -1,0 +1,54 @@
+shader_type spatial;
+render_mode cull_disabled, specular_schlick_ggx;
+uniform sampler2D ground : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool beach;
+uniform bool road;
+varying vec3 point;
+void vertex(){
+	point=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+}
+float hill(vec2 uv) {return texture(ground,uv).r;}
+void fragment(){
+	vec2 p=point.xz;
+	// Independent scales for the meadow, patches of exposed soil and individual stones.
+	float a=hill(p*0.017);
+	float b=hill(p*0.048);
+	float c=hill(p*0.145);
+	mat2 turn=mat2(vec2(0.8,0.6),vec2(-0.6,0.8));
+	vec4 soil=texture(ground,turn*p*0.114);
+	vec4 fine=texture(ground,p*0.31);
+	float rim=smoothstep(10.,19.,max(abs(p.y),abs(p.x)*0.68)+3.1*(b-0.5));
+	float lane=abs(p.y+0.72*sin(0.21*p.x)+0.7*(a-0.5));
+	float cart=abs(lane-1.11+0.17*c);
+	float track=1.-smoothstep(0.03,0.19,cart);
+	float path=1.-smoothstep(0.96,3.5,lane+1.77*(b-0.5)+0.74*(c-0.5));
+	float cover=smoothstep(0.32,0.64,0.58*a+0.37*b+0.28*c+0.17*rim-0.175);
+	cover*=1.-path*(road ? 1. : 0.84);
+	if(beach) cover*=1.-smoothstep(11.,18.,-p.y);
+	float light=0.51*b+0.32*c+0.17*fine.r;
+	vec3 sod=mix(vec3(0.176,0.222,0.129),vec3(0.641,0.567,0.324),smoothstep(0.31,0.76,light));
+	vec3 dirt=mix(vec3(0.295,0.213,0.156),vec3(0.747,0.622,0.459),smoothstep(0.2,0.8,0.56*soil.r+0.44*b));
+	vec3 earth=mix(dirt,sod,cover);
+	float stones=soil.g-0.5;
+	earth*=0.95+stones*0.82+0.44*(fine.g-0.5)+0.28*(c-0.5);
+	earth*=1.-(road ? 0.23 : 0.079)*track;
+	earth*=1.-0.32*rim;
+	// Gradient stored in the same coordinates as the sampled patch.
+	vec2 grade=transpose(turn)*(soil.ba-0.5)*1.34+(fine.ba-0.5)*0.68;
+	grade.y+=sign(p.y)*sign(lane-1.11)*track*0.21;
+	float wave=0.;
+	if(beach){
+		float depth=-p.y+0.64*b;
+		float ripple=hill(p*vec2(0.035,0.34)+vec2(TIME*0.011,TIME*0.02));
+		float swell=hill(p*vec2(0.1,0.64)-vec2(TIME*0.011,TIME*0.01));
+		vec3 sea=mix(vec3(0.048,0.235,0.283),vec3(0.49,0.653,0.596),0.66*ripple+0.34*swell);
+		sea+=0.39*(1.-smoothstep(0.,0.43,abs(depth-19.6-ripple)));
+		wave=smoothstep(19.,19.4,depth-ripple);
+		earth=mix(earth,sea,wave);
+		grade=mix(grade,vec2(ripple-0.5,swell-0.5)*0.58,wave);
+	}
+	NORMAL=normalize(mat3(VIEW_MATRIX)*normalize(vec3(grade.x,1.0,grade.y)));
+	ALBEDO=earth;
+	ROUGHNESS=mix(0.92,0.27,wave);
+	SPECULAR=mix(0.09,0.43,wave);
+}

@@ -1,0 +1,115 @@
+extends RefCounted
+const Art=preload("res://skirmish/armour.gd")
+var world
+var sim
+var cloud
+var shader
+var sparks
+var fires=[]
+var shadows
+var n=0
+var k=0
+var shadow_count=0
+
+func instances(mesh,material,cap):
+	var m=MultiMesh.new()
+	m.transform_format=MultiMesh.TRANSFORM_3D
+	m.use_custom_data=true
+	m.use_colors=true
+	m.mesh=mesh
+	m.instance_count=cap
+	for i in cap:
+		m.set_instance_color(i,Color.WHITE)
+	m.visible_instance_count=0
+	var batch=MultiMeshInstance3D.new()
+	batch.multimesh=m
+	batch.material_override=material
+	batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(batch)
+	return m
+
+func setup(root,battle,noise):
+	world=root
+	sim=battle
+	shader=ShaderMaterial.new()
+	shader.shader=preload("res://skirmish/particles.gdshader")
+	shader.set_shader_parameter("grain",noise)
+	cloud=instances(QuadMesh.new(),shader,176)
+	var flare=StandardMaterial3D.new()
+	flare.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	flare.albedo_color=Color("ffe58a")
+	var ember=BoxMesh.new()
+	ember.size=Vector3(0.035,0.035,0.221)
+	sparks=instances(ember,flare,196)
+	var shade=ShaderMaterial.new()
+	shade.shader=preload("res://skirmish/contact.gdshader")
+	shadows=instances(PlaneMesh.new(),shade,480)
+	var brazier=Art.new()
+	for x in [-1,1]:
+		var p=Vector3(x*5.5,0,-17.65)
+		for j in 3:
+			var d=Vector3(cos(j*TAU/3),0,sin(j*TAU/3))*0.462
+			brazier.link(p+d,p+Vector3.UP*1.94-d*0.77,0.074,0.061,Art.CORD)
+		brazier.link(p+Vector3.UP*1.728,p+Vector3.UP*2.102,0.274,0.549,Art.IRON,10)
+		brazier.link(p+Vector3.UP*2.061,p+Vector3.UP*2.116,0.556,0.557,Art.GOLD,10)
+		var flame=OmniLight3D.new()
+		flame.light_color=Color("ff9d44")
+		flame.omni_range=4.6
+		flame.light_cull_mask=2
+		flame.position=p+Vector3.UP*2.48
+		world.add_child(flame)
+		fires.append(flame)
+	brazier.build(world)
+
+func puff(p,size,age,seed,opacity,fire=false):
+	if n>=cloud.instance_count:
+		return
+	cloud.set_instance_transform(n,Transform3D(Basis.from_scale(Vector3(size,size*(1.61 if fire else 0.73),1)),p))
+	cloud.set_instance_custom_data(n,Color(age,seed,float(fire),opacity))
+	n+=1
+
+func shade(at,width,depth):
+	var ground=Vector3(at.x,0.024,at.z)
+	shadows.set_instance_transform(shadow_count,Transform3D(Basis.from_scale(Vector3(width,1,depth)),ground))
+	shadow_count+=1
+
+func begin(t):
+	n=0
+	k=0
+	shadow_count=0
+	shader.set_shader_parameter("clock",t)
+	for flame in fires:
+		var p=flame.position
+		var flicker=sin(14*t+p.x)*0.14+sin(23*t)*0.08
+		flame.light_energy=1.68+flicker*1.85
+		puff(p,1.03+flicker,0,p.x,1,true)
+		puff(p+Vector3(0.162,0.19,0.022),0.726-flicker,0,p.x+1,1,true)
+		for j in 5:
+			var f=fposmod(t*0.68+j*0.2,1)
+			puff(p+Vector3(0.933*f,0.883+f*2.6,0),0.835+1.36*f,f,j,0.151)
+
+func flank(p,dir,r,id,t):
+	var impact=t-r.hit
+	var step=t-r.swing
+	var dust=0.174 if r.speed>0 else (0.115 if impact<0.81 else 0.0)
+	if dust>0:
+		for j in 15:
+			var a=fposmod(t*1.43+j*0.519+id*0.181,1)
+			var local=Vector3((j%8-3.5)*0.881,0.177+a*0.387,-a*2.46-1.006-(j%3)*0.95)
+			puff(p+dir*local,1.2+1.31*a,a,j*0.311,dust)
+	if step<0.43 and r.mode!=sim.VOLLEY:
+		for j in 23:
+			var dt=step-0.051*(j%4)
+			if dt<0 or dt>0.283:
+				continue
+			var a=j*5.762+id
+			var v=Vector3(2.67*cos(a),3.73+sin(3.7*a),sin(a)*3.59)
+			var pos=p+dir*Vector3((j%4-1.5)*1.47,1.17,1.089)+v*dt-Vector3.UP*9.8*dt*dt
+			var basis=Basis.looking_at((v-Vector3.UP*19.6*dt).normalized())
+			sparks.set_instance_transform(k,Transform3D(basis.scaled(Vector3.ONE*(1-dt*2.84)),pos))
+			k+=1
+
+func end():
+	cloud.visible_instance_count=n
+	sparks.visible_instance_count=k
+	shadows.visible_instance_count=shadow_count

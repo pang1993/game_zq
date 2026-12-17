@@ -11,6 +11,7 @@ var next_hoof=0.0
 var next_drum=0.0
 var next_steel=0.0
 var next_flight=0.0
+var heard=[-100.0,-100.0]
 var last_drum=0.0
 var step=0
 var hits=0
@@ -70,6 +71,10 @@ func finish(victory):
 
 func update(sim,close):
 	var t=sim.clock
+	for side in 2:
+		if sim.last_cast[side]>heard[side]:
+			heard[side]=sim.last_cast[side]
+			play("horn",-16,1.2 if side==sim.player else 0.8)
 	if sim.drum_until>last_drum:
 		last_drum=sim.drum_until
 		next_drum=t
@@ -81,7 +86,7 @@ func update(sim,close):
 	var moving=false
 	for id in 6:
 		var r=sim.ranks[id]
-		if r.speed>0 and sim.clash.heroes[r.side]>=0 and r.lane==1:
+		if r.speed>0 and (r.troop==sim.HORSE or (sim.clash.heroes[r.side]>=0 and r.lane==1)):
 			moving=true
 		if r.swing>last_swing[id]:
 			last_swing[id]=r.swing

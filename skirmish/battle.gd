@@ -19,7 +19,184 @@ var drum_ready=0.0
 var result={}
 var ai_turn=0
 
+# One formation of each type. Orders change equipment, not training.
+const ARCHER=0
+const GUARD=1
+const HORSE=2
+const TROOPS=["弓手","枪盾","轻骑"]
+const GUAN=0
+const ZHANG=2
+const ZHAO=3
+const ZHOU=4
+const CHENG=6
+const RALLY=12
+const SKILLS={
+	GUAN:["青龙破阵","蓄力后突击，破齐射，避开坚守",17.0],
+	CHENG:["铁壁坚守","锁定坚守 3.5 秒，反制突阵，惧齐射",18.0],
+	ZHANG:["怒喝震军","震慑近敌，削减士气并延迟攻击",16.0],
+	ZHAO:["龙骑突袭","迅速突进，跨翼追击时威力更强",15.0],
+	ZHOU:["火攻","火箭打击目标，波及邻近敌军",19.0],
+	RALLY:["重整旗鼓","稳住一路，恢复士气并短时减伤",20.0],
+	-1:["守备军","无主将，无法施放将技",0.0]
+}
+var generals=[]
+var cooldown=[0.0,0.0]
+var last_cast=[-100.0,-100.0]
+var led=[1,1]
+var events=[]
+var next_read=0.35
+var first_break=""
+var special_log=[]
+
+func skill(side):
+	var hero=generals[side]
+	return hero if SKILLS.has(hero) else RALLY
+
+func focus_lane(side,choice):
+	if choice>=0:
+		return choice
+	for n in [1,0,2]:
+		if not ranks[side*3+n].routed:
+			return n
+	return 1
+
+func active(r):
+	return not r.routed and r.until>clock
+
+func locked(r):
+	return active(r) and r.skill in [GUAN,ZHAO,CHENG,ZHOU]
+
+func log_action(r,message):
+	var text="%s%s · %s"%["我方" if r.side==player else "敌方",WINGS[r.lane],message]
+	events.append({"time":clock,"text":text,"side":r.side})
+	special_log.append("%02d秒  %s"%[floori(clock),text])
+
+func blocked(side,choice):
+	var id=skill(side)
+	if id==-1 or result:
+		return "无主将"
+	var r=ranks[side*3+focus_lane(side,choice)]
+	if r.routed:
+		return "已经溃退"
+	if clock<cooldown[side]:
+		return "冷却 %d 秒"%ceili(cooldown[side]-clock)
+	var target=pick_target(r)
+	if target<0:
+		return "无目标"
+	if id==ZHANG and r.position.distance_to(ranks[target].position)>8:
+		return "需近敌"
+	return ""
+
+func cast(side,choice):
+	if not blocked(side,choice).is_empty():
+		return false
+	var id=skill(side)
+	var lane=focus_lane(side,choice)
+	var r=ranks[side*3+lane]
+	last_cast[side]=clock
+	led[side]=lane
+	cooldown[side]=clock+SKILLS[id][2]
+	r.skill=id
+	r.called=clock
+	r.until=clock+3.5
+	log_action(r,SKILLS[id][0])
+	match id:
+		GUAN,ZHAO:
+			r.mode=CHARGE
+			r.until=clock+6.0
+			r.ready=clock+(0.85 if id==GUAN else 0.4)
+		CHENG:
+			r.mode=BRACE
+		ZHANG:
+			var foe=ranks[pick_target(r)]
+			foe.ready=maxf(foe.ready,clock+2.1)
+			shake(foe,24 if foe.mode!=BRACE else 12)
+			r.until=clock+1.1
+		ZHOU:
+			r.mode=VOLLEY
+			r.ready=clock+0.61
+		RALLY:
+			r.morale=minf(100,r.morale+26)
+	return true
+
+func observe():
+	# Read only visible orders, distance, morale and announced attacks.
+	var side=1-player
+	if clock<next_read or clock<cooldown[side] or skill(side)==-1:
+		return
+	next_read=clock+0.35
+	var best=-1
+	var priority=0.0
+	for lane in [1,0,2]:
+		var r=ranks[3*side+lane]
+		var idx=pick_target(r)
+		if r.routed or idx<0:
+			continue
+		var foe=ranks[idx]
+		var gap=r.position.distance_to(foe.position)
+		var score=0.0
+		match skill(side):
+			CHENG:
+				if foe.mode==CHARGE:
+					if active(foe) and gap<15.8:
+						score=6.0
+					elif lane==1 and gap<12.5:
+						score=2.0
+					elif gap<3.9:
+						score=1.0
+			GUAN,ZHAO:
+				if gap<15 and foe.mode!=BRACE and not active(foe):
+					score=3.0 if foe.mode==VOLLEY else 1.0
+			ZHANG:
+				if gap<=7.5: score=110-foe.morale
+			ZHOU:
+				if gap<21 and gap>5: score=foe.men
+			RALLY:
+				if r.morale<64: score=100-r.morale
+		if score>priority:
+			priority=score
+			best=lane
+	if best>=0:
+		cast(side,best)
+
+func shake(r,amount):
+	if r.routed:
+		return
+	r.morale=maxf(0,r.morale-amount)
+	if r.men<=0 or r.morale<=0:
+		r.routed=true
+		r.morale=0
+		r.speed=0
+		if first_break.is_empty():
+			first_break="%02d秒  %s%s率先溃退"%[floori(clock),"我方" if r.side==player else "敌方",WINGS[r.lane]]
+
+func breakthrough(r,foe,damage):
+	r.until=clock
+	r.impact=clock
+	var wall=active(foe) and foe.skill==CHENG
+	r.recover=clock+(2.7 if wall else 1.75)
+	if wall or foe.mode==BRACE:
+		log_action(r,"突阵被铁壁反制" if wall else "突阵遭坚守阻截")
+		shake(r,18 if wall else 8)
+		return damage*(0.34 if wall else 0.71)
+	var bonus=2.55 if r.skill==GUAN else (3.0 if r.lane!=foe.lane else 2.0)
+	log_action(r,"突阵击穿箭阵" if foe.mode==VOLLEY else "突阵得手")
+	foe.ready=maxf(foe.ready,clock+1.4)
+	foe.shock=clock
+	return damage*bonus
+
+func land(shot):
+	var foe=ranks[shot.target]
+	hurt(foe,shot.damage)
+	if shot.fire:
+		for other in ranks:
+			if other.side==foe.side and not other.routed and other.position.distance_to(shot.end)<11.5:
+				other.burn=clock
+				if other!=foe:
+					hurt(other,shot.damage*0.34)
+
 func _init(data):
+	generals=data.get("heroes",[-1,-1])
 	clash=data
 	player=data.player
 	for side in 2:
@@ -27,8 +204,10 @@ func _init(data):
 		var wing=roundi(data.men[side]*0.3)
 		for lane in 3:
 			var count=wing if lane!=1 else data.men[side]-2*wing
-			var stance=CHARGE if side==player else [VOLLEY,BRACE,CHARGE][lane]
-			ranks.append({"side":side,"lane":lane,"start":count,"men":count,
+			var stance=[VOLLEY,CHARGE if side==player else BRACE,CHARGE][lane]
+			ranks.append({"side":side,"lane":lane,"troop":lane,
+				"skill":-1,"called":-100.0,"until":0.0,"recover":0.0,
+				"shock":-100.0,"burn":-100.0,"impact":-100.0,"start":count,"men":count,
 				"position":Vector2(-direction*(10 if lane==1 else 12),(lane-1)*9.2),
 				"facing":Vector2(direction,0),"speed":0.0,"mode":stance,
 				"morale":100.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
@@ -45,7 +224,7 @@ func order(lane,mode):
 	if result or mode not in [CHARGE,BRACE,VOLLEY]:
 		return
 	for r in ranks:
-		if r.side==player and not r.routed and lane in [-1,r.lane]:
+		if r.side==player and not r.routed and lane in [-1,r.lane] and not locked(r):
 			r.mode=mode
 
 func drum():
@@ -77,11 +256,15 @@ func think():
 		return
 	ai_turn+=1
 	for r in ranks:
-		if r.side==player or r.routed:
+		if r.side==player or r.routed or locked(r):
 			continue
-		var foe=ranks[r.target]
+		var idx=pick_target(r)
+		if idx<0: continue
+		var foe=ranks[idx]
 		var far=foe.position.distance_to(r.position)>4
-		if far and (foe.mode!=CHARGE or ai_turn%2==0):
+		if active(foe) and foe.skill==CHENG:
+			r.mode=VOLLEY
+		elif far and (foe.mode!=CHARGE or ai_turn%2==0):
 			r.mode=CHARGE
 		elif (ai_turn+r.lane)%3==0:
 			r.mode=(foe.mode+1)%3
@@ -102,28 +285,41 @@ func strike(r,target,distance):
 		damage*=1.18
 	r.swing=clock
 	if r.mode==VOLLEY:
+		var fire=active(r) and r.skill==ZHOU
+		if fire:
+			damage*=2.15
+			r.until=clock
+			r.impact=clock
+		damage*=[1.24,0.83,0.88][r.troop]
 		var flight=clampf(distance/20,0.44,1.25)
 		shots.append({"start":r.position,"end":foe.position,"target":target,
-			"from":clock,"to":clock+flight,"damage":damage*(0.55 if distance<3.5 else 0.84)})
-		r.ready=clock+2.45
+			"fire":fire,"from":clock,"to":clock+flight,"damage":damage*(0.55 if distance<3.5 else 0.84)})
+		r.ready=clock+(2.08 if r.troop==ARCHER else 2.45)
 	else:
-		hurt(foe,damage*(0.82 if r.mode==BRACE else 1.0))
-		r.ready=clock+1.52
+		damage*=[0.82,1.0,1.14][r.troop]
+		if r.troop==GUARD and r.mode==BRACE and foe.troop==HORSE:
+			damage*=1.32
+		if active(r) and r.skill in [GUAN,ZHAO]:
+			damage=breakthrough(r,foe,damage)
+		hurt(foe,damage*(0.82 if r.mode==BRACE else 1.0),true)
+		r.ready=maxf(clock+1.52,r.recover)
 
-func hurt(r,amount):
+func hurt(r,amount,melee=false):
 	if r.routed:
 		return
+	if active(r) and r.skill==CHENG and melee:
+		amount*=0.34
+	elif active(r) and r.skill==RALLY:
+		amount*=0.74
+	if r.troop==GUARD and r.mode==BRACE and melee:
+		amount*=0.79
 	r.hit=clock
 	r.loss+=amount
 	var lost=mini(r.men,floori(r.loss))
 	r.loss-=lost
 	r.last_loss=lost
 	r.men-=lost
-	r.morale=maxf(0,r.morale-118.0*lost/r.start-1.4)
-	if r.men<=0 or r.morale<=0:
-		r.routed=true
-		r.morale=0
-		r.speed=0
+	shake(r,118.0*lost/r.start+1.4)
 
 func march(r):
 	r.speed=0
@@ -138,9 +334,15 @@ func march(r):
 	if d>0.1:
 		r.facing=r.facing.slerp(delta/d,0.21).normalized()
 	var limit=2.18
-	var speed=3.55
+	var speed=[3.23,3.55,4.82][r.troop]
+	if active(r) and r.skill in [GUAN,ZHAO]:
+		if clock<r.ready:
+			return
+		speed=6.1 if r.skill==GUAN else 8.2
+	elif clock<r.recover:
+		return
 	if r.mode==VOLLEY:
-		limit=22
+		limit=26 if r.troop==ARCHER else 22
 		speed=1.95
 	elif r.mode==BRACE and ranks[target].lane==r.lane:
 		speed=0.0
@@ -153,11 +355,12 @@ func march(r):
 func step():
 	if result:
 		return
-	clock+=STEP
+	clock=snappedf(clock+STEP,STEP)
+	observe()
 	think()
 	for shot in shots.duplicate():
 		if clock>=shot.to:
-			hurt(ranks[shot.target],shot.damage)
+			land(shot)
 			shots.erase(shot)
 	# Alternate initiative for orders that land during the same step.
 	for i in 6:
@@ -183,6 +386,6 @@ func withdraw():
 
 func advance(delta):
 	carry+=delta
-	while carry>=STEP and not result:
-		carry-=STEP
+	while carry>=STEP-0.000001 and not result:
+		carry=maxf(0,carry-STEP)
 		step()

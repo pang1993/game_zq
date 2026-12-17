@@ -6,6 +6,7 @@ var cloud
 var shader
 var sparks
 var fires=[]
+var markers=[]
 var shadows
 var n=0
 var k=0
@@ -31,10 +32,20 @@ func instances(mesh,material,cap):
 func setup(root,battle,noise):
 	world=root
 	sim=battle
+	for i in 6:
+		var marker=MeshInstance3D.new()
+		marker.mesh=PlaneMesh.new()
+		marker.mesh.size=Vector2(8.87,5.64)
+		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material=ShaderMaterial.new()
+		material.shader=preload("res://skirmish/signal.gdshader")
+		marker.material_override=material
+		world.add_child(marker)
+		markers.append(marker)
 	shader=ShaderMaterial.new()
 	shader.shader=preload("res://skirmish/particles.gdshader")
 	shader.set_shader_parameter("grain",noise)
-	cloud=instances(QuadMesh.new(),shader,176)
+	cloud=instances(QuadMesh.new(),shader,320)
 	var flare=StandardMaterial3D.new()
 	flare.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	flare.albedo_color=Color("ffe58a")
@@ -77,6 +88,8 @@ func begin(t):
 	n=0
 	k=0
 	shadow_count=0
+	for marker in markers:
+		marker.visible=false
 	shader.set_shader_parameter("clock",t)
 	for flame in fires:
 		var p=flame.position
@@ -89,6 +102,24 @@ func begin(t):
 			puff(p+Vector3(0.933*f,0.883+f*2.6,0),0.835+1.36*f,f,j,0.151)
 
 func flank(p,dir,r,id,t):
+	var surge=t-r.impact
+	if sim.active(r) or surge<0.58:
+		var marker=markers[id]
+		marker.visible=true
+		marker.transform=Transform3D(dir,p+dir*Vector3(0,0.046,-0.73))
+		var tint=Color("70d3ec") if r.skill==sim.CHENG else Color("ffc671")
+		if r.skill==sim.ZHOU: tint=Color("ff6639")
+		marker.material_override.set_shader_parameter("ink",tint)
+		marker.material_override.set_shader_parameter("age",t-r.called)
+	if t-r.burn<2.4:
+		for j in 11:
+			var age=fposmod(t*1.4+j*0.27,1)
+			var fire=p+dir*Vector3(sin(j*7.1)*2.87,0.31+age*0.67,cos(j*12.1)*1.4-0.6)
+			puff(fire,(1.41-age)*minf(1.0,2.4-(t-r.burn)),age,j,1,true)
+	if surge<0.72 or t-r.shock<0.72:
+		var a=minf(surge,t-r.shock)/0.72
+		for j in 14:
+			puff(p+dir*Vector3(3.64*cos(j*2.17),0.2+a*0.95,1.05+1.65*a*sin(j*1.84)),1.58+a,a,j,0.57)
 	var impact=t-r.hit
 	var step=t-r.swing
 	var dust=0.174 if r.speed>0 else (0.115 if impact<0.81 else 0.0)

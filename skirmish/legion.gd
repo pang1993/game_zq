@@ -3,6 +3,7 @@ extends RefCounted
 const Geo=preload("res://gorge/geometry.gd")
 const War=preload("res://jingzhou/war.gd")
 const Art=preload("res://skirmish/armour.gd")
+const Cavalry=preload("res://skirmish/cavalry.gd")
 const Rider=preload("res://skirmish/rider.gd")
 const BRASS=Color("d9ad5b")
 const FILES=8
@@ -74,7 +75,7 @@ func setup(stage,battle,noise):
 	material.vertex_color_is_srgb=true
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	arrows=batch(arrow.mesh(),material,144)
-	for kit in 3:
+	for kit in 5:
 		var m=ShaderMaterial.new()
 		m.shader=preload("res://skirmish/infantry.gdshader")
 		m.set_shader_parameter("kit",kit)
@@ -85,12 +86,14 @@ func setup(stage,battle,noise):
 		var meshes=[]
 		for kit in 3:
 			meshes.append(Art.new().infantry(dye,kit))
+		meshes.append(Cavalry.new().mounted(dye,false))
+		meshes.append(Cavalry.new().mounted(dye,true))
 		fallen.append(batch(meshes[1],kits[1],26))
 		casualties.append([])
 		for lane in 3:
 			var line=[]
-			for kit in 3:
-				line.append(batch(meshes[kit],kits[kit],CAP))
+			for kit in 5:
+				line.append(batch(meshes[kit],kits[kit],20 if kit>=3 else CAP))
 			groups.append(line)
 			previous.append([])
 			var flag=banner(world,Vector3(0,0,lane),dye,0.937)
@@ -126,6 +129,8 @@ func update():
 			var spread=Vector3(sin(i*33.8)*1.44,0.25*cos(i*3.5),cos(19.3*i)*2.9)
 			var trajectory=h+0.545*sin(i*7.8)
 			var p=Vector3(pos.x,1.55*(1-f)+0.63*f+4*trajectory*f*(1-f),pos.y)+spread
+			if shot.fire and i%2==0:
+				effects.puff(p,0.38,f,i,1,true)
 			var dir=Vector3(delta.x,-0.92+4*trajectory*(1-2*f),delta.y)
 			arrows.set_instance_transform(count,Transform3D(Basis.looking_at(-dir.normalized()),p))
 			count+=1
@@ -136,7 +141,8 @@ func mount(team,t):
 	var rider=riders[team]
 	if rider==null:
 		return
-	var idx=3*team+1
+	var lane=sim.led[team] if t-sim.last_cast[team]<6.0 else 1
+	var idx=3*team+lane
 	if sim.ranks[idx].routed:
 		idx=team*3+(2 if sim.ranks[team*3].routed else 0)
 	var r=sim.ranks[idx]
@@ -144,7 +150,12 @@ func mount(team,t):
 	rider.staff.visible=rider.visible
 	if rider.visible:
 		var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
-		rider.move(r,front(r),dir,t)
+		var anchor=front(r)
+		if sim.active(r) and r.skill in [sim.GUAN,sim.ZHAO]:
+			anchor+=dir*Vector3.BACK*smoothstep(0.0,0.67,t-r.called)*1.32
+		elif t-r.impact<0.83:
+			anchor+=dir*Vector3.BACK*(1.0-smoothstep(0.0,0.83,t-r.impact))*1.32
+		rider.move(r,anchor,dir,t)
 		effects.shade(rider.position,1.94,0.76)
 
 func track_fallen(team,t):
@@ -170,7 +181,10 @@ func front(r):
 func place(id,t):
 	var r=sim.ranks[id]
 	var group=groups[id]
-	var full=mini(r.start,clampi(ceili(r.start*0.8),12,CAP))
+	var mounted=r.troop==sim.HORSE
+	var files=5 if mounted else FILES
+	var spacing=2.58 if mounted else 0.905
+	var full=mini(r.start,clampi(ceili(r.start*0.8),12,20 if mounted else CAP))
 	var count=0 if r.routed else ceili(float(full)*r.men/maxi(1,r.start))
 	var ranged=r.mode==sim.VOLLEY
 	var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
@@ -179,41 +193,45 @@ func place(id,t):
 	if count<counts[id] and r.hit>0:
 		var pile=casualties[r.side]
 		for j in mini(5,counts[id]-count):
-			var index=posmod(roundi(r.hit*17)+j*3,mini(FILES,old.size()))
+			var index=posmod(roundi(r.hit*17)+j*3,mini(files,old.size()))
 			pile.append({"pose":old[index],"time":t,"spin":sin(12*index+t)*1.12})
 			if pile.size()>26:
 				pile.pop_front()
 	counts[id]=count
 	old.clear()
-	var visible_counts=[0,0,0]
+	var visible_counts=[0,0,0,0,0]
 	flags[id].visible=count>0
-	flags[id].position=p+dir*Vector3(0,0,-maxf(1.2,ceilf(float(count)/FILES)*0.898))
+	flags[id].position=p+dir*Vector3(0,0,-maxf(1.2,ceilf(float(count)/files)*spacing))
 	if count:
 		effects.flank(p,dir,r,id,t)
-	var moving=r.speed/3.55
+	var moving=minf(1,r.speed/(4.82 if mounted else 3.55))
 	for j in count:
-		var row=j/FILES
-		var file=j%FILES
+		var row=j/files
+		var file=j%files
 		var seed=fposmod(j*0.7189+id*0.45,1.0)
-		var width=mini(FILES,count-row*FILES)
+		var width=mini(files,count-row*files)
 		var stagger=(seed-0.5)*(0.21 if r.mode==sim.BRACE else 0.38)
-		var lateral=(file-(width-1)*0.5)*0.845+sin(j*16.4)*0.063
+		var lateral=(file-(width-1)*0.5)*(1.36 if mounted else 0.845)+sin(j*16.4)*0.063
 		var hit=clampf(1.0-(t-r.hit)*3.52,0,1) if row<=1 and seed<0.7 else 0.0
 		var swing=clampf(1.0-absf(t-r.swing-0.13-0.153*seed)/0.249,0,1)
 		if row>1 and not ranged:
 			swing*=0.16
-		var local=Vector3(lateral,0,-row*0.905+stagger+swing*0.269-hit*0.114)
+		var push=0.84*sin(PI*clampf((t-r.shock)/0.91,0,1))
+		var shift=-row*spacing+stagger+swing*0.269-hit*0.114-push
+		var local=Vector3(lateral,0,shift-(0.51 if mounted else 0.0))
 		var angle=(seed-0.5)*(0.193+0.22*swing)
 		var basis=dir*Basis(Vector3.UP,angle)
 		var tr=Transform3D(basis.scaled(Vector3.ONE*(0.946+0.108*seed)),p+dir*local)
 		var kit=2 if ranged else (1 if row==0 and file%2==1 else 0)
+		if mounted:
+			kit=4 if ranged else 3
 		var slot=visible_counts[kit]
 		group[kit].set_instance_transform(slot,tr)
 		var thrust=maxf(swing,0.61) if r.mode==sim.BRACE and kit==0 and row<=1 else swing
 		group[kit].set_instance_custom_data(slot,Color(moving,thrust,hit,seed))
 		visible_counts[kit]+=1
-		effects.shade(tr.origin,0.56,0.38)
+		effects.shade(tr.origin,1.39 if mounted else 0.56,0.64 if mounted else 0.38)
 		if not row:
 			old.append(tr)
-	for kit in 3:
+	for kit in 5:
 		group[kit].visible_instance_count=visible_counts[kit]

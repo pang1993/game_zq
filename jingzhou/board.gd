@@ -18,6 +18,7 @@ var expires=0.0
 var choice_rects={}
 var follow_target=-1
 var combat
+var drilling=false
 var previous_panel=""
 var quitting=false
 
@@ -97,6 +98,10 @@ func save_game(return_to_title=false):
 	notice("已保存荆州战局")
 
 func confirm_leave(exit_game):
+	if drilling:
+		if exit_game: get_tree().quit()
+		else: return_from_combat()
+		return
 	if combat!=null:
 		combat.hide()
 		queue_redraw()
@@ -125,6 +130,30 @@ func _process(delta):
 		return
 	super(delta)
 
+# Use a disposable campaign for practice. No save or battle result is committed.
+func practice(side=0):
+	if panel!="lords" and not drilling:
+		return
+	if combat!=null:
+		combat.hide()
+		combat.queue_free()
+		combat=null
+	war=War.new(life.routes,side)
+	war.interactive=true
+	war.dispatch(0,3,4,0,180)
+	for i in 300:
+		if war.pending:
+			break
+		war.step()
+	if not war.pending:
+		drilling=false
+		view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		choose_lord()
+		notice("演武未能开场")
+		return
+	drilling=true
+	begin_combat()
+
 func begin_combat():
 	paused=true
 	panel="battle"
@@ -139,13 +168,22 @@ func begin_combat():
 	combat=preload("res://skirmish/combat.gd").new()
 	add_child(combat)
 	combat.setup(war,textures,view)
-	combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
+	combat.training=drilling
+	if drilling:
+		combat.restart.connect(practice,CONNECT_ONE_SHOT)
+	else:
+		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
 	combat.dismissed.connect(return_from_combat,CONNECT_ONE_SHOT)
 
 func return_from_combat():
 	combat.hide()
 	combat.queue_free()
 	combat=null
+	if drilling:
+		drilling=false
+		view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		choose_lord()
+		return
 	paint_flags()
 	if war.pending:
 		begin_combat()
@@ -272,6 +310,8 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel=="lords" and event.keycode==KEY_B:
+		practice()
 	elif panel=="lords" and event.keycode==KEY_P:
 		open_tour()
 	elif panel=="lords" and event.keycode in [KEY_1,KEY_2,KEY_3]:
@@ -457,6 +497,7 @@ func draw_lords():
 	line(0,658,1440,658,GOLD,2)
 	label("择 主 开 局",45,692,25)
 	txt("点击势力或按 1 / 2 / 3 开局    ·    交战时可亲自指挥或快速结算",245,692,17,DIM)
+	btn(Rect2(1175,671,220,43),"南津关演武   B",practice,2,true,"",18)
 	for f in 3:
 		var x=45+f*454
 		var rect=Rect2(x,726,438,139)

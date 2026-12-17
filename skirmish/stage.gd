@@ -112,6 +112,9 @@ func update(dt):
 	var pitch=deg_to_rad(angle)
 	lens.position=focus+Vector3(sin(turn)*cos(pitch),sin(pitch),cos(turn)*cos(pitch))*distance
 	lens.look_at(focus)
+	var subject=Vector4(focus.x,focus.y,focus.z,1.0) if tracking else Vector4.ZERO
+	for mat in legion.kits:
+		mat.set_shader_parameter("subject",subject)
 
 func landscape(panorama):
 	var kind=battle.clash.kind

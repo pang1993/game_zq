@@ -3,6 +3,8 @@ render_mode cull_disabled, ambient_light_disabled;
 #include "res://skirmish/fittings.gdshaderinc"
 uniform float clock=0.;
 uniform int kit=0;
+uniform vec4 subject=vec4(0.);
+varying float keep;
 varying float flash;
 varying float variation;
 mat2 rot(float a) {
@@ -12,6 +14,16 @@ mat2 rot(float a) {
 void vertex(){
 	// Mesh section numbers are stored in the otherwise unused color alpha.
 	// 1..4 thighs/calves, 5..6 arms, 7 weapon, 8 shield/bow, 9..10 bracers.
+	// Fade only models between the camera and its tracked commander.
+	keep=1.;
+	if(subject.w>0.){
+		vec3 ray=subject.xyz-CAMERA_POSITION_WORLD;
+		vec3 offset=MODEL_MATRIX[3].xyz-CAMERA_POSITION_WORLD;
+		float f=dot(offset,ray)/max(dot(ray,ray),0.01);
+		float radius=length((offset-ray*f).xz);
+		float gap=(1.-f)*length(ray);
+		keep=1.-smoothstep(1.5,2.45,gap)*(1.-smoothstep(2.64,2.89,radius));
+	}
 	int part=int(round(COLOR.a*255.));
 	float seed=INSTANCE_CUSTOM.w;
 	float run=INSTANCE_CUSTOM.x;
@@ -33,7 +45,54 @@ void vertex(){
 	brass=gear.z;
 	vec3 p=VERTEX;
 	vec3 n=NORMAL;
-	if(part>=1 && part<=4){
+	if(kit>=3){
+		float stride=clock*10.5+seed*31.7;
+		float bob=run*0.044*sin(2.*stride);
+		if(part>=11 && part<=18){
+			int leg=(part-11)%4;
+			bool hind=leg>=2;
+			float gait=stride+((leg==1 || leg==2) ? 3.14159 : 0.);
+			vec2 top=vec2(1.064+bob,hind ? -0.566 : 0.502);
+			// Plant the hoof on the ground during stance. Solve the two
+			// segment chain towards the ankle, bending the hock backwards.
+			vec2 ankle=vec2(0.1+run*0.19*max(0.,sin(gait)),
+				top.y-0.348*run*cos(gait)+(hind ? -0.068 : 0.06));
+			vec2 delta=ankle-top;
+			float d=length(delta);
+			float a=(0.534*0.534-0.43*0.43+d*d)/(2.*d);
+			vec2 axis=delta/d;
+			vec2 knee=top+axis*a+vec2(axis.y,-axis.x)*(hind ? -1. : 1.)*sqrt(max(0.,0.534*0.534-a*a));
+			bool lower=part>=15;
+			vec2 pivot=lower?knee:top;
+			vec2 aim=lower?ankle:knee;
+			vec2 direction=normalize(pivot-aim);
+			mat2 joint=mat2(direction,vec2(-direction.y,direction.x));
+			vec2 offset=p.yz-vec2(lower?0.53:1.064,top.y);
+			if(p.y<=0.13){
+				p.yz=ankle+vec2(p.y-0.1,offset.y);
+			}else{
+				offset.x*=length(aim-pivot)/(lower?0.43:0.534);
+				p.yz=pivot+joint*offset;
+				n.yz=joint*n.yz;
+			}
+		}else{
+			if(part!=19){
+				if(part==7){
+					mat2 spear=rot(0.42+0.53*run+strike*0.74);
+					p.yz=spear*p.yz;
+					n.yz=spear*n.yz;
+					p+=vec3(0.28,1.054,0.358);
+				}
+				if(part==8) p+=vec3(-0.28,1.054,0.358);
+				mat2 lean=rot(0.13*run+0.18*strike-0.22*recoil);
+				p.yz=vec2(0.84,0.)+lean*(p.yz-vec2(0.84,0.));
+				n.yz=lean*n.yz;
+				p+=vec3(0.,0.634,-0.077);
+			}
+			p.y+=bob;
+		}
+		lift=0.;
+	}else if(part>=1 && part<=4){
 		float side=(part==1 || part==3) ? -1. : 1.;
 		float swing=side*(0.14+0.62*sway);
 		float bend=0.055+run*max(0.,sin(phase+1.32)*side)*0.77;
@@ -88,5 +147,6 @@ void vertex(){
 	NORMAL=n;
 }
 void fragment(){
+	if(keep<1. && keep<=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(0.0671,0.00584))))) discard;
 	ALBEDO=material_color(COLOR.rgb)*variation+vec3(0.91,0.49,0.16)*flash;
 }

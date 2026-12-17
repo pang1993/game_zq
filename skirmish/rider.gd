@@ -15,6 +15,8 @@ var hoofs=[]
 var neck
 var tail
 var weapon
+var shoulder=Node3D.new()
+var forearm=Node3D.new()
 var cloth
 var staff
 var flag
@@ -142,6 +144,12 @@ func build_horse():
 		hoofs.append([upper.build(self),shank.build(self),hoof.build(self)])
 
 func build_rider():
+	var arm_pivot=Vector3(-0.234,1.274,0)
+	var elbow_pivot=Vector3(-0.326,1.051,0.076)
+	seat.add_child(shoulder)
+	shoulder.position=arm_pivot
+	shoulder.add_child(forearm)
+	forearm.position=elbow_pivot-arm_pivot
 	var rider=Art.new()
 	rider.fine=true
 	rider.body(dye,officer)
@@ -162,9 +170,11 @@ func build_rider():
 		rider.link(Vector3(s*0.351,0.117,0.23),Vector3(s*0.472,0.117,0.23),0.024,0.024,GOLD)
 		var elbow=Vector3(0.326*s,1.051,0.076)
 		var wrist=Vector3(s*0.293,1.135,0.453)
-		rider.link(Vector3(s*0.234,1.274,0),elbow,0.116,0.093,dye)
-		rider.link(elbow,wrist,0.103,0.063,Color("483029"))
-		rider.oval(elbow,Vector3(0.104,0.112,0.123),dye.darkened(0.27))
+		var upper=Art.new() if s==-1 else rider
+		var lower=Art.new() if s==-1 else rider
+		upper.link(Vector3(s*0.234,1.274,0),elbow,0.116,0.093,dye)
+		lower.link(elbow,wrist,0.103,0.063,Color("483029"))
+		lower.oval(elbow,Vector3(0.104,0.112,0.123),dye.darkened(0.27))
 		for j in 4:
 			var p=Vector3(s*(0.277+0.019*j),1.329-j*0.058,0.012*j)
 			var size=0.12+0.006*j
@@ -173,11 +183,14 @@ func build_rider():
 		for j in 5:
 			var q=elbow.lerp(wrist,0.179+j*0.172)
 			var r=0.106-j*0.007
-			rider.link(q,q+Vector3(0,0.004,0.019),r,r,GOLD if j in [0,4] else Art.CORD,8)
-		rider.oval(wrist,Vector3.ONE*0.078,Art.SKIN)
+			lower.link(q,q+Vector3(0,0.004,0.019),r,r,GOLD if j in [0,4] else Art.CORD,8)
+		lower.oval(wrist,Vector3.ONE*0.078,Art.SKIN)
 		for j in 4:
-			rider.oval(wrist+Vector3(0.023*s,0.046-0.03*j,0.044),Vector3(0.056,0.018,0.029),Art.SKIN,5,3)
-		rider.oval(wrist+Vector3(0.052*s,0.036,0.029),Vector3(0.023,0.023,0.056),Art.SKIN)
+			lower.oval(wrist+Vector3(0.023*s,0.046-0.03*j,0.044),Vector3(0.056,0.018,0.029),Art.SKIN,5,3)
+		lower.oval(wrist+Vector3(0.052*s,0.036,0.029),Vector3(0.023,0.023,0.056),Art.SKIN)
+		if s==-1:
+			upper.build(shoulder).position=-arm_pivot
+			lower.build(forearm).position=-elbow_pivot
 	rider.build(seat)
 	seat.position=Vector3(0,0.797,-0.197)
 	seat.scale=Vector3.ONE*1.23
@@ -239,8 +252,8 @@ func build_rider():
 			var red=Color("9f2517").lightened(0.041*(j%3))
 			arm.link(Vector3.UP*1.25,p,0.014,0.022,red,5)
 			arm.link(p,tail_end,0.023,0.002,red,5)
-	weapon=arm.build(seat)
-	weapon.position=Vector3(-0.293,1.135,0.453)
+	weapon=arm.build(forearm)
+	weapon.position=Vector3(-0.293,1.135,0.453)-elbow_pivot
 
 func wartag():
 	var post=Art.new()
@@ -294,17 +307,27 @@ func move(r,origin,facing,clock):
 			var yaw=atan2(offset.x,offset.z)
 			facing=Basis(Vector3.UP,lerp_angle(rotation.y,yaw,1-exp(-dt*9)))
 	transform=Transform3D(facing,xz)
-	var speed=1.0 if regrouping else r.speed/3.55
+	var speed=1.0 if regrouping else minf(1.0,r.speed/3.55)
 	var t=clock*8.4
 	var bob=0.055*sin(2*t)*speed+0.009*sin(clock*2.4)
 	var attack=clampf(1-absf(clock-r.swing-0.192)/0.32,0,1)
+	var windup=0.0
+	if r.until>clock:
+		windup=smoothstep(0.0,0.38,clock-r.called)
+	elif clock-r.impact<0.21:
+		windup=1-smoothstep(0,0.21,clock-r.impact)
+	var blow=sin(PI*clampf((clock-r.impact)/0.54,0,1))
+	var hurt=sin(PI*clampf((clock-r.hit)/0.36,0,1))
+	shoulder.rotation.x=-0.71*windup-0.23*attack-0.44*blow
+	forearm.rotation.x=-0.32*windup+0.16*attack+0.39*blow
+	shoulder.rotation.z=-0.16*windup-0.28*blow
 	trunk.position.y=bob
 	neck.rotation.x=0.047*sin(t)*speed+0.023*sin(clock*2.02)+0.066*attack
 	tail.rotation.x=0.32*speed+0.046*sin(t)
 	tail.rotation.z=0.155*sin(clock*4.23)
-	seat.rotation.x=0.117*speed+0.048*sin(2*t)*speed+0.127*attack
-	weapon.rotation.x=0.59+0.062*sin(clock*2.5)+0.921*attack
-	weapon.rotation.z=-0.072+0.113*sin(attack*PI)
+	seat.rotation.x=0.117*speed+0.048*sin(2*t)*speed+0.127*attack+0.18*blow-0.13*hurt
+	weapon.rotation.x=0.59+0.062*sin(clock*2.5)+0.921*attack+0.23*windup+0.32*blow
+	weapon.rotation.z=-0.072+0.113*sin(attack*PI)-0.37*blow-0.2*windup
 	cloth.set_shader_parameter("clock",clock)
 	cloth.set_shader_parameter("gallop",speed)
 	staff.position=position+facing*Vector3(0,0,-2.042)
@@ -325,6 +348,8 @@ func move(r,origin,facing,clock):
 		var bend=delta.normalized().cross(Vector3.RIGHT)*(1 if hind else -1)
 		var joint=start+delta.normalized()*along+bend*sqrt(maxf(0,0.66*0.66-along*along))
 		var nodes=hoofs[j]
-		nodes[0].transform=Transform3D(Basis(Quaternion(Vector3.DOWN,(joint-start).normalized())),start)
-		nodes[1].transform=Transform3D(Basis(Quaternion(Vector3.DOWN,(ankle-joint).normalized())),joint)
+		var thigh=Basis(Quaternion(Vector3.DOWN,(joint-start).normalized()))
+		nodes[0].transform=Transform3D(thigh.scaled_local(Vector3(1,start.distance_to(joint)/0.66,1)),start)
+		var shin=Basis(Quaternion(Vector3.DOWN,(ankle-joint).normalized()))
+		nodes[1].transform=Transform3D(shin.scaled_local(Vector3(1,joint.distance_to(ankle)/0.548,1)),joint)
 		nodes[2].position=toe

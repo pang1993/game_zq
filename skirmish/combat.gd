@@ -2,6 +2,8 @@ extends "res://canvas.gd"
 
 signal resolved(result)
 signal dismissed
+signal restart(side)
+var training=false
 const War=preload("res://jingzhou/war.gd")
 const Battle=preload("res://skirmish/battle.gd")
 const Stage=preload("res://skirmish/stage.gd")
@@ -103,6 +105,13 @@ func give_up():
 func change_speed():
 	rate=3 if rate==1 else 1
 
+func use_skill():
+	if phase in ["running","paused"] and sim.cast(sim.player,selected):
+		dirty=true
+
+func switch_army():
+	restart.emit(1-sim.player)
+
 func follow_hero():
 	var officer=stage.legion.riders[sim.player]
 	if officer!=null and officer.visible:
@@ -127,6 +136,10 @@ func _input(event):
 		hits.clear()
 	elif key==KEY_ESCAPE and not hud:
 		hud=true
+	elif training and key==KEY_B and phase in ["deploy","report"]:
+		switch_army()
+	elif training and phase=="deploy" and key==KEY_ESCAPE:
+		dismissed.emit()
 	elif phase=="retreat":
 		if key==KEY_ESCAPE:
 			cancel_retreat()
@@ -142,6 +155,7 @@ func _input(event):
 			KEY_Q,KEY_W,KEY_E: command([KEY_Q,KEY_W,KEY_E].find(key))
 			KEY_R:
 				if phase=="running": sim.drum()
+			KEY_T: use_skill()
 			KEY_C: camera(true)
 			KEY_G: follow_hero()
 			KEY_F: camera(false)
@@ -198,7 +212,12 @@ func army_header(side):
 	var w=429.0*men/sim.clash.men[side]
 	box(Rect2(base if left else base+429-w,59,w,9),dye.lightened(0.25))
 	txt(["攻方","守方"][side] if sim.clash.other==null else "野战",base,86,16,DIM)
-	txt("出战战力  %d"%sim.clash.power[side],base+429,86,16,DIM,2)
+	var ability=Battle.SKILLS[sim.skill(side)][0]
+	var cooldown=ceili(sim.cooldown[side]-sim.clock)
+	if cooldown>0: ability+="  %d 秒"%cooldown
+	if hero>=0:
+		txt(ability,base+65,86,16,JADE if cooldown<=0 else DIM)
+	txt("战力  %d"%sim.clash.power[side],base+429,86,16,DIM,2)
 
 func badges():
 	if stage.tracking:
@@ -234,8 +253,16 @@ func badges():
 		var deep=dye.darkened(0.53).lerp(RED,hit*0.67)
 		draw_line(Vector2(x,y),screen,Color(GOLD,0.86),1.4,true)
 		box(rect,Color(deep,0.95),GOLD if chosen else Color(INK,0.7),2 if chosen else 1)
-		txt(Battle.WINGS[r.lane],x-70,y-2,16,PAPER)
-		txt(Battle.ORDERS[r.mode],x-19,y-2,16,GOLD)
+		var status=Battle.TROOPS[r.troop]
+		var urgent=r.morale<30 or sim.clock<r.recover
+		if sim.active(r): status=Battle.SKILLS[r.skill][0]+"  %.1fs"%(r.until-sim.clock)
+		elif sim.clock<r.recover: status="整队"
+		elif urgent: status="危急"
+		if sim.active(r) or urgent:
+			box(Rect2(x-81,y-47,162,26),RED if urgent or not own else Color("286754"),GOLD)
+			txt(status,x,y-34,16,PAPER,1)
+		txt(Battle.WINGS[r.lane]+" "+Battle.TROOPS[r.troop],x-74,y-2,15,PAPER)
+		txt(Battle.ORDERS[r.mode],x+5,y-2,15,GOLD)
 		txt(r.men,x+70,y-2,16,PAPER,2)
 		line(x-79,y+18,x-79+158*r.morale/100.0,y+18,JADE if own else Color("ee8d6a"),3)
 		if own:
@@ -261,7 +288,21 @@ func controls():
 	btn(Rect2(975,770,98,51),"%d 倍"%rate,change_speed,0,true,"",17)
 	btn(Rect2(1084,770,177,51),{"deploy":"开战","running":"暂停","paused":"继续"}[phase]+"  空格",toggle,1,true,"",19)
 	btn(Rect2(1272,770,144,51),"快速结算" if phase=="deploy" else "撤军",fast if phase=="deploy" else retreat,0,true,"",17)
-	var hint="我军在左   ·   选全军或一路下令，名牌下方为士气"
+	var lane=sim.focus_lane(sim.player,selected)
+	var ability=Battle.SKILLS[sim.skill(sim.player)]
+	var reason=sim.blocked(sim.player,selected)
+	var available=reason=="" and phase in ["running","paused"]
+	var caption=ability[0] if reason=="" else reason
+	btn(Rect2(25,837,204,47),caption+"   T",use_skill,2,available,"",18)
+	var hint=Battle.WINGS[lane]+"  ·  "+ability[1]
+	var chosen_rank=sim.ranks[3*sim.player+lane]
+	var target=sim.pick_target(chosen_rank)
+	if available and sim.skill(sim.player) in [Battle.GUAN,Battle.ZHAO] and target>=0:
+		var foe=sim.ranks[target]
+		if foe.mode==Battle.BRACE:
+			hint=Battle.WINGS[lane]+"  ·  敌军坚守，可先用齐射消耗"
+		elif foe.mode==Battle.VOLLEY:
+			hint=Battle.WINGS[lane]+"  ·  敌军正在齐射，突阵良机"
 	if Rect2(831,770,129,51).has_point(pointer):
 		hint="擂鼓    ·    恢复 19 点士气，提升全军伤害 6 秒"
 	elif phase=="deploy" and Rect2(1272,770,144,51).has_point(pointer):
@@ -270,8 +311,17 @@ func controls():
 		hint="%s · %s    G 切换远近    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
 	elif stage.near:
 		hint="选择一路跟随，滚轮缩放，右键旋转，H 隐藏界面。"
-	txt(hint,25,860,17,DIM)
-	txt("突击克齐射   /   坚守克突击   /   齐射克坚守",468,860,17,GOLD)
+	txt(hint,246,860,16,DIM)
+	if training and phase=="deploy":
+		btn(Rect2(674,839,217,43),"换边演武   B",switch_army,0,true,"",17)
+	else:
+		txt("突击  ›  齐射  ›  坚守  ›  突击",888,860,16,GOLD,2)
+	if phase=="deploy":
+		var tip="演武  ·  关羽 180 对 程普 140    /    空格开战    Esc 返回" if training else "1 / 2 / 3  选择一路    ·    T  施放将技    ·    空格开战"
+		brief(tip,GOLD)
+	elif not sim.events.is_empty() and sim.clock-sim.events.back().time<2.75:
+		var e=sim.events.back()
+		brief(e.text,JADE if e.side==sim.player else Color("ffab7b"))
 	btn(Rect2(908,839,115,43),"音效  M" if sounds.enabled else "静音  M",sounds.toggle,0 if sounds.enabled else 3,true,"",16)
 	var general=stage.legion.riders[sim.player]
 	var shot="跟拍" if stage.portrait else ("特写" if stage.tracking else "主将")
@@ -279,28 +329,59 @@ func controls():
 	btn(Rect2(1165,839,120,43),"近观  C",camera.bind(true),0,true,"",16)
 	btn(Rect2(1296,839,120,43),"全景  F",camera.bind(false),0,true,"",16)
 
+func brief(message,color):
+	var w=maxf(320,body.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+66)
+	box(Rect2(720-w/2,122,w,37),Color(INK,0.93),EDGE)
+	txt(message,720,141,18,color,1)
+
 func report():
-	box(FULL,Color(0.018,0.032,0.03,0.52))
-	frame(Rect2(383,174,674,553))
+	box(FULL,Color(0.018,0.032,0.03,0.58))
+	frame(Rect2(313,132,814,586))
 	var victory=sim.result.winner==sim.player
-	label("此 战 告 捷" if victory else "兵 败 退 守",720,242,41,GOLD,1)
-	txt(sim.clash.title+"     /     "+sim.result.reason,720,306,19,PAPER,1)
-	rule(431,349,578)
-	for i in 2:
-		var side=sim.player if i==0 else 1-sim.player
-		var men=sim.clash.men[side]
-		var left=sim.result.left[side]
-		var y=402+65*i
-		label(("我军   " if i==0 else "敌军   ")+captain(side),442,y,22,PAPER)
-		txt("损失  %d"%(men-left),698,y,19,DIM)
-		txt("余兵  %d"%left,997,y,19,GOLD,2)
-	rule(431,518,578)
+	label("此 战 告 捷" if victory else "兵 败 退 守",720,185,38,GOLD,1)
 	var win=sim.result.winner
 	var action=["攻占","守住"][win]+War.SITES[sim.clash.at][0]
-	if sim.clash.other!=null:
-		action="赢得遭遇战，继续行军"
-	txt("%s军%s。"%[War.LORD[sim.clash.sides[win]],action],720,567,20,JADE if victory else PAPER,1)
-	btn(Rect2(441,626,558,60),"返回大地图    /    空格",toggle,1)
+	if sim.clash.other!=null: action="赢得遭遇战"
+	var outcome="演武结束  ·  结果不计入战局" if training else War.LORD[sim.clash.sides[win]]+"军"+action
+	txt("%s    /    %s"%[sim.result.reason,outcome],720,236,19,PAPER,1)
+	rule(358,270,724)
+	for i in 2:
+		var side=sim.player if i==0 else 1-sim.player
+		var left=sim.result.left[side]
+		var y=330+39*i
+		label(("我军   " if i==0 else "敌军   ")+captain(side),366,y,21,PAPER)
+		txt("损失  %d"%(sim.clash.men[side]-left),905,y,19,DIM,2)
+		txt("余兵  %d"%left,1071,y,19,GOLD,2)
+	var manual=sim.result.reason!="快速结算"
+	if manual:
+		for lane in 3:
+			var x=555+lane*93
+			txt(Battle.WINGS[lane]+"损失",x,294,15,DIM,1)
+			for j in 2:
+				var r=sim.ranks[3*(sim.player if j==0 else 1-sim.player)+lane]
+				txt(r.start-r.men,x,330+j*39,17,JADE if j==0 else Color("ffab7b"),1)
+	rule(358,394,724)
+	if manual:
+		txt(sim.first_break if sim.first_break else "尚无一路溃退",365,427,18,GOLD)
+		var note="各翼仅计交战损失，撤离损失计入总数" if sim.result.reason=="主动撤军" else "最近将技与反制"
+		txt(note,1073,427,15,DIM,2)
+		var log=sim.special_log
+		for i in mini(4,log.size()):
+			txt(log[maxi(0,log.size()-4)+i],367,468+33*i,18,PAPER)
+		if log.is_empty():
+			txt("双方均未施放将技",367,478,18,DIM)
+		if training and sim.player==0 and log.size()<4:
+			var text="等敌方中军改为齐射，再按 T 突阵"
+			if sim.ranks[4].shock>0: text="趁敌方齐射时突阵，已成功打乱中军"
+			txt(text,367,578,17,JADE)
+	else:
+		txt("快速结算按出战战力判定，本次未进行分翼交战。",720,502,19,DIM,1)
+	if training:
+		btn(Rect2(361,626,216,56),"再战一次",func(): restart.emit(sim.player),2)
+		btn(Rect2(601,626,238,56),"换边演武  B",switch_army)
+		btn(Rect2(865,626,215,56),"返回  /  空格",toggle,1)
+	else:
+		btn(Rect2(441,626,558,60),"返回大地图    /    空格",toggle,1)
 
 func _draw():
 	if not stage:

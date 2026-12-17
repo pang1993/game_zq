@@ -121,7 +121,7 @@ func run():
 	for h in board.War.HERO.size():
 		var officer=preload("res://skirmish/rider.gd").new()
 		board.view.world.add_child(officer)
-		officer.setup(h,h/4,true)
+		officer.setup(h,h/4 if h<board.War.People.RETAINERS else h%3,true)
 		check(officer.weapon.mesh.get_surface_count()==1 and officer.flag.text.begins_with(board.War.HERO[h].name.left(1)),"officer "+str(h))
 		officer.staff.queue_free()
 		officer.queue_free()

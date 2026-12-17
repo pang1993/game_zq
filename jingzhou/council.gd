@@ -5,12 +5,15 @@ const War=preload("res://jingzhou/war.gd")
 const SITES=War.SITES
 const C=preload("res://canvas.gd")
 const ACCENTS=[Color("a2cc93"),Color("eac083"),Color("8cbfd1"),Color("ed9676")]
+var appointments=preload("res://jingzhou/appointments.gd").new()
+var managing=false
 var at=-1
 var selected=0
 var previous=""
 var camera={}
 
-func open(ui):
+func open(ui,people=false):
+	managing=people
 	var w=ui.war
 	previous=ui.panel
 	var i=ui.intel_site if previous=="intel" else ui.chosen_site
@@ -59,6 +62,13 @@ func select_city(ui,i):
 	view.yaw=0.44
 	view.distance=24.0 if at==7 else 21.0
 	view.update_lens()
+	if managing:
+		appointments.reset(ui.war,at)
+
+func toggle(ui):
+	managing=not managing
+	if managing:
+		appointments.reset(ui.war,at)
 
 func choose_project(kind):
 	selected=kind
@@ -68,8 +78,9 @@ func draw(ui):
 	var s=w.s
 	var city=s.cities[at]
 	ui.curtain(Rect2(79,58,1282,784))
-	ui.label("城 池 内 政",119,109,32,C.PAPER)
-	ui.txt(w.date_text()+"    ·    战局暂停",350,111,17,C.GOLD)
+	ui.label("人 才 任 用" if managing else "城 池 内 政",119,109,32,C.PAPER)
+	ui.btn(Rect2(316,87,158,45),"城池内政   I" if managing else "人才任用   R",toggle.bind(ui),0,true,"",17)
+	ui.txt(w.date_text(),499,111,17,C.GOLD)
 	var cities=s.cities.keys().filter(func(i):return s.owners[i]==s.player)
 	for j in cities.size():
 		var i=cities[j]
@@ -79,6 +90,9 @@ func draw(ui):
 			ui.diamond(x+90,96,4,C.GOLD)
 	ui.btn(Rect2(1140,87,180,45),"返回军情  Esc" if previous=="intel" else "返回地图  Esc",ui.back,0,true,"",17)
 	ui.rule(118,155,1202)
+	if managing:
+		appointments.draw(ui)
+		return
 	ui.line(648,185,648,804,Color(C.EDGE,0.7))
 	city_summary(ui,w)
 	ui.label("营 建",682,202,25,C.PAPER)
@@ -90,7 +104,7 @@ func draw(ui):
 	var spec=Works.TYPES[selected]
 	var active=city.kind>=0
 	var done=city.levels[selected]>=Works.MAX_LEVEL
-	var ticks=city.due-s.tick if active else cost.ticks
+	var ticks=city.due-s.tick if active else w.build_ticks(at,selected)
 	ui.rule(682,631,636)
 	var heading=spec.name+"  ·  "+("已至最高级" if done else "%d 级"%cost.level)
 	if selected==Works.BARRACKS and not done:
@@ -106,7 +120,7 @@ func draw(ui):
 	else:
 		ui.txt("城池易主时保留已建成果，在建工程中止，钱粮不退。",682,710,16,C.DIM)
 	if active:
-		var ratio=1.0-float(ticks)/cost.ticks
+		var ratio=Works.progress(city)
 		ui.txt("施工中    %d%%    ·    还需 %.1f 小时"%[floori(100*ratio),ticks/10.0],683,756,17,C.JADE)
 		ui.box(Rect2(683,781,324,6),C.PANEL)
 		if ratio>0:
@@ -142,6 +156,8 @@ func city_summary(ui,w):
 		var a=danger[0]
 		ui.txt("敌军 %d 人    /    战力 %d    /    %.1f 小时后抵达"%[a.order.men,w.attack(a.order.hero,a.order.men),a.eta/10.0],366,451,17,C.PAPER,1)
 	ui.label("府 库",120,519,23,C.PAPER)
+	var gov=w.governor(at)
+	ui.btn(Rect2(215,497,218,42),"太守  %s   ·   R"%(War.HERO[gov].name if gov>=0 else "空缺"),toggle.bind(ui),2 if gov>=0 else 0,true,"",16)
 	ui.txt("人口  %d"%s.people[at],611,519,17,C.GOLD,2)
 	for k in 2:
 		var x=120+k*256
@@ -184,7 +200,7 @@ func project_row(ui,w,kind):
 	else:
 		var cost=Works.quote(city,kind)
 		ui.txt("钱 %d    粮 %d"%[cost.money,cost.grain],1296,y+25,17,C.GOLD,2)
-		ui.txt("%d 小时"%(cost.ticks/10),1296,y+57,16,C.DIM,2)
+		ui.txt("%.1f 小时"%(w.build_ticks(at,kind)/10.0),1296,y+57,16,C.DIM,2)
 
 func icon(ui,p,kind):
 	var color=ACCENTS[kind]

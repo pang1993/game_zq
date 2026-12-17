@@ -114,7 +114,7 @@ func head(dye,officer,trim,plate):
 	var high=officer>=0
 	var skin=Color("b76140") if officer==0 else SKIN
 	var hair=Color("c5c3b6") if officer in [5,6] else Color("241b17")
-	var silk=officer in [0,1,4,9]
+	var silk=officer in [0,1,4,9,12,14,16,18]
 	var cap=dye.darkened(0.18) if officer==0 else (Color("343237") if silk else plate)
 	# Neck, jaw, cheekbones, brow and the shadow under the helmet.
 	link(Vector3.UP*1.34,Vector3.UP*1.51,0.097,0.083,skin.darkened(0.24))
@@ -158,7 +158,7 @@ func head(dye,officer,trim,plate):
 		oval(Vector3(0,1.648,0.17),Vector3(0.037,0.042,0.019),GOLD)
 		oval(Vector3(0,1.648,0.187),Vector3(0.019,0.026,0.009),dye)
 		link(Vector3(-0.035,1.472,0.153),Vector3(0.035,1.472,0.153),0.006,0.006,Color("723225"),5)
-		if officer not in [3,4]:
+		if officer not in [3,4,14]:
 			var beard=0.53 if officer==0 else (0.188 if officer==2 else 0.245)
 			for s in [-1,1]:
 				link(Vector3(0,1.489,0.163),Vector3(0.088*s,1.423,0.172),0.019,0.012,hair)

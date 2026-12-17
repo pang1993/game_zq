@@ -99,6 +99,8 @@ func persistence(routes):
 	old.dispatch(2,7,8,8,100,10,true)
 	var legacy=old.s.duplicate(true)
 	legacy.version=1
+	legacy.station.resize(12)
+	legacy.erase("factions")
 	legacy.erase("cities")
 	var out=FileAccess.open(file,FileAccess.WRITE)
 	out.store_var(legacy)

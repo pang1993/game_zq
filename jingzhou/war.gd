@@ -7,21 +7,8 @@ const LORD=["刘备","孙权","曹操"]
 const SEAL=["刘","孙","曹"]
 const COLOR=[Color("25785a"),Color("b34b31"),Color("325d96")]
 const HOME=[3,5,7]
-# Slot order is part of the save format. Four officers per faction.
-const HERO=[
-	{"name":"关羽","portrait":3,"force":98,"guard":85},
-	{"name":"刘备","portrait":2,"force":75,"guard":74},
-	{"name":"张飞","portrait":0,"force":97,"guard":82},
-	{"name":"赵云","portrait":12,"force":96,"guard":89},
-	{"name":"周瑜","portrait":25,"force":78,"guard":72},
-	{"name":"黄盖","portrait":27,"force":88,"guard":85},
-	{"name":"程普","portrait":26,"force":84,"guard":85},
-	{"name":"韩当","portrait":28,"force":83,"guard":78},
-	{"name":"曹仁","portrait":7,"force":85,"guard":94},
-	{"name":"曹操","portrait":6,"force":77,"guard":75},
-	{"name":"夏侯惇","portrait":4,"force":91,"guard":84},
-	{"name":"典韦","portrait":14,"force":97,"guard":83},
-]
+const People=preload("res://jingzhou/personnel.gd")
+const HERO=People.HERO
 const SLOT="user://jingzhou_050.dat"
 const DAY=240
 const TICK=0.15
@@ -35,7 +22,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":2,"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":3,"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -43,6 +30,8 @@ func _init(network,side=2):
 		"money":[30,55,50,150,40,145,70,150,100],
 		"station":[3,3,2,1,5,5,4,6,7,7,8,8],
 		"armies":[],"events":[],"recruited":[]}
+	for h in range(People.RETAINERS,HERO.size()):
+		s.station.append(People.FREE)
 	log_event("统领%s军，夺取沿江九处据点。"%LORD[side])
 
 func date_text(offset=0):
@@ -59,6 +48,77 @@ func officers(at):
 		if s.station[h]==at:
 			result.append(h)
 	return result
+
+func governor(i):
+	return s.cities[i].governor if i in s.cities else -1
+
+func candidates(i):
+	var result=[]
+	for h in range(People.RETAINERS,HERO.size()):
+		if s.station[h]==People.FREE and HERO[h].home==i:
+			result.append(h)
+	return result
+
+func hire_reason(i,h,side):
+	if pending or s.outcome or i not in s.cities or s.owners[i]!=side or h not in candidates(i):
+		return "无法录用"
+	return "府钱不足" if s.money[i]<HERO[h].fee else ""
+
+func hire(i,h,side):
+	if hire_reason(i,h,side)!="":
+		return false
+	s.money[i]-=HERO[h].fee
+	s.factions[h]=side
+	s.station[h]=i
+	log_event("%s军在%s招募%s，耗钱 %d。"%[SEAL[side],SITES[i][0],HERO[h].name,HERO[h].fee])
+	return true
+
+func appoint_reason(i,h,side):
+	if pending or s.outcome or i not in s.cities or s.owners[i]!=side:
+		return "仅可任免己方城池"
+	if h==-1:
+		return "" if governor(i)>=0 else "太守空缺"
+	if h not in officers(i) or s.factions[h]!=side:
+		return "须在本城驻守"
+	if h==governor(i):
+		return "已任太守"
+	return "今日已任命" if s.cities[i].appointed else ""
+
+func appoint(i,h,side):
+	if appoint_reason(i,h,side)!="":
+		return false
+	var city=s.cities[i]
+	var old=city.governor
+	city.governor=h
+	if h>=0:
+		city.appointed=true
+	if city.kind>=0:
+		city.due=s.tick+People.duration(city.work,h)
+	if side==s.player:
+		var text="%s出任%s太守。"%[HERO[h].name,SITES[i][0]] if h>=0 else "%s卸任%s太守。"%[HERO[old].name,SITES[i][0]]
+		log_event(text)
+	return true
+
+func build_ticks(i,kind):
+	return People.duration(Works.quote(s.cities[i],kind).ticks*100,governor(i))
+
+func computer_staff(side):
+	for i in s.cities:
+		if s.owners[i]!=side:
+			continue
+		var city=s.cities[i]
+		if s.tick>=DAY*2:
+			for h in candidates(i):
+				if s.money[i]>=HERO[h].fee+60 and hire(i,h,side):
+					break
+		if city.appointed:
+			continue
+		var choice=city.governor
+		for h in officers(i):
+			if choice<0 or HERO[h].politics>HERO[choice].politics:
+				choice=h
+		if choice!=city.governor:
+			appoint(i,choice,side)
 
 func building_bonus(i,kind):
 	if i not in s.cities:
@@ -86,15 +146,19 @@ func build(i,kind,side):
 	s.money[i]-=cost.money
 	s.grain[i]-=cost.grain
 	city.kind=kind
-	city.due=s.tick+cost.ticks
+	city.work=cost.ticks*100
+	city.due=s.tick+build_ticks(i,kind)
 	if side==s.player:
-		log_event("%s兴建%s，预计%s完工。"%[SITES[i][0],Works.TYPES[kind].name,date_text(cost.ticks)])
+		log_event("%s兴建%s，预计%s完工。"%[SITES[i][0],Works.TYPES[kind].name,date_text(city.due-s.tick)])
 	return true
 
 func finish_works():
 	for i in s.cities:
 		var city=s.cities[i]
-		if city.kind<0 or city.due>s.tick:
+		if city.kind<0:
+			continue
+		city.work=maxi(0,city.work-100-People.effects(city.governor).speed)
+		if city.work>0:
 			continue
 		var kind=city.kind
 		city.levels[kind]+=1
@@ -122,11 +186,12 @@ func income(i):
 	var pop=s.people[i]
 	var food=6+int(pop/230)+[10,2,4][kind]+building_bonus(i,Works.FARM)
 	var tax=4+int(pop/240)+[6,0,14][kind]+building_bonus(i,Works.MARKET)
-	return [food,tax]
+	var bonus=People.effects(governor(i))
+	return [food+bonus.grain,tax+bonus.money]
 
 func levy(i):
 	if SITES[i][1]==Region.CITY:
-		return [RECRUIT+building_bonus(i,Works.BARRACKS),40,12+4*s.cities[i].levels[Works.BARRACKS]]
+		return [RECRUIT+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
 	# A faction isolated from every city can still muster a small militia.
 	for j in 9:
 		if s.owners[i]==s.owners[j] and SITES[j][1]==Region.CITY:
@@ -241,6 +306,8 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	var cost=supply(path,men,urgent)
 	if s.grain[a]<cost+cargo:
 		return false
+	if h==governor(a):
+		appoint(a,-1,side)
 	s.serial+=1
 	s.grain[a]-=cost+cargo
 	s.men[a]-=men
@@ -350,6 +417,9 @@ func apply_battle(result):
 		if b in s.cities:
 			s.cities[b].kind=-1
 			s.cities[b].due=0
+			s.cities[b].work=0
+			s.cities[b].governor=-1
+			s.cities[b].appointed=false
 		s.owners[b]=order.side
 		s.men[b]=left[0]
 		s.station[h]=b
@@ -360,7 +430,7 @@ func apply_battle(result):
 		if at>=0:
 			s.men[at]+=left[1]
 		for id in HERO.size():
-			if id/4==order.side and s.station[id]==-2:
+			if s.factions[id]==order.side and s.station[id]==-2:
 				s.station[id]=b
 		log_event("%s攻克%s，余兵 %d。"%[HERO[h].name,place,s.men[b]])
 	else:
@@ -423,6 +493,8 @@ func resolve():
 
 func daily():
 	s.recruited.clear()
+	for i in s.cities:
+		s.cities[i].appointed=false
 	for i in 9:
 		var yields=income(i)
 		s.grain[i]+=yields[0]
@@ -441,7 +513,7 @@ func computer(side):
 		var available=officers(i)
 		if available.is_empty() or s.men[i]<80:
 			continue
-		var h=available[0]
+		var h=available[1] if available.size()>1 and available[0]==governor(i) else available[0]
 		var count=floori(s.men[i]*0.70/10)*10
 		for j in routes.links[i]:
 			if s.armies.any(func(o):return o.side==side and o.path[-1]==j):
@@ -495,6 +567,7 @@ func finish_tick():
 	for side in 3:
 		if side!=s.player and s.tick>=246+side*32 and (s.tick-246-side*32)%144==0:
 			computer(side)
+			computer_staff(side)
 
 func advance(seconds,watch=false):
 	carry+=seconds
@@ -532,6 +605,19 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==1 and not data.has("cities"):
 		data.version=2
 		data.cities=Works.initial()
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==2:
+		if typeof(data.get("station"))!=TYPE_ARRAY or data.station.size()!=People.RETAINERS or typeof(data.get("cities"))!=TYPE_DICTIONARY or typeof(data.get("tick"))!=TYPE_INT:
+			return false
+		data.version=3
+		data.factions=People.factions()
+		for h in range(People.RETAINERS,HERO.size()):
+			data.station.append(People.FREE)
+		for city in data.cities.values():
+			if typeof(city)!=TYPE_DICTIONARY or typeof(city.get("due"))!=TYPE_INT:
+				return false
+			city.governor=-1
+			city.appointed=false
+			city.work=(city.due-data.tick)*100 if city.due else 0
 	if not valid_save(data):
 		return false
 	s=data
@@ -542,7 +628,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=2 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=3 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -555,6 +641,8 @@ func valid_save(data):
 		for n in data[key]:
 			if typeof(n)!=TYPE_INT or (n<0 and key!="station"):
 				return false
+	if not People.valid(data):
+		return false
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
@@ -570,7 +658,7 @@ func valid_save(data):
 				return false
 		if o.id<1 or o.id>data.serial or o.id in marching.values() or o.hero in marching:
 			return false
-		if o.hero>=HERO.size() or o.side!=o.hero/4 or o.leg>=o.path.size()-1:
+		if o.hero>=HERO.size() or o.side!=data.factions[o.hero] or o.leg>=o.path.size()-1:
 			return false
 		for k in o.path.size():
 			var at=o.path[k]
@@ -585,8 +673,8 @@ func valid_save(data):
 		marching[o.hero]=o.id
 	for h in HERO.size():
 		var at=data.station[h]
-		if at< -2 or at>=SITES.size() or (at==-1)!=(h in marching):
+		if at<People.FREE or at>=SITES.size() or (at==-1)!=(h in marching):
 			return false
-		if at>=0 and data.owners[at]!=h/4:
+		if at>=0 and data.owners[at]!=data.factions[h]:
 			return false
 	return true

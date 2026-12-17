@@ -14,17 +14,33 @@ func check(ok,message):
 		push_error(message)
 
 # Use the same orders as the player. The opposing two lords keep their regular AI.
-static func play_day_step(w):
+static func play_day_step(w,use_talent=false):
 	var side=w.s.player
 	for i in 9:
 		if w.s.owners[i]==side:
 			w.recruit(i,side)
+	# A lord fighting on two fronts hires the strongest local candidates,
+	# holds threatened posts and sends the best available field commander.
+	if use_talent:
+		for i in w.s.cities:
+			if w.s.owners[i]!=side:
+				continue
+			var candidates=w.candidates(i)
+			candidates.sort_custom(func(a,b):return w.HERO[a].force>w.HERO[b].force)
+			if candidates:
+				w.hire(i,candidates.front(),side)
 	var choices=[]
 	for i in 9:
 		if w.s.owners[i]!=side or w.officers(i).is_empty():
 			continue
 		var men=int((w.s.men[i]-10)/10)*10
 		var h=w.officers(i)[0]
+		if use_talent:
+			if w.threats().any(func(a):return a.at==i):
+				continue
+			for n in w.officers(i):
+				if w.HERO[n].force>w.HERO[h].force:
+					h=n
 		for j in 9:
 			if w.s.owners[j]==side or w.s.armies.any(func(o): return o.side==side and o.path[-1]==j):
 				continue
@@ -115,7 +131,7 @@ func run():
 	for side in 3:
 		var w=War.new(routes,side)
 		for tick in 7000:
-			play_day_step(w)
+			play_day_step(w,side==1)
 			if w.s.outcome!=0:
 				break
 		print(w.LORD[side]," ",w.date_text()," ",w.s.owners)

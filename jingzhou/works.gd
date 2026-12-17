@@ -15,13 +15,18 @@ static func initial():
 	var cities={}
 	for i in Region.SITES.size():
 		if Region.SITES[i][1]==Region.CITY:
-			cities[i]={"levels":[0,0,0,0],"kind":-1,"due":0}
+			cities[i]={"levels":[0,0,0,0],"kind":-1,"due":0,"work":0,"governor":-1,"appointed":false}
 	return cities
 
 static func quote(city,kind):
 	var spec=TYPES[kind]
 	var level=city.levels[kind]+1
 	return {"level":level,"money":spec.money*level,"grain":spec.grain*level,"ticks":spec.ticks*level}
+
+static func progress(city):
+	if city.kind==-1:
+		return 0.0
+	return 1.0-float(city.work)/(quote(city,city.kind).ticks*100)
 
 static func valid(cities,tick):
 	var expected=initial()
@@ -34,13 +39,13 @@ static func valid(cities,tick):
 		for level in c.levels:
 			if typeof(level)!=TYPE_INT or level<0 or level>MAX_LEVEL:
 				return false
-		if typeof(c.get("kind"))!=TYPE_INT or typeof(c.get("due"))!=TYPE_INT:
+		if typeof(c.get("kind"))!=TYPE_INT or typeof(c.get("due"))!=TYPE_INT or typeof(c.get("work"))!=TYPE_INT:
 			return false
 		if c.kind==-1:
-			if c.due!=0:
+			if c.due!=0 or c.work!=0:
 				return false
 		elif c.kind<0 or c.kind>=TYPES.size() or c.levels[c.kind]>=MAX_LEVEL:
 			return false
-		elif c.due<=tick or c.due-tick>quote(c,c.kind).ticks:
+		elif c.due<=tick or c.work<1 or c.work>quote(c,c.kind).ticks*100:
 			return false
 	return true

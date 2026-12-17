@@ -8,6 +8,7 @@ var council=preload("res://jingzhou/council.gd").new()
 var panel="lords"
 var destination=-1
 var hero=-1
+var order_page=0
 var size_order=0
 var cargo=0
 var urgent=false
@@ -325,9 +326,14 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
-	elif panel in ["","intel","city"] and event.keycode==KEY_I:
-		if panel=="city": back()
-		else: council.open(self)
+	elif panel in ["","intel","city"] and event.keycode in [KEY_I,KEY_R]:
+		var people=event.keycode==KEY_R
+		if panel!="city":
+			council.open(self,people)
+		elif council.managing==people:
+			back()
+		else:
+			council.toggle(self)
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
@@ -396,7 +402,9 @@ func prepare(i):
 	destination=i
 	urgent=false
 	from_intel=false
-	hero=war.officers(chosen_site)[0]
+	var actors=war.officers(chosen_site)
+	hero=actors[1] if actors.size()>1 and actors[0]==war.governor(chosen_site) else actors[0]
+	order_page=0
 	cargo=0
 	set_fraction(0.75)
 	panel="order"
@@ -469,8 +477,7 @@ func draw_pin(i):
 	if side==war.s.player and i in war.s.cities and panel=="":
 		var city=war.s.cities[i]
 		if city.kind>=0:
-			var duration=War.Works.quote(city,city.kind).ticks
-			var ratio=1.0-float(city.due-war.s.tick)/duration
+			var ratio=War.Works.progress(city)
 			line(x,rect.position.y,rect.end.x,rect.position.y,DEEP,4)
 			line(x,rect.position.y,x+ratio*w,rect.position.y,JADE,4)
 			diamond(x+ratio*w,rect.position.y,4,JADE)
@@ -563,15 +570,21 @@ func header():
 	btn(Rect2(1145,18,114,45),"军报",func():panel="log",0,panel=="","",17)
 	btn(Rect2(1270,18,143,45),"军帐  Esc" if panel=="" else "取消  Esc",back,0,true,"",17)
 
+func stationed_names(at,limit):
+	var list=war.officers(at)
+	if not list:
+		return "无"
+	var names=[]
+	for h in list.slice(0,limit):
+		names.append(War.HERO[h].name)
+	return "  ".join(names)+(" 等%d人"%list.size() if list.size()>limit else "")
+
 func footer():
 	var i=chosen_site
 	var s=war.s
 	var side=s.owners[i]
 	var own=side==s.player
 	var list=war.officers(i)
-	var names=[]
-	for id in list:
-		names.append(War.HERO[id].name)
 	var yields=war.income(i)
 	box(Rect2(0,746,1440,154),Color(INK,0.98))
 	line(0,746,1440,746,GOLD,2)
@@ -582,24 +595,22 @@ func footer():
 	line(258,770,258,875)
 	txt("人口  %d      钱  %d     粮  %d"%[s.people[i],s.money[i],s.grain[i]],285,780,19,PAPER)
 	txt("每日    粮 +%d    钱 +%d       防守 %d"%[yields[0],yields[1],war.defense(i)],285,821,17,GOLD)
-	txt("驻将    "+("  ".join(names) if names else "无"),285,862,16,DIM)
+	txt("驻将    "+stationed_names(i,4),285,862,16,DIM)
 	line(709,770,709,875)
 	btn(Rect2(734,771,139,52),"近观  C",zoom_to.bind(i))
 	var reason=war.recruit_reason(i)
 	var terms=war.levy(i)
-	btn(Rect2(884,771,224,52),"征兵  +%d"%terms[0] if reason=="" else reason,recruit,2,own and reason=="","",17)
+	btn(Rect2(884,771,224,52),"征兵 +%d   钱%d 粮%d"%terms if not reason else reason,recruit,2,own and not reason,"",16)
 	btn(Rect2(1119,771,287,52),("选择进军目标" if max_size()>0 else "调将回防") if own else "返回己方据点",target if own else home,1,not own or (not list.is_empty() and (max_size()>0 or s.owners.count(side)>1)),"",19)
-	var hint="选择己方城池进行建设"
 	var has_city=s.cities.keys().any(func(n):return s.owners[n]==s.player)
-	if own and i in s.cities:
+	var gov=war.governor(i) if own else -1
+	var text="太守  "+War.HERO[gov].name if gov>=0 else "人才任用"
+	btn(Rect2(734,839,211,43),text+"   R",council.open.bind(self,true),0,has_city,"",17)
+	var hint="城池内政"
+	if own and i in s.cities and s.cities[i].kind>=0:
 		var city=s.cities[i]
-		hint="征兵耗 %d 钱、%d 粮"%[terms[1],terms[2]]
-		if city.kind>=0:
-			hint="%s在建  ·  余 %.1f 小时"%[War.Works.TYPES[city.kind].name,(city.due-s.tick)/10.0]
-	elif own:
-		hint="乡勇耗 18 钱、6 粮" if terms else "关港暂不能建设"
-	txt(hint,735,861,16,DIM)
-	btn(Rect2(959,839,216,43),"城池内政   I",council.open.bind(self),0,has_city,"",17)
+		hint="%s在建  余 %.1f 时"%[War.Works.TYPES[city.kind].name,(city.due-s.tick)/10.0]
+	btn(Rect2(959,839,216,43),hint+"   I",council.open.bind(self),0,has_city,"",17)
 	btn(Rect2(1190,839,216,43),"前线军情   J",open_intel,1 if alerts else 0,true,"",17)
 
 func home():
@@ -644,17 +655,31 @@ func orders():
 	var title_text="调将赴任" if size_order==0 else ("急行驰援" if urgent else "调兵增援")
 	label(title_text if own else ("驿道拦截" if blocking else "发兵攻取"),290,153,31,PAPER)
 	txt("%s     /     行程 %.1f 小时"%[life.routes.mode(path),t/10.0],1147,155,19,GOLD,2)
-	txt("  →  ".join(names),290,211,22,PAPER)
-	rule(290,246,860)
 	var actors=war.officers(chosen_site)
-	for k in actors.size():
-		var id=actors[k]
+	var route="  →  ".join(names)
+	var width=600 if actors.size()>4 else 850
+	var size=22
+	while size>13 and body.get_string_size(route,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>width:
+		size-=1
+	txt(route,290,211,size,PAPER)
+	rule(290,246,860)
+	if actors.size()>4:
+		var last=(actors.size()-1)/4
+		btn(Rect2(906,189,80,40),"上页",func():order_page-=1,0,order_page>0,"",16)
+		txt("%d / %d"%[order_page+1,last+1],1028,210,16,GOLD,1)
+		btn(Rect2(1068,189,80,40),"下页",func():order_page+=1,0,order_page<last,"",16)
+	var listed=actors.slice(order_page*4,(order_page+1)*4)
+	for k in listed.size():
+		var id=listed[k]
 		var x=290+218*k
 		var rect=Rect2(x,271,204,96)
 		box(rect,Color("385541") if id==hero else PANEL,GOLD if id==hero else EDGE,2)
 		portrait(War.HERO[id].portrait,x+7,278,82)
 		label(War.HERO[id].name,x+101,301,22,PAPER)
 		txt("武力 %d"%War.HERO[id].force,x+101,339,16,GOLD)
+		if id==war.governor(chosen_site):
+			box(Rect2(x+7,333,82,27),Color(INK,0.92))
+			txt("太守",x+48,347,15,GOLD,1)
 		bind_hit(rect,select_hero.bind(id))
 	label("出征兵力",290,414,22)
 	btn(Rect2(475,389,62,52),"−",adjust.bind(-10,0),0,size_order>10)
@@ -674,9 +699,16 @@ func orders():
 	var power=war.attack(hero,size_order)
 	var guard=war.defense(destination)
 	txt("出发后留守 %d 人     ·     粮余 %d"%[war.s.men[chosen_site]-size_order,grain-cargo-cost],290,584,19,PAPER)
+	if war.governor(chosen_site)==hero:
+		var city=war.s.cities[chosen_site]
+		var warning="离城后自动卸任太守"
+		if city.kind>=0:
+			var delay=War.People.duration(city.work,-1)-(city.due-war.s.tick)
+			warning+="，工期延长 %.1f 小时"%(delay/10.0)
+		txt(warning,1147,584,16,DANGER,2)
+	elif own and size_order>0:
+		txt("急行军省时约四分之一，行军耗粮加倍",1147,584,16,GOLD,2)
 	if own:
-		if size_order>0:
-			txt("急行军省时约四分之一，行军耗粮加倍",1147,584,16,GOLD,2)
 		if danger:
 			var eta=danger[0].eta
 			txt("首支敌军 %.1f 小时后抵达    /    %s"%[eta/10.0,margin_text(eta-t)],290,635,19,JADE if t<eta else DANGER)
@@ -688,7 +720,10 @@ func orders():
 	else:
 		txt("我方战力 %d   /   守方 %d     ·     %s"%[power,guard,"目前占优，抵达后可亲自指挥" if power>guard else "兵力不足，建议增兵"],290,635,19,JADE if power>guard else Color("ef9d76"))
 	btn(Rect2(291,691,323,60),"返回军情  Esc" if from_intel else "重选目标  Esc",back,0)
-	btn(Rect2(636,691,513,60),"下令并随军   /   回车" if cost+cargo<=grain else "存粮不足",send,1,cost+cargo<=grain)
+	var order_text="下令并随军   /   回车"
+	if actors.size()>4:
+		order_text="派遣%s并随军   /   回车"%War.HERO[hero].name
+	btn(Rect2(636,691,513,60),order_text if cost+cargo<=grain else "存粮不足",send,1,cost+cargo<=grain)
 
 func officer_only():
 	urgent=false
@@ -757,7 +792,7 @@ func dialog_panel():
 	elif panel=="help":
 		label("荆州用兵",x,197,31)
 		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
-		lines.append("按 I 建设城池。城破后已建成果保留，在建工程中止。")
+		lines.append("按 I 建设城池，R 招募人才或任命太守。太守离城将卸任。")
 		for i in lines.size():
 			txt(lines[i],x,253+i*43,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
@@ -945,11 +980,8 @@ func garrison_table():
 func front_detail():
 	var at=intel_site
 	var incoming=alerts.filter(func(a):return a.at==at)
-	var names=[]
-	for h in war.officers(at):
-		names.append(War.HERO[h].name)
 	label(SITES[at][0],661,214,29,PAPER)
-	txt("防守 %d    /    驻将  %s"%[war.defense(at),"  ".join(names) if names else "无"],778,214,17,GOLD)
+	txt("防守 %d    /    驻将  %s"%[war.defense(at),stationed_names(at,2)],768,214,16,GOLD)
 	if at in war.s.cities:
 		btn(Rect2(1076,193,105,42),"内政  I",council.open.bind(self),0,true,"",16)
 	btn(Rect2(1192,193,122,42),"定位",locate_front,0,true,"",17)

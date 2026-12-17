@@ -1,7 +1,7 @@
 extends Node3D
 const Art=preload("res://skirmish/armour.gd")
 const War=preload("res://jingzhou/war.gd")
-const WEAPONS=["偃月刀","长剑","蛇矛","银枪","佩剑","铁鞭","长矛","长刀","重枪","长剑","长刀","铁戟"]
+const WEAPONS=["偃月刀","长剑","蛇矛","银枪","佩剑","铁鞭","长矛","长刀","重枪","长剑","长刀","铁戟","佩剑","长矛","佩剑","长刀","佩剑","长矛","佩剑","长刀"]
 const HIDE=Color("341d16")
 const GOLD=Color("e4ad51")
 const STEEL=Color("bdcbd1")
@@ -209,7 +209,7 @@ func build_rider():
 	mantle.build(seat,cloth)
 	var arm=Art.new()
 	arm.fine=true
-	if officer in [1,4,9]:
+	if officer in [1,4,9,12,14,16,18]:
 		arm.blade()
 		arm.oval(Vector3.DOWN*0.244,Vector3.ONE*0.046,GOLD)
 	elif officer==5:
@@ -229,7 +229,7 @@ func build_rider():
 				var edge=Vector3(0,1.462,side*0.283)
 				arm.link(Vector3.UP*1.367,edge,0.097,0.076,Art.EDGE,5)
 				arm.link(edge,edge+Vector3(0,0.398,side*0.069),0.078,0.003,STEEL,4)
-		elif officer in [0,7,10]:
+		elif officer in [0,7,10,15,19]:
 			# A swept blade with a contrasting bevel along the outer edge.
 			for i in 10:
 				var a=i/10.0

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const L=preload("res://jingzhou/logistics.gd")
+const R=preload("res://jingzhou/rations.gd")
 const C=preload("res://canvas.gd")
 const SITES=L.SITES
 var previous=""
@@ -110,54 +111,63 @@ func stocks(ui,w):
 	var low=L.low_posts(w)
 	ui.label("收粮据点",120,219,24,C.PAPER)
 	ui.txt("%d 处低于储粮线"%low.size(),599,219,17,ui.DANGER if low else C.JADE,2)
-	for j in 5:
-		ui.txt(["据点","存粮","建议","在途","缺口"][j],[174,286,377,466,555][j],271,16,C.GOLD,1)
+	for j in 6:
+		ui.txt(["据点","存粮","建议","日净粮","在途","预计断粮"][j],[167,249,318,389,460,548][j],271,16,C.GOLD,1)
 	var sites=low.duplicate()
 	for i in SITES.size():
 		if s.owners[i]==s.player and i not in sites:
 			sites.append(i)
 	for j in sites.size():
 		var i=sites[j]
-		var y=317+46*j
-		var r=Rect2(120,y-21,481,42)
+		var y=317+39*j
+		var r=Rect2(120,y-18,481,36)
 		var need=L.shortage(w,i)
 		ui.box(r,Color("344c43") if i==at else (C.PANEL if r.has_point(ui.pointer) or j%2==0 else C.DEEP),C.GOLD if i==at else null)
 		ui.bind_hit(r,destination.bind(w,i))
 		if need:
-			ui.box(Rect2(121,y-20,4,40),C.RED)
-		ui.txt(SITES[i][0],174,y,18,C.PAPER,1)
-		ui.txt(s.grain[i],286,y,17,C.PAPER,1)
-		ui.txt(L.reserve(w,i),377,y,17,C.DIM,1)
+			ui.box(Rect2(121,y-17,4,34),C.RED)
+		ui.txt(SITES[i][0],167,y,17,C.PAPER,1)
+		ui.txt(s.grain[i],249,y,17,C.PAPER,1)
+		ui.txt(L.reserve(w,i),318,y,17,C.DIM,1)
 		var inbound=L.incoming(w,i)
-		ui.txt("+%d"%inbound if inbound else "—",466,y,17,C.JADE if inbound else C.DIM,1)
-		ui.txt(need if need else "充足",555,y,17,ui.DANGER if need else C.JADE,1)
-	if sites.size()<8:
-		var y=354+sites.size()*46
-		ui.rule(121,y,480)
-		ui.txt("储粮线按驻军和相邻敌方据点数计算。",122,y+35,17,C.DIM)
-		ui.txt("缺口按现存粮计算，途中被截的粮草无法入库。",122,y+70,16,C.DIM)
-	if origin>=0 and sites.size()<=4:
-		compare(ui,w,636 if sites.size()==4 else 608)
-	ui.txt("先选收粮地，再选择相连的己方据点发粮。",121,765,16,C.GOLD)
-
-func compare(ui,w,top):
-	ui.label("调拨前后",122,top,21,C.PAPER)
-	ui.diamond(505,top,5,C.GOLD)
-	ui.txt("储粮线",524,top,15,C.GOLD)
-	var max_value=maxi(maxi(w.s.grain[origin],w.s.grain[at]+amount),maxi(L.reserve(w,origin),L.reserve(w,at)))
-	for i in [origin,at]:
-		var y=top+(51 if i==origin else 105)
-		var start=w.s.grain[i]
-		var end=maxi(0,start+(-amount if i==origin else amount))
-		var width=242.0/max_value
-		ui.txt(SITES[i][0],122,y,17,C.PAPER)
-		ui.box(Rect2(208,y-5,242,10),C.PANEL)
-		ui.box(Rect2(208,y-5,width*maxi(start,end),10),ui.DANGER if i==origin else C.JADE)
-		ui.box(Rect2(208,y-5,width*mini(start,end),10),Color("6f989a"))
-		var x=208+width*L.reserve(w,i)
-		ui.line(x,y-10,x,y+10,C.GOLD,2)
-		ui.diamond(x,y-10,4,C.GOLD)
-		ui.txt("%d → %d"%[start,end],596,y,17,ui.DANGER if end<L.reserve(w,i) else C.PAPER,2)
+		ui.txt("+%d"%inbound if inbound else "—",460,y,16,C.JADE if inbound else C.DIM,1)
+		var plan=R.forecast(w,i)
+		ui.txt("%+d"%plan.net,389,y,17,ui.DANGER if plan.net<0 else C.JADE,1)
+		var status="第%d日"%plan.day if plan.day else ("自给" if plan.net>=0 else "30日+")
+		if plan.debt: status="已断粮"
+		ui.txt(status,548,y,16,ui.DANGER if plan.debt else (C.GOLD if plan.day else C.DIM),1)
+	var y=344+sites.size()*39
+	var supply=R.forecast(w,at)
+	var produced=w.income(at)[0]
+	var cost=R.upkeep(s.men[at])
+	ui.rule(121,y,480)
+	ui.label(SITES[at][0]+"  ·  驻军 %d"%s.men[at],121,y+38,21,C.PAPER)
+	ui.txt("每日净粮  %+d"%supply.net,597,y+38,18,ui.DANGER if supply.net<0 else C.JADE,2)
+	if sites.size()<=6:
+		for k in 2:
+			var row=y+82+40*k
+			var value=[produced,cost][k]
+			ui.txt(["产粮","军需"][k],122,row,17,C.DIM)
+			ui.box(Rect2(189,row-6,325,12),C.PANEL)
+			ui.box(Rect2(189,row-6,325.0*value/maxi(produced,cost),12),ui.DANGER if k else C.JADE)
+			ui.txt(value,596,row,18,C.PAPER,2)
+		y+=82
+	else:
+		ui.txt("日产 %d    驻军消耗 %d"%[produced,cost],122,y+68,17,C.DIM)
+		y+=14
+	var note="午夜先收粮，再按每 10 人 1 粮发放，余数进一。"
+	if supply.debt:
+		note="今日缺 %d 粮，守军战力降低 25%%，补齐即恢复。"%supply.debt
+	elif supply.day:
+		note="预计第 %d 日午夜断粮。"%supply.day
+	ui.txt(note,121,mini(y+87,795),17,ui.DANGER if supply.debt or supply.day else C.GOLD)
+	if sites.size()<=4 and origin>=0:
+		var delivery=R.forecast(w,at,0,amount,w.routes.convoy_time(L.route(w,origin,at)))
+		ui.rule(121,697,480)
+		ui.txt("本批抵达后",121,732,17,C.GOLD)
+		ui.txt(R.summary(delivery),598,732,16,ui.DANGER if delivery.debt else C.JADE,2)
+	if sites.size()<=6:
+		ui.txt("推算 30 日，计入人口增长和在建农田，不含在途粮。",121,778,16,C.DIM)
 
 func shipment(ui,w):
 	var s=w.s
@@ -200,12 +210,22 @@ func shipment(ui,w):
 	var remain=s.grain[origin]-amount
 	var line=L.reserve(w,origin)
 	ui.txt("发出后余粮 %d    /    建议留粮 %d"%[maxi(0,remain),line],675,633,17,ui.DANGER if remain<line else C.PAPER)
-	ui.txt("收粮地增加 %d 粮"%amount,1314,633,17,C.JADE,2)
+	var after=R.forecast(w,at,0,amount,ticks)
+	var result="到站仍缺 %d 粮"%after.debt if after.debt else "预计到站存粮 %d"%after.stock
+	ui.txt(result,1314,633,17,ui.DANGER if after.debt else C.JADE,2)
 	var hint="驿道可能遭轻骑截粮。需要护送时可改用随军运粮。" if 8 in path else "水路不受轻骑拦截，沿途据点失守会被缴获。"
 	var danger=ui.alerts.filter(func(a):return a.at==at)
 	if danger:
 		hint="首支敌军 %.1f 小时后抵达，若据点失守粮草将被缴获。"%(danger[0].eta/10.0)
-	ui.txt(hint,675,682,16,ui.DANGER if danger or 8 in path else C.DIM)
+	var before=R.forecast(w,at)
+	var unsafe=remain>=0 and R.forecast(w,origin,0,-amount).day==w.s.tick/w.DAY+2
+	if unsafe:
+		hint="发粮后%s将在午夜断粮，建议减少发粮量。"%SITES[origin][0]
+	elif before.debt and w.s.tick%w.DAY+ticks<w.DAY:
+		hint="到站先补今日口粮 %d，余粮入库。"%mini(amount,before.debt)
+	elif before.day and not before.debt and w.s.tick+ticks>=(before.day-1)*w.DAY:
+		hint="预计到站前断粮，可尝试急行增援并随军带粮。"
+	ui.txt(hint,675,682,16,ui.DANGER if danger or 8 in path or unsafe else C.DIM)
 	var reason=L.reason(w,s.player,origin,at,amount)
 	ui.btn(Rect2(675,721,640,56),reason if reason else "发粮并跟随    /    %d 粮"%amount,send.bind(ui),1,not reason)
 

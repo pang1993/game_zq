@@ -16,15 +16,19 @@ static func reserve(w,i):
 	return maxi(40,ceili(w.s.men[i]*0.25))+(90 if exits.size()>1 else 0)
 
 static func shortage(w,i):
-	return maxi(0,reserve(w,i)-w.s.grain[i])
+	return maxi(0,reserve(w,i)-w.s.grain[i])+w.s.unfed[i]
 
 static func low_posts(w):
 	var posts=[]
 	for i in SITES.size():
 		if w.s.owners[i]==w.s.player and shortage(w,i)>0:
 			posts.append(i)
-	posts.sort_custom(func(a,b):return shortage(w,a)>shortage(w,b))
+	posts.sort_custom(func(a,b):return priority(w,a)>priority(w,b))
 	return posts
+
+static func priority(w,i):
+	var urgency=2 if w.s.unfed[i] else int(w.Rations.urgent(w,i))
+	return urgency*100000+shortage(w,i)
 
 static func incoming(w,at):
 	var total=0
@@ -137,15 +141,15 @@ static func arrive(w,o,b):
 			ambush.elapsed=0
 			w.log_event("%s军在%s截获%s军 %d 粮，正在运回。"%[w.SEAL[ambush.side],SITES[b][0],w.SEAL[o.side],o.cargo])
 		elif s.owners[b]!=o.side:
-			s.grain[b]+=o.cargo
+			w.Rations.receive(w,b,o.cargo)
 			w.log_event("%s已易主，%s军粮队的 %d 粮被守军缴获。"%[SITES[b][0],w.SEAL[o.side],o.cargo])
 		elif o.leg+2<o.path.size():
 			o.leg+=1
 			o.elapsed=0
 			return
 		else:
-			s.grain[b]+=o.cargo
-			w.log_event("%s粮队抵达%s，入库 %d 粮。"%[SITES[o.path[0]][0],SITES[b][0],o.cargo])
+			var stored=w.Rations.receive(w,b,o.cargo)
+			w.log_event("%s粮队抵达%s，送达 %d，入库 %d。"%[SITES[o.path[0]][0],SITES[b][0],o.cargo,stored])
 	elif o.leg==0:
 		# The target was dispatched first. A field army may have taken its load.
 		o.leg=1
@@ -157,8 +161,8 @@ static func arrive(w,o,b):
 		var base=b if s.owners[b]==o.side else w.shelter(o.side,b)
 		if base>=0:
 			s.men[base]+=o.men
-			s.grain[base]+=o.cargo
-			w.log_event("轻骑返回%s，归队 %d 人，入库 %d 粮。"%[SITES[base][0],o.men,o.cargo])
+			var stored=w.Rations.receive(w,base,o.cargo)
+			w.log_event("轻骑返回%s，归队 %d 人，入库 %d 粮。"%[SITES[base][0],o.men,stored])
 		else:
 			w.log_event("%s军轻骑无处可归，部队解散。"%w.SEAL[o.side])
 	s.armies.erase(o)
@@ -172,16 +176,17 @@ static func computer(w,side):
 			if s.men[choice.at]>=120 and s.grain[choice.at]>=reserve(w,choice.at)+RAID_COST:
 				if raid(w,side,choice.at,o.id):
 					return
-	for b in SITES.size():
-		if s.owners[b]!=side or not frontier(w,b):
-			continue
+	var posts=range(SITES.size()).filter(func(i):return s.owners[i]==side and (frontier(w,i) or w.Rations.urgent(w,i)))
+	posts.sort_custom(func(a,b):return priority(w,a)>priority(w,b))
+	for b in posts:
 		var need=shortage(w,b)-incoming(w,b)
 		if need<=0:
 			continue
 		for a in SITES.size():
 			if s.owners[a]!=side or a==b or s.money[a]<20:
 				continue
-			var amount=mini(maxi(40,ceili(need/10.0)*10),mini(100,(s.grain[a]-reserve(w,a))/10*10))
+			var keep=maxi(reserve(w,a),-2*w.Rations.net(w,a))
+			var amount=mini(maxi(40,ceili(need/10.0)*10),mini(LIMIT,(s.grain[a]-keep)/10*10))
 			if amount>=10 and send(w,side,a,b,amount):
 				return
 

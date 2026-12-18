@@ -35,7 +35,7 @@ func run():
 	DirAccess.remove_absolute(board.save_path)
 	w.advance(w.remaining(w.s.armies[0])*w.TICK)
 	board.update_world(0)
-	check(board.current_order(1)==null and w.s.grain[8]==236 and not board.life.units.has(1),"arrive, remove carts")
+	check(board.current_order(1)==null and w.s.grain[8]==213 and not board.life.units.has(1),"arrive, remove carts")
 	board.begin(1)
 	w=board.war
 	await key(KEY_L)

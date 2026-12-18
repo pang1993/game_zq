@@ -1,0 +1,60 @@
+extends "res://tests/jingzhou_ui.gd"
+
+func run():
+	board=load("res://main.tscn").instantiate()
+	board.save_path=OS.get_temp_dir().path_join("rations-%d.dat"%Time.get_ticks_usec())
+	root.add_child(board)
+	await create_timer(0.35).timeout
+	await key(KEY_3)
+	var w=board.war
+	await key(KEY_I)
+	await snap("rations-city")
+	await key(KEY_ESCAPE)
+	check(w.build(8,w.Works.WALL,2) and w.Logistics.send(w,2,8,7,100),"build and transfer out")
+	board.prepare(8)
+	check(board.size_order==360 and board.panel=="order","reinforcement forecast")
+	await snap("rations-order")
+	await key(KEY_ENTER)
+	await key(KEY_SPACE)
+	check(board.paused and w.s.men[7]==130,"send and pause")
+	w.advance((220-w.s.tick)*w.TICK)
+	board.update_world(0)
+	check(w.s.men[8]==590 and w.Rations.urgent(w,8),"warning before midnight")
+	await snap("rations-warning")
+	await click(1180,120)
+	check(board.panel=="grain" and board.grain_board.at==8,"urgent forecast link")
+	await snap("rations-forecast")
+	await key(KEY_L)
+	w.advance(20*w.TICK)
+	board.update_world(0)
+	check(w.s.unfed[8]==11 and not w.recruit(8,2),"insufficient grain")
+	board.choose(8)
+	await snap("rations-short")
+	await key(KEY_L)
+	await snap("rations-board")
+	await click(1020,749)
+	check(board.panel=="" and board.following==3,"dispatch relief")
+	await key(KEY_SPACE)
+	board.save_game()
+	board.restore_game()
+	w=board.war
+	DirAccess.remove_absolute(board.save_path)
+	check(w.s.unfed[8]==11 and w.s.armies.back().cargo==40,"load during shortage")
+	w.advance((414-w.s.tick)*w.TICK)
+	board.update_world(0)
+	check(w.s.unfed[8]==0 and w.s.grain[8]==29 and not w.pending,"relief delivered")
+	board.choose(8)
+	await snap("rations-restored")
+	board.begin(2)
+	w=board.war
+	w.s.tick=127
+	w.s.men[8]=400
+	w.s.grain[8]=0
+	w.dispatch(1,5,8,4,320)
+	w.advance(112*w.TICK)
+	board.paused=false
+	board.update_world(w.TICK)
+	check(board.panel=="battle" and board.combat.sim.clash.hungry,"starved city enters tactical battle")
+	await snap("rations-battle")
+	print("Rations UI ",count," failed ",errors)
+	quit(errors)

@@ -217,7 +217,8 @@ func army_header(side):
 	if cooldown>0: ability+="  %d 秒"%cooldown
 	if hero>=0:
 		txt(ability,base+65,86,16,JADE if cooldown<=0 else DIM)
-	txt("战力  %d"%sim.clash.power[side],base+429,86,16,DIM,2)
+	var hungry=side==1 and sim.clash.get("hungry",false)
+	txt(("断粮  " if hungry else "")+"战力  %d"%sim.clash.power[side],base+429,86,16,GOLD if hungry else DIM,2)
 
 func badges():
 	if stage.tracking:

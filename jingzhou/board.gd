@@ -4,6 +4,7 @@ const War=preload("res://jingzhou/war.gd")
 const GUIDE=["据秭归守峡口，顺江争南津关","扼守夷陵，先取当阳或防守峡口","自江陵出发，经当阳进军夷陵"]
 const RATE=[1,2,4]
 const L=War.Logistics
+const R=War.Rations
 var grain_board=preload("res://jingzhou/grain_board.gd").new()
 var war
 var council=preload("res://jingzhou/council.gd").new()
@@ -610,8 +611,16 @@ func footer():
 	txt("%s   /   驻军 %d"%( [KIND_FULL[SITES[i][1]],s.men[i]] ),27,851,18,GOLD)
 	line(258,770,258,875)
 	txt("人口  %d      钱  %d     粮  %d"%[s.people[i],s.money[i],s.grain[i]],285,780,19,PAPER)
-	txt("每日    粮 +%d    钱 +%d       防守 %d"%[yields[0],yields[1],war.defense(i)],285,821,17,GOLD)
-	txt("驻将    "+stationed_names(i,4),285,862,16,DIM)
+	var plan=R.forecast(war,i)
+	txt("日产 %d   耗 %d   净粮 %+d   钱 +%d    防守 %d"%[yields[0],R.upkeep(s.men[i]),plan.net,yields[1],war.defense(i)],285,813,16,DANGER if plan.debt else GOLD)
+	var outlook=R.summary(plan)
+	if own and not war.recruit_reason(i):
+		var levy=war.levy(i)
+		outlook="征兵后  "+R.summary(R.after_levy(war,i,levy))
+	if plan.debt:
+		outlook="今日缺 %d 粮    守军战力降低 25%%    补足即恢复"%plan.debt
+	txt(outlook,285,842,16,DANGER if plan.debt else DIM)
+	txt("驻将    "+stationed_names(i,4),285,872,16,DIM)
 	line(709,770,709,875)
 	btn(Rect2(734,771,139,52),"近观  C",zoom_to.bind(i))
 	var reason=war.recruit_reason(i)
@@ -735,6 +744,12 @@ func orders():
 		txt("迎击%s %d 人    /    战力 %d 对 %d    ·    胜后继续攻取%s"%[War.HERO[enemy.hero].name,enemy.men,power,war.attack(enemy.hero,enemy.men),SITES[destination][0]],290,635,19,DANGER)
 	else:
 		txt("我方战力 %d   /   守方 %d     ·     %s"%[power,guard,"目前占优，抵达后可亲自指挥" if power>guard else "兵力不足，建议增兵"],290,635,19,JADE if power>guard else Color("ef9d76"))
+	var from=R.forecast(war,chosen_site,-size_order,-cost-cargo,0,war.governor(chosen_site)==hero)
+	if cost+cargo<=grain:
+		txt("留守  "+R.summary(from),290,666,16,DANGER if from.net<0 else DIM)
+		if own:
+			var to=R.forecast(war,destination,size_order,cargo,t)
+			txt("抵达后  "+R.summary(to),1147,666,16,DANGER if to.debt or to.net<0 else JADE,2)
 	btn(Rect2(291,691,323,60),"返回军情  Esc" if from_intel else "重选目标  Esc",back,0)
 	var order_text="下令并随军   /   回车"
 	if actors.size()>4:
@@ -812,7 +827,7 @@ func dialog_panel():
 		label("荆州用兵",x,197,31)
 		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("按 I 建设城池，R 招募人才或任命太守。太守离城将卸任。")
-		lines.append("按 L 独立运粮，在「粮道动向」中可派轻骑截粮。")
+		lines.append("按 L 调粮、截粮。午夜每十人耗一粮，断粮守军战力降 25%。")
 		for i in lines.size():
 			txt(lines[i],x,253+i*41,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
@@ -896,6 +911,12 @@ func _draw():
 func grain_warning():
 	var low=L.low_posts(war)
 	var y=160 if alerts else 99
+	var urgent_supply=low and R.urgent(war,low.front())
+	if urgent_supply:
+		var i=low.front()
+		var status="午夜将断粮" if not war.s.unfed[i] else "断粮 · 缺 %d 粮"%war.s.unfed[i]
+		btn(Rect2(1040,y,365,45),"%s%s    调粮  L"%[SITES[i][0],status],grain_board.open.bind(self),1,true,"",17)
+		y+=55
 	for order in war.s.armies:
 		if order.get("task")!="convoy":
 			continue
@@ -905,12 +926,12 @@ func grain_warning():
 			var text="敌骑截粮" if risk else "可派骑截粮"
 			btn(Rect2(1040,y,365,45),"%s   ·   %s军 %d 粮   L"%[text,War.SEAL[order.side],order.cargo],grain_board.open.bind(self,true,order.id),1 if risk else 2,true,"",16)
 			return
-	if low:
+	if low and not urgent_supply:
 		var i=low.front()
 		var cover=L.incoming(war,i)
-		var msg="%s缺粮 %d"%[SITES[i][0],L.shortage(war,i)]
+		var msg="%s储粮低于建议 %d"%[SITES[i][0],L.shortage(war,i)]
 		msg+="   在途 %d"%cover if cover else "   调拨粮草"
-		btn(Rect2(1040,y,365,45),msg+"   L",grain_board.open.bind(self),0 if cover>=L.shortage(war,i) else 1,true,"",16)
+		btn(Rect2(1040,y,365,45),msg+"   L",grain_board.open.bind(self),0,true,"",16)
 
 func margin_text(ticks):
 	if ticks==0:

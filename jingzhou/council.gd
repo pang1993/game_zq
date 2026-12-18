@@ -164,10 +164,20 @@ func city_summary(ui,w):
 		ui.box(Rect2(x,551,237,76),C.PANEL)
 		ui.txt(["存粮","府钱"][k],x+16,573,16,C.DIM)
 		ui.label([s.grain[at],s.money[at]][k],x+15,604,25,C.PAPER)
-		ui.txt("每日 +%d"%income[k],x+219,604,17,C.JADE,2)
+		if k==0:
+			var balance=w.Rations.net(w,at)
+			ui.txt("产 %d   耗 %d"%[income[k],w.Rations.upkeep(s.men[at])],x+219,573,15,C.DIM,2)
+			ui.txt("净粮 %+d"%balance,x+219,604,17,C.JADE if balance>=0 else ui.DANGER,2)
+		else:
+			ui.txt("每日 +%d"%income[k],x+219,604,17,C.JADE,2)
 	ui.rule(120,653,492)
 	ui.label("城 守",120,692,23,C.PAPER)
 	ui.txt("驻军 %d     /     防守 %d"%[s.men[at],w.defense(at)],611,692,18,C.GOLD,2)
+	if not reason:
+		var after=w.Rations.after_levy(w,at,terms)
+		ui.txt("征兵后  "+w.Rations.summary(after),120,724,16,ui.DANGER if after.net<0 else C.JADE)
+	elif s.unfed[at]:
+		ui.txt("缺 %d 粮，守军战力降低 25%%，补齐即恢复。"%s.unfed[at],120,724,16,ui.DANGER)
 	ui.txt("每次征兵 %d 人"%terms[0],120,752,18,C.PAPER)
 	ui.txt("耗钱 %d    耗粮 %d"%[terms[1],terms[2]],120,784,16,C.DIM)
 	ui.btn(Rect2(367,743,245,56),reason if reason else "征兵  +%d"%terms[0],w.recruit.bind(at,s.player),2,not reason,"",17)

@@ -31,7 +31,7 @@ func hiring(routes):
 	check(w.appoint(7,16,2) and w.income(7)==[56,54],"fiscal bonus")
 	check(not w.appoint(7,9,2) and not w.appoint(8,16,2),"appointment limit and locality")
 	for i in 160: w.step()
-	check(w.s.money[7]==54 and w.s.grain[7]==231,"governor income paid once")
+	check(w.s.money[7]==54 and w.s.grain[7]==175+56-49,"governor income paid once")
 	check(w.appoint(7,9,2) and w.income(7)==[64,46],"new governor replaces rather than stacks")
 	check(w.appoint(7,-1,2) and not w.appoint(7,8,2),"dismissal cannot reset daily limit")
 	check(w.appoint(8,11,2) and w.levy(8)[0]==60 and w.recruit(8,2) and w.s.men[8]==290,"training bonus")

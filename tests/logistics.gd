@@ -32,9 +32,9 @@ func delivery():
 	var cart=w.s.armies.front()
 	check(w.remaining(cart)==174 and L.incoming(w,8)==40,"incoming")
 	w.advance(173*War.TICK)
-	check(w.remaining(cart)==1 and w.s.grain[8]==176,"midnight income before delivery")
+	check(w.remaining(cart)==1 and w.s.grain[8]==153,"midnight income before delivery")
 	w.step()
-	check(w.s.grain[8]==216 and L.incoming(w,8)==0 and cart not in w.s.armies,"delivered once")
+	check(w.s.grain[8]==193 and L.incoming(w,8)==0 and cart not in w.s.armies,"delivered once")
 	check(L.send(w,2,7,8,100),"origin available again")
 	w.s.owners[7]=1
 	w.s.owners[8]=1
@@ -51,7 +51,7 @@ func water():
 	w.advance(routes.duration(4,5)*War.TICK)
 	check(o.leg==1 and w.s.grain[5]==165 and L.incoming(w,6)==40,"through port")
 	w.advance(w.remaining(o)*War.TICK)
-	check(w.s.grain[6]==95+w.income(6)[0]+40 and o not in w.s.armies,"port delivery")
+	check(w.s.grain[6]==95+w.income(6)[0]-16+40 and o not in w.s.armies,"port delivery")
 	w=War.new(routes,1)
 	L.send(w,1,4,6,40)
 	w.s.owners[5]=0
@@ -76,10 +76,10 @@ func ambush():
 	var party=L.raid_for(w,1)
 	check(w.s.grain[5]==157 and w.s.men[5]==400 and w.remaining(party)==2*back,"raid cost and time")
 	w.advance(back*War.TICK)
-	check(party.leg==1 and party.cargo==40 and w.s.grain[8]==176 and w.s.grain[5]==199,"cargo on horses")
+	check(party.leg==1 and party.cargo==40 and w.s.grain[8]==153 and w.s.grain[5]==159,"cargo on horses")
 	check(w.valid_save(w.s) and w.remaining(party)==back,"return leg valid")
 	w.advance(back*War.TICK)
-	check(w.s.grain[5]==239 and w.s.men[5]==430 and party not in w.s.armies,"return delivery")
+	check(w.s.grain[5]==199 and w.s.men[5]==430 and party not in w.s.armies,"return delivery")
 	w=War.new(routes,1)
 	L.send(w,2,7,8,40)
 	w.advance((margin+1)*War.TICK)

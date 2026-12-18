@@ -16,6 +16,13 @@ func check(ok,message):
 # Use the same orders as the player. The opposing two lords keep their regular AI.
 static func play_day_step(w,use_talent=false):
 	var side=w.s.player
+	# On two fronts Sun Quan builds farms and checks supply twice per day.
+	if use_talent:
+		if (w.s.tick-80)%120==0:
+			w.Logistics.computer(w,side)
+		for i in w.s.cities:
+			if w.s.owners[i]==side:
+				w.build(i,w.Works.FARM,side)
 	for i in 9:
 		if w.s.owners[i]==side:
 			w.recruit(i,side)

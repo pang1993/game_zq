@@ -3,6 +3,8 @@ extends "res://gorge/atlas.gd"
 const War=preload("res://jingzhou/war.gd")
 const GUIDE=["据秭归守峡口，顺江争南津关","扼守夷陵，先取当阳或防守峡口","自江陵出发，经当阳进军夷陵"]
 const RATE=[1,2,4]
+const L=War.Logistics
+var grain_board=preload("res://jingzhou/grain_board.gd").new()
 var war
 var council=preload("res://jingzhou/council.gd").new()
 var panel="lords"
@@ -77,6 +79,8 @@ func begin(side):
 	resume_map(War.HOME[side])
 
 func resume_map(index):
+	# A different save may reuse the same ID for a cart, riders or an army.
+	life.troops([],0)
 	war.interactive=true
 	panel="end" if war.s.outcome else ""
 	chosen_site=index
@@ -311,6 +315,7 @@ func back():
 		"end": choose_lord()
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
+		"grain": panel=grain_board.previous
 		"city": council.close(self)
 		"menu","target","log": panel=""
 		"help": panel="menu"
@@ -326,6 +331,9 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel in ["","intel","grain"] and event.keycode==KEY_L:
+		if panel=="grain": back()
+		else: grain_board.open(self)
 	elif panel in ["","intel","city"] and event.keycode in [KEY_I,KEY_R]:
 		var people=event.keycode==KEY_R
 		if panel!="city":
@@ -519,7 +527,14 @@ func army_labels():
 		draw_line(c,at,GOLD,1.3,true)
 		diamond(at.x,at.y,5)
 		box(rect,War.COLOR[order.side].darkened(0.22),GOLD)
-		txt("%s  %s  %s"%[War.SEAL[order.side],War.HERO[order.hero].name,str(order.men) if order.men else "赴任"],c.x,c.y,16,PAPER,1)
+		var caption=""
+		if order.get("task")=="convoy":
+			caption="粮队  %d 粮"%order.cargo
+		elif order.get("task")=="raid":
+			caption="截粮轻骑" if not order.leg else "返程  %d 粮"%order.cargo
+		else:
+			caption="%s  %s"%[War.HERO[order.hero].name,str(order.men) if order.men else "赴任"]
+		txt(War.SEAL[order.side]+"  "+caption,c.x,c.y,16,PAPER,1)
 		marker_rects[-order.id]=rect
 		bind_hit(rect,follow.bind(order.id))
 
@@ -565,9 +580,10 @@ func header():
 	btn(Rect2(557,18,122,45),"暂停  空格" if not paused else "继续  空格",toggle_clock,2 if paused else 0,panel=="","",16)
 	for j in 3:
 		btn(Rect2(689+j*59,18,52,45),"%d×"%RATE[j],set_rate.bind(RATE[j]),1 if speed==RATE[j] else 0,panel=="","",16)
-	btn(Rect2(884,18,118,45),"全景  F",reset_view,0,true,"",16)
-	btn(Rect2(1014,18,119,45),"隐去  H",toggle_labels,0,true,"",16)
-	btn(Rect2(1145,18,114,45),"军报",func():panel="log",0,panel=="","",17)
+	btn(Rect2(879,18,88,45),"全景  F",reset_view,0,true,"",16)
+	btn(Rect2(977,18,84,45),"隐去  H",toggle_labels,0,true,"",16)
+	btn(Rect2(1071,18,105,45),"粮道  L",grain_board.open.bind(self),1 if L.low_posts(war) else 0,panel=="","",16)
+	btn(Rect2(1186,18,73,45),"军报",func():panel="log",0,panel=="","",17)
 	btn(Rect2(1270,18,143,45),"军帐  Esc" if panel=="" else "取消  Esc",back,0,true,"",17)
 
 func stationed_names(at,limit):
@@ -750,11 +766,14 @@ func march_status():
 	var b=order.path[order.leg+1]
 	var rect=Rect2(26,105,365,91)
 	box(rect,Color(INK,0.94),EDGE)
-	txt("%s  ·  %s → %s"%[War.HERO[order.hero].name,SITES[a][0],SITES[b][0]],42,131,18,PAPER)
+	var leader="粮队 %d 粮"%order.cargo if order.get("task")=="convoy" else ("截粮轻骑" if order.has("task") else War.HERO[order.hero].name)
+	txt("%s  ·  %s → %s"%[leader,SITES[a][0],SITES[b][0]],42,131,18,PAPER)
 	var mode="急行" if order.get("urgent",false) else ("行船" if life.routes.afloat(a,b) else "行军")
+	if order.has("task"):
+		mode=("返程" if order.leg else "截粮") if order.task=="raid" else ("运粮船" if life.routes.afloat(a,b) else "粮车")
 	txt("%s    余 %.1f 小时"%[mode,war.remaining(order)/10.0],42,166,16,GOLD)
-	btn(Rect2(247,149,129,34),"看全景" if following>=0 else "随军",follow.bind(order.id),2,true,"",15)
-	var ratio=1.0-float(war.remaining(order))/life.routes.travel(order.path,order.get("urgent",false))
+	btn(Rect2(247,149,129,34),"看全景" if following>=0 else "跟随",follow.bind(order.id),2,true,"",15)
+	var ratio=1.0-float(war.remaining(order))/war.travel_time(order)
 	line(27,194,27+363*ratio,194,GOLD,3)
 
 func confirmation():
@@ -793,8 +812,9 @@ func dialog_panel():
 		label("荆州用兵",x,197,31)
 		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("按 I 建设城池，R 招募人才或任命太守。太守离城将卸任。")
+		lines.append("按 L 独立运粮，在「粮道动向」中可派轻骑截粮。")
 		for i in lines.size():
-			txt(lines[i],x,253+i*43,18,PAPER)
+			txt(lines[i],x,253+i*41,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
 	else:
 		label("一统荆州" if war.s.outcome>0 else "兵败荆州",720,273,48,GOLD,1)
@@ -827,6 +847,9 @@ func _draw():
 	if panel=="city":
 		council.draw(self)
 		return
+	if panel=="grain":
+		grain_board.draw(self)
+		return
 	if view.distance>80 and panel=="target":
 		for i in SITES.size():
 			if reachable(i) and i in life.routes.links[chosen_site]:
@@ -834,7 +857,7 @@ func _draw():
 	if panel=="" and view.distance>60:
 		for order in war.s.armies:
 			if order.side==war.s.player:
-				route_line(order.path.slice(order.leg),Color("fae59b"))
+				route_line(order.path.slice(order.leg),JADE if order.get("task")=="convoy" else Color("fae59b"))
 		for alert in alerts:
 			route_line(alert.path,Color("ff7356"))
 	draw_sites()
@@ -853,6 +876,7 @@ func _draw():
 				if alerts:
 					var a=alerts.front()
 					btn(Rect2(947,99,458,50),"%s告急    %s %d 人    %.1f 小时后抵达    J"%[SITES[a.at][0],War.HERO[a.order.hero].name,a.order.men,a.eta/10.0],open_intel,1,true,"",17)
+				grain_warning()
 				var msg=war.s.events.front()
 				var width=body.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+44
 				box(Rect2(720-width/2.0,688,width,39),Color(INK,0.9),Color(EDGE,0.6))
@@ -868,6 +892,25 @@ func _draw():
 	if time<expires:
 		box(Rect2(431,95,578,43),INK,GOLD)
 		txt(note,720,117,17,PAPER,1)
+
+func grain_warning():
+	var low=L.low_posts(war)
+	var y=160 if alerts else 99
+	for order in war.s.armies:
+		if order.get("task")!="convoy":
+			continue
+		var intercept=L.options(war,war.s.player,order)
+		var risk=order.side==war.s.player and L.raid_for(war,order.id)!=null
+		if intercept or risk:
+			var text="敌骑截粮" if risk else "可派骑截粮"
+			btn(Rect2(1040,y,365,45),"%s   ·   %s军 %d 粮   L"%[text,War.SEAL[order.side],order.cargo],grain_board.open.bind(self,true,order.id),1 if risk else 2,true,"",16)
+			return
+	if low:
+		var i=low.front()
+		var cover=L.incoming(war,i)
+		var msg="%s缺粮 %d"%[SITES[i][0],L.shortage(war,i)]
+		msg+="   在途 %d"%cover if cover else "   调拨粮草"
+		btn(Rect2(1040,y,365,45),msg+"   L",grain_board.open.bind(self),0 if cover>=L.shortage(war,i) else 1,true,"",16)
 
 func margin_text(ticks):
 	if ticks==0:
@@ -905,6 +948,7 @@ func intel():
 	curtain(Rect2(84,78,1272,744))
 	label("前 线 军 情",124,126,32,PAPER)
 	txt("%s    /    %s    ·    战局暂停"%[War.LORD[war.s.player],war.date_text()],350,129,18,GOLD)
+	btn(Rect2(716,105,145,46),"粮道   L",grain_board.open.bind(self),0,true,"",17)
 	btn(Rect2(875,105,235,46),"遇袭自动暂停   "+("开" if auto_pause else "关"),func():auto_pause=not auto_pause,2 if auto_pause else 0,true,"",17)
 	btn(Rect2(1128,105,186,46),"返回地图   J",back,0,true,"",17)
 	rule(123,174,1192)
@@ -941,7 +985,7 @@ func garrison_table():
 			box(Rect2(123,y-18,4,36),RED)
 		txt(SITES[i][0],138,y,18,PAPER)
 		txt(war.s.men[i],265,y,17,PAPER,1)
-		txt(war.s.grain[i],335,y,17,PAPER,1)
+		txt(war.s.grain[i],335,y,17,DANGER if L.shortage(war,i)>0 else PAPER,1)
 		txt(war.officers(i).size(),402,y,17,DIM,1)
 		var border=life.routes.links[i].any(func(n):return war.s.owners[n]!=war.s.player)
 		var status="边境" if border else "腹地"
@@ -1011,7 +1055,7 @@ func front_detail():
 	var eta=incoming.front().eta if incoming else -1
 	var reinforcements=[]
 	for o in war.s.armies:
-		if o.side==war.s.player and o.path[-1]==at and o.men>0:
+		if not o.has("task") and o.side==war.s.player and o.path[-1]==at and o.men>0:
 			reinforcements.append(o)
 	reinforcements.sort_custom(func(a,b):return war.remaining(a)<war.remaining(b))
 	var info="暂无在途援军"

@@ -30,7 +30,27 @@ func duration(a,b,urgent=false):
 	var ticks=13+ceili(10.0*lengths[Vector2i(a,b)]/speed)
 	return ceili(ticks*0.75) if urgent else ticks
 
+func cart_ticks(a,b):
+	var ticks=duration(a,b)
+	return ticks if afloat(a,b) else ceili(ticks*1.25)
+
+func max_cart_ticks():
+	var longest=0
+	for i in links[8]:
+		longest=maxi(longest,cart_ticks(i,8))
+	return longest
+
+func convoy_time(path):
+	var ticks=0
+	for k in range(1,path.size()):
+		ticks+=cart_ticks(path[k-1],path[k])
+	return ticks
+
 func leg_duration(order):
+	if order.get("task")=="convoy":
+		return cart_ticks(order.path[order.leg],order.path[order.leg+1])
+	if order.get("task")=="raid":
+		return order.approach if order.leg==0 else duration(order.path[1],order.path[2],true)
 	return duration(order.path[order.leg],order.path[order.leg+1],order.get("urgent",false))
 
 # Relative progress matters when one column is on a forced march.

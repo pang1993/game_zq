@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Logistics=preload("res://jingzhou/logistics.gd")
 const Works=preload("res://jingzhou/works.gd")
 const Region=preload("res://gorge/region.gd")
 const SITES=Region.SITES
@@ -22,7 +23,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":3,"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":4,"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -244,7 +245,7 @@ func affordable(path,urgent=false):
 func threats():
 	var result=[]
 	for order in s.armies:
-		if order.side==s.player or order.men==0:
+		if order.side==s.player or order.men==0 or order.has("task"):
 			continue
 		var eta=-order.elapsed
 		for k in range(order.leg+1,order.path.size()):
@@ -318,8 +319,15 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	log_event("%s%s从%s%s%s。"%[HERO[h].name,action,SITES[a][0],"驰援" if urgent else "前往",SITES[b][0]])
 	return true
 
+func travel_time(order,start=0):
+	if order.get("task")=="convoy":
+		return routes.convoy_time(order.path.slice(start))
+	if order.get("task")=="raid":
+		return (order.approach if start==0 else 0)+routes.duration(order.path[1],order.path[2],true)
+	return routes.travel(order.path.slice(start),order.get("urgent",false))
+
 func remaining(order):
-	return routes.travel(order.path.slice(order.leg),order.get("urgent",false))-order.elapsed
+	return travel_time(order,order.leg)-order.elapsed
 
 func progress(order):
 	return (order.elapsed+carry/TICK)/routes.leg_duration(order)
@@ -453,14 +461,14 @@ func complete_battle(result):
 # the remaining orders in the same tick, without charging an extra hour.
 func resolve():
 	for order in s.armies.duplicate():
-		if not order in s.armies or order.men==0:
+		if not order in s.armies or order.men==0 or order.has("task"):
 			continue
 		var a=order.path[order.leg]
 		var b=order.path[order.leg+1]
 		if routes.afloat(a,b):
 			continue
 		for other in s.armies.duplicate():
-			if order.side==other.side or other.men==0:
+			if order.side==other.side or other.men==0 or other.has("task"):
 				continue
 			if other.path[other.leg]!=b or other.path[other.leg+1]!=a:
 				continue
@@ -471,12 +479,14 @@ func resolve():
 				return
 			if order not in s.armies:
 				break
+	Logistics.road_contacts(self)
 	for order in s.armies.duplicate():
-		var a=order.path[order.leg]
 		var b=order.path[order.leg+1]
 		if order.elapsed<routes.leg_duration(order):
 			continue
-		if order.leg+2<order.path.size() and s.owners[b]==order.side:
+		if order.has("task"):
+			Logistics.arrive(self,order,b)
+		elif order.leg+2<order.path.size() and s.owners[b]==order.side:
 			order.leg+=1
 			order.elapsed=0
 		elif order.men>0 and s.owners[b]!=order.side:
@@ -486,9 +496,9 @@ func resolve():
 		else:
 			settle(order,b)
 			s.armies.erase(order)
-	if s.owners.count(s.player)==9 and not s.armies.any(func(o): return o.side!=s.player):
+	if s.owners.count(s.player)==9 and not s.armies.any(func(o): return o.side!=s.player and not o.has("task")):
 		s.outcome=1
-	elif s.player not in s.owners and not s.armies.any(func(o): return o.side==s.player):
+	elif s.player not in s.owners and not s.armies.any(func(o): return o.side==s.player and not o.has("task")):
 		s.outcome=-1
 
 func daily():
@@ -516,7 +526,7 @@ func computer(side):
 		var h=available[1] if available.size()>1 and available[0]==governor(i) else available[0]
 		var count=floori(s.men[i]*0.70/10)*10
 		for j in routes.links[i]:
-			if s.armies.any(func(o):return o.side==side and o.path[-1]==j):
+			if s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==j):
 				continue
 			var value=0.0
 			if s.owners[j]!=side:
@@ -539,7 +549,7 @@ func computer(side):
 	for j in 9:
 		if s.owners[j]!=side or officers(j) or s.men[j]<120:
 			continue
-		if s.armies.any(func(o):return o.side==side and o.path[-1]==j):
+		if s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==j):
 			continue
 		for i in 9:
 			if s.owners[i]!=side or not officers(i):
@@ -568,6 +578,7 @@ func finish_tick():
 		if side!=s.player and s.tick>=246+side*32 and (s.tick-246-side*32)%144==0:
 			computer(side)
 			computer_staff(side)
+			Logistics.computer(self,side)
 
 func advance(seconds,watch=false):
 	carry+=seconds
@@ -618,6 +629,8 @@ func restore(path=SLOT):
 			city.governor=-1
 			city.appointed=false
 			city.work=(city.due-data.tick)*100 if city.due else 0
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==3:
+		data.version=4
 	if not valid_save(data):
 		return false
 	s=data
@@ -628,7 +641,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=3 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=4 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -650,15 +663,17 @@ func valid_save(data):
 	if data.owners.max()>2 or data.men.min()<1:
 		return false
 	var marching={}
+	var previous=[]
+	var serial=0
 	for o in data.armies:
 		if typeof(o)!=TYPE_DICTIONARY or typeof(o.get("path"))!=TYPE_ARRAY:
 			return false
-		for key in ["id","side","hero","men","cargo","leg","elapsed"]:
+		for key in ["id","side","men","cargo","leg","elapsed"]:
 			if typeof(o.get(key))!=TYPE_INT or o[key]<0:
 				return false
-		if o.id<1 or o.id>data.serial or o.id in marching.values() or o.hero in marching:
+		if o.id<=serial or o.id>data.serial or typeof(o.get("hero"))!=TYPE_INT:
 			return false
-		if o.hero>=HERO.size() or o.side!=data.factions[o.hero] or o.leg>=o.path.size()-1:
+		if o.leg>=o.path.size()-1:
 			return false
 		for k in o.path.size():
 			var at=o.path[k]
@@ -668,9 +683,17 @@ func valid_save(data):
 				return false
 		if typeof(o.get("urgent",false))!=TYPE_BOOL or (o.get("urgent",false) and o.men==0):
 			return false
+		if o.has("task"):
+			if not Logistics.valid(o,routes,previous):
+				return false
+		else:
+			if o.hero<0 or o.hero>=HERO.size() or o.side!=data.factions[o.hero] or o.hero in marching:
+				return false
+			marching[o.hero]=o.id
+		serial=o.id
+		previous.append(o)
 		if o.elapsed>=routes.leg_duration(o)+int(data.get("in_contact")==true):
 			return false
-		marching[o.hero]=o.id
 	for h in HERO.size():
 		var at=data.station[h]
 		if at<People.FREE or at>=SITES.size() or (at==-1)!=(h in marching):

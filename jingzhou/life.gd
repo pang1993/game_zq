@@ -195,7 +195,67 @@ func pose(node,a,b,t,offset=0.0):
 		p.y=view.region.ground(Vector2(p.x,p.z))+0.015
 		node.position=p
 
+func make_convoy(order):
+	var group={"men":[],"ships":[],"wagons":[]}
+	for j in clampi(ceili(order.cargo/25.0),2,4):
+		var team=cart(-1)
+		team.cart.scale=Vector3.ONE*1.28
+		team.puller.scale=Vector3.ONE*1.16
+		var loads=Geo.new()
+		for x in [-0.12,0.12]:
+			for z in [-0.18,0.1]:
+				loads.box(Vector3(x,0.676,z),Vector3(0.208,0.134,0.234),Color("c58f4c"))
+				loads.box(Vector3(x,0.676,z),Vector3(0.032,0.144,0.24),Color("755331"))
+		loads.box(Vector3(0,0.432,-0.343),Vector3(0.426,0.258,0.027),War.COLOR[order.side])
+		loads.build(team.cart,view.region.masonry)
+		group.wagons.append(team)
+	for j in ceili(order.cargo/45.0):
+		group.ships.append(mesh_node(ships[order.side],view.world))
+	return group
+
+# Reuse the tactical cavalry and gait animation at the campaign scale.
+func make_riders(order):
+	var node=MultiMeshInstance3D.new()
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://skirmish/infantry.gdshader")
+	mat.set_shader_parameter("kit",3)
+	mat.set_shader_parameter("weave",preload("res://skirmish/terrain/patterns.gd").texture("alluvium"))
+	var batch=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_custom_data=true
+	batch.use_colors=true
+	batch.mesh=preload("res://skirmish/cavalry.gd").new().mounted(War.COLOR[order.side],false)
+	batch.instance_count=8
+	for j in batch.instance_count:
+		batch.set_instance_color(j,Color.WHITE)
+		batch.set_instance_custom_data(j,Color(0.9,0,0,j*0.117))
+	node.multimesh=batch
+	node.material_override=mat
+	view.world.add_child(node)
+	return {"men":[],"ships":[],"riders":node}
+
+func ride(node,a,b,t,km):
+	var batch=node.multimesh
+	node.material_override.set_shader_parameter("clock",clock)
+	var count=0
+	for j in batch.instance_count:
+		var q=t-(j/2)*1.64/km
+		if q<0:
+			break
+		var p=routes.sample(a,b,q)
+		var dir=routes.sample(a,b,q+0.009)-routes.sample(a,b,q-0.009)
+		var angle=atan2(dir.x,dir.z)
+		p+=Vector3(cos(angle),0,-sin(angle))*(0.34 if j%2 else -0.34)
+		p.y=view.region.ground(Vector2(p.x,p.z))+0.02
+		batch.set_instance_transform(j,Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*0.53),p))
+		count+=1
+	batch.visible_instance_count=count
+
 func make_army(order):
+	if order.get("task")=="raid":
+		return make_riders(order)
+	if order.get("task")=="convoy":
+		return make_convoy(order)
 	var detail={"men":[],"ships":[]}
 	for j in (clampi(ceili(order.men/34.0),4,18) if order.men>0 else 1):
 		var body=walker(arms[order.side],1.2)
@@ -226,6 +286,20 @@ func troops(orders,partial):
 		var km=routes.lengths[Vector2i(a,b)]
 		var aboard=routes.afloat(a,b)
 		var t=(order.elapsed+partial)/routes.leg_duration(order)
+		if group.has("riders"):
+			ride(group.riders,a,b,t,km)
+			continue
+		for j in group.get("wagons",[]).size():
+			var team=group.wagons[j]
+			var q=t-j*2.05/km
+			team.cart.visible=not aboard and q>=0.0
+			team.puller.visible=team.cart.visible
+			if team.cart.visible:
+				pose(team.cart,a,b,q)
+				pose(team.puller,a,b,minf(1,q+1.12/km))
+				stride(team.puller,clock*9+j)
+				for k in 2:
+					team.cart.get_child(k).rotation.x=q*km/0.25
 		for kind in [group.men,group.ships]:
 			var ship_group=kind==group.ships
 			for j in kind.size():
@@ -241,6 +315,11 @@ func troops(orders,partial):
 		if not alive.has(id):
 			for node in units[id].men+units[id].ships:
 				node.queue_free()
+			if units[id].has("riders"):
+				units[id].riders.queue_free()
+			for team in units[id].get("wagons",[]):
+				team.cart.queue_free()
+				team.puller.queue_free()
 			units.erase(id)
 
 # Encode vessel scale in the heading length. Only nearby hulls need

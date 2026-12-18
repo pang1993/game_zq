@@ -22,7 +22,7 @@ func exercise(at):
 		f.order(1,Field.VOLLEY)
 		check(f.ranks[1].mode==Field.CHARGE,"cannot cancel a committed rush")
 	f.advance(80)
-	print("Nanjin at ",at,"s   left ",f.result.left,"   ",f.special_log)
+	print("Field control at ",at,"s   left ",f.result.left,"   ",f.special_log)
 	check(not f.first_break.is_empty(),"record first rout")
 	check(not f.cast(0,0),"no casting after result")
 	return f

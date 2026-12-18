@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_schlick_ggx;
 uniform sampler2D ground : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool beach;
 uniform bool road;
+uniform bool narrow;
 varying vec3 point;
 void vertex(){
 	point=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
@@ -19,6 +20,9 @@ void fragment(){
 	vec4 fine=texture(ground,p*0.31);
 	float rim=smoothstep(10.,19.,max(abs(p.y),abs(p.x)*0.68)+3.1*(b-0.5));
 	float lane=abs(p.y+0.72*sin(0.21*p.x)+0.7*(a-0.5));
+	if(narrow){
+		lane=min(lane,abs(abs(p.y)-9.2+0.55*(a-0.5)));
+	}
 	float cart=abs(lane-1.11+0.17*c);
 	float track=1.-smoothstep(0.03,0.19,cart);
 	float path=1.-smoothstep(0.96,3.5,lane+1.77*(b-0.5)+0.74*(c-0.5));

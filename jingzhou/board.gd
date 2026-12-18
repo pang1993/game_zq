@@ -742,6 +742,8 @@ func orders():
 	elif blocking:
 		var enemy=blocking[0].order
 		txt("迎击%s %d 人    /    战力 %d 对 %d    ·    胜后继续攻取%s"%[War.HERO[enemy.hero].name,enemy.men,power,war.attack(enemy.hero,enemy.men),SITES[destination][0]],290,635,19,DANGER)
+	elif destination==War.Battle.Pass.SITE:
+		txt("我方战力 %d   /   守方 %d     ·     隘口限员，须由中军突击破门"%[power,guard],290,635,19,GOLD)
 	else:
 		txt("我方战力 %d   /   守方 %d     ·     %s"%[power,guard,"目前占优，抵达后可亲自指挥" if power>guard else "兵力不足，建议增兵"],290,635,19,JADE if power>guard else Color("ef9d76"))
 	var from=R.forecast(war,chosen_site,-size_order,-cost-cargo,0,war.governor(chosen_site)==hero)

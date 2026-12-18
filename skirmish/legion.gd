@@ -155,6 +155,8 @@ func mount(team,t):
 			anchor+=dir*Vector3.BACK*smoothstep(0.0,0.67,t-r.called)*1.32
 		elif t-r.impact<0.83:
 			anchor+=dir*Vector3.BACK*(1.0-smoothstep(0.0,0.83,t-r.impact))*1.32
+		if sim.gate and sim.gate.hp and r.lane==1:
+			anchor.x=signf(r.position.x)*maxf(2.03,absf(anchor.x))
 		rider.move(r,anchor,dir,t)
 		effects.shade(rider.position,1.94,0.76)
 
@@ -184,8 +186,15 @@ func place(id,t):
 	var mounted=r.troop==sim.HORSE
 	var files=5 if mounted else FILES
 	var spacing=2.58 if mounted else 0.905
+	if sim.gate and sim.gate.hp:
+		files=4 if mounted else 6
 	var full=mini(r.start,clampi(ceili(r.start*0.8),12,20 if mounted else CAP))
 	var count=0 if r.routed else ceili(float(full)*r.men/maxi(1,r.start))
+	var deployed=count
+	var surge=0.0
+	if sim.gate and count:
+		deployed=ceili(float(count)*sim.deployed(r)/r.men)
+		surge=1.0-smoothstep(0,0.72,t-r.exchange)
 	var ranged=r.mode==sim.VOLLEY
 	var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
 	var p=front(r)
@@ -201,23 +210,32 @@ func place(id,t):
 	old.clear()
 	var visible_counts=[0,0,0,0,0]
 	flags[id].visible=count>0
-	flags[id].position=p+dir*Vector3(0,0,-maxf(1.2,ceilf(float(count)/files)*spacing))
+	flags[id].position=p+dir*Vector3(0,0,-maxf(1.2,ceilf(float(deployed)/files)*spacing))
 	if count:
 		effects.flank(p,dir,r,id,t)
 	var moving=minf(1,r.speed/(4.82 if mounted else 3.55))
 	for j in count:
-		var row=j/files
-		var file=j%files
+		var rear=j>=deployed
+		var index=j-deployed if rear else j
+		var row=index/files
+		var file=index%files
 		var seed=fposmod(j*0.7189+id*0.45,1.0)
-		var width=mini(files,count-row*files)
+		var width=mini(files,(count-deployed if rear else deployed)-row*files)
 		var stagger=(seed-0.5)*(0.21 if r.mode==sim.BRACE else 0.38)
 		var lateral=(file-(width-1)*0.5)*(1.36 if mounted else 0.845)+sin(j*16.4)*0.063
 		var hit=clampf(1.0-(t-r.hit)*3.52,0,1) if row<=1 and seed<0.7 else 0.0
 		var swing=clampf(1.0-absf(t-r.swing-0.13-0.153*seed)/0.249,0,1)
+		if rear:
+			swing=0.0
+			hit=0.0
 		if row>1 and not ranged:
 			swing*=0.16
 		var push=0.84*sin(PI*clampf((t-r.shock)/0.91,0,1))
 		var shift=-row*spacing+stagger+swing*0.269-hit*0.114-push
+		if rear:
+			shift-=ceilf(float(deployed)/files)*spacing+1.72
+		elif row>0:
+			shift-=surge*1.72
 		var local=Vector3(lateral,0,shift-(0.51 if mounted else 0.0))
 		var angle=(seed-0.5)*(0.193+0.22*swing)
 		var basis=dir*Basis(Vector3.UP,angle)
@@ -228,10 +246,10 @@ func place(id,t):
 		var slot=visible_counts[kit]
 		group[kit].set_instance_transform(slot,tr)
 		var thrust=maxf(swing,0.61) if r.mode==sim.BRACE and kit==0 and row<=1 else swing
-		group[kit].set_instance_custom_data(slot,Color(moving,thrust,hit,seed))
+		group[kit].set_instance_custom_data(slot,Color(maxf(moving,surge if row>0 and not rear else 0.0),thrust,hit,seed))
 		visible_counts[kit]+=1
 		effects.shade(tr.origin,1.39 if mounted else 0.56,0.64 if mounted else 0.38)
-		if not row:
+		if not row and not rear:
 			old.append(tr)
 	for kit in 5:
 		group[kit].visible_instance_count=visible_counts[kit]

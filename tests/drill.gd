@@ -90,5 +90,10 @@ func run():
 	await click(1266,688)
 	await key(KEY_ESCAPE)
 	check(board.panel=="lords" and not FileAccess.file_exists(board.save_path),"escape drill without saving")
+	# Let the last battle viewport and its queued resources leave the scene
+	# before the test shuts down the rendering server.
+	board.queue_free()
+	await process_frame
+	await process_frame
 	print("Drill UI ",count," failed ",errors)
 	quit(errors)

@@ -10,6 +10,7 @@ var world=Node3D.new()
 var terrain=preload("res://skirmish/terrain/gorge.gd").new()
 var legion=Legion.new()
 var battle
+var barrier
 var distance=52.0
 var turn=0.0
 var angle=25.0
@@ -63,6 +64,10 @@ func setup(sim,panorama):
 	sunlight.shadow_normal_bias=0.72
 	world.add_child(sunlight)
 	landscape(panorama)
+	if sim.gate:
+		barrier=preload("res://skirmish/barrier.gd").new()
+		barrier.build(self)
+		reset_camera()
 	legion.setup(world,battle,noise)
 	update(0)
 
@@ -74,6 +79,11 @@ func reset_camera():
 	tracking=false
 	portrait=false
 	focus=Vector3(0,4.25,-0.6)
+	if battle.gate:
+		turn=-0.32
+		distance=61
+		angle=31.5
+		focus=Vector3(0,2.25,0.8)
 
 func close_camera():
 	near=true
@@ -82,6 +92,10 @@ func close_camera():
 	distance=19.5
 	angle=19.0
 	turn=-0.28
+	if battle.gate and lane in [-1,1]:
+		turn=-1.02
+		distance=16.8
+		angle=16.0
 
 func hero_camera():
 	portrait=tracking and not portrait
@@ -95,6 +109,8 @@ func zoom(factor):
 	distance=clampf(distance*factor,5.6 if tracking else 7.5,66.0)
 
 func update(dt):
+	if barrier:
+		barrier.update(battle)
 	legion.update()
 	var general=legion.riders[battle.player]
 	if tracking and general!=null and general.visible:
@@ -124,6 +140,7 @@ func landscape(panorama):
 	mat.set_shader_parameter("ground",Patterns.texture("alluvium"))
 	mat.set_shader_parameter("beach",beach)
 	mat.set_shader_parameter("road",kind==3)
+	mat.set_shader_parameter("narrow",battle.gate!=null)
 	var plain=MeshInstance3D.new()
 	plain.mesh=PlaneMesh.new()
 	plain.layers=3

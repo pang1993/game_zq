@@ -13,6 +13,7 @@ var next_steel=0.0
 var next_flight=0.0
 var heard=[-100.0,-100.0]
 var last_drum=0.0
+var last_gate=-1.0
 var step=0
 var hits=0
 var frozen=false
@@ -71,6 +72,11 @@ func finish(victory):
 
 func update(sim,close):
 	var t=sim.clock
+	if sim.gate and sim.gate.impact>last_gate:
+		last_gate=sim.gate.impact
+		play("drum",-12,0.66)
+		if not sim.gate.hp:
+			play("rally",-15,0.88)
 	for side in 2:
 		if sim.last_cast[side]>heard[side]:
 			heard[side]=sim.last_cast[side]

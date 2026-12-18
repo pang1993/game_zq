@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Battle=preload("res://skirmish/battle.gd")
 const Plans=preload("res://jingzhou/plans.gd")
 const Rations=preload("res://jingzhou/rations.gd")
 const Logistics=preload("res://jingzhou/logistics.gd")
@@ -397,6 +398,13 @@ func meet(order,b,other=null):
 	apply_battle(fast_result())
 
 func fast_result():
+	if Battle.Pass.applies(pending):
+		# Resolve the same default assault regardless of which lord is human.
+		var data=pending.duplicate()
+		data.player=0
+		var fight=Battle.new(data)
+		fight.advance(Battle.LIMIT)
+		return fight.result
 	var army=pending.men
 	var power=pending.power
 	var win=0 if power[0]>power[1] else 1

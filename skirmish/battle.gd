@@ -1,6 +1,8 @@
 extends RefCounted
 
 # Formation coordinates are the front rank's midpoint on the XZ plane.
+const Pass=preload("res://skirmish/pass.gd")
+var gate
 const STEP=0.05
 const LIMIT=75.0
 const CHARGE=0
@@ -196,6 +198,8 @@ func land(shot):
 					hurt(other,shot.damage*0.34)
 
 func _init(data):
+	if Pass.applies(data):
+		gate=Pass.new()
 	generals=data.get("heroes",[-1,-1])
 	clash=data
 	player=data.player
@@ -212,12 +216,38 @@ func _init(data):
 				"facing":Vector2(direction,0),"speed":0.0,"mode":stance,
 				"morale":100.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
 				"ready":0.4+0.26*lane,"target":(1-side)*3+lane})
+			if gate:
+				gate.initialize(ranks.back())
+
+func deployed(r):
+	return r.men-r.get("reserve",0)
+
+func reserve_count(side):
+	var n=0
+	for r in ranks:
+		if r.side==side and not r.routed:
+			n+=r.get("reserve",0)
+	return n
+
+func replacements(choice,commit=false):
+	var n=0
+	if gate and not result:
+		for r in ranks:
+			if r.side==player and choice in [-1,r.lane]:
+				n+=gate.replace(r,clock) if commit else gate.available(r,clock)
+	return n
+
+func rotate(choice):
+	var n=replacements(choice,true)
+	if n:
+		events.append({"time":clock,"text":"我方预备队补入 %d 人"%n,"side":player})
+	return n
 
 func strength(side,active_only=false):
 	var n=0
 	for r in ranks:
 		if r.side==side and not (active_only and r.routed):
-			n+=r.men
+			n+=deployed(r) if active_only else r.men
 	return n
 
 func order(lane,mode):
@@ -261,6 +291,9 @@ func think():
 		var idx=pick_target(r)
 		if idx<0: continue
 		var foe=ranks[idx]
+		if gate and gate.hp and r.side==0 and r.lane==1:
+			r.mode=CHARGE
+			continue
 		var far=foe.position.distance_to(r.position)>4
 		if active(foe) and foe.skill==CHENG:
 			r.mode=VOLLEY
@@ -274,7 +307,7 @@ func think():
 func strike(r,target,distance):
 	var foe=ranks[target]
 	var ratio=float(clash.power[r.side])/clash.men[r.side]
-	var damage=pow(r.men,0.88)*0.135*ratio
+	var damage=pow(deployed(r),0.88)*0.135*ratio
 	if r.side==player and clock<drum_until:
 		damage*=1.38
 	if r.mode==(foe.mode+1)%3:
@@ -299,6 +332,10 @@ func strike(r,target,distance):
 		damage*=[0.82,1.0,1.14][r.troop]
 		if r.troop==GUARD and r.mode==BRACE and foe.troop==HORSE:
 			damage*=1.32
+		if gate and gate.hp and r.lane==1:
+			if r.side==0 and r.mode==CHARGE:
+				gate.batter(self,r,foe)
+			damage*=0.42 if r.side==0 else 0.85
 		if active(r) and r.skill in [GUAN,ZHAO]:
 			damage=breakthrough(r,foe,damage)
 		hurt(foe,damage*(0.82 if r.mode==BRACE else 1.0),true)
@@ -315,10 +352,12 @@ func hurt(r,amount,melee=false):
 		amount*=0.79
 	r.hit=clock
 	r.loss+=amount
-	var lost=mini(r.men,floori(r.loss))
-	r.loss-=lost
+	var lost=mini(deployed(r),floori(r.loss))
+	r.loss-=floori(r.loss)
 	r.last_loss=lost
 	r.men-=lost
+	if gate:
+		gate.reinforce(r,clock)
 	shake(r,118.0*lost/r.start+1.4)
 
 func march(r):
@@ -329,7 +368,21 @@ func march(r):
 	if target<0:
 		return
 	r.target=target
-	var delta=ranks[target].position-r.position
+	var foe=ranks[target]
+	# Troops cannot cut diagonally through the palisade. A free wing
+	# may still give supporting fire. The center can ram an unguarded door.
+	if gate and gate.hp and foe.lane!=r.lane and r.mode!=VOLLEY:
+		if r.side==0 and r.lane==1 and r.mode==CHARGE:
+			var gap=absf(r.position.x)-1.09
+			if gap>0.001:
+				r.speed=minf(3.55,gap/STEP)
+				r.position.x+=signf(-r.position.x)*r.speed*STEP
+			elif r.ready<=clock:
+				gate.batter(self,r,ranks[4])
+				r.swing=clock
+				r.ready=clock+1.52
+		return
+	var delta=foe.position-r.position
 	var d=delta.length()
 	if d>0.1:
 		r.facing=r.facing.slerp(delta/d,0.21).normalized()
@@ -345,6 +398,8 @@ func march(r):
 		limit=26 if r.troop==ARCHER else 22
 		speed=1.95
 	elif r.mode==BRACE and ranks[target].lane==r.lane:
+		speed=0.0
+	if gate and gate.hp and r.lane==1 and r.side==1 and r.mode!=VOLLEY:
 		speed=0.0
 	if d>limit+0.001:
 		r.speed=minf(speed,(d-limit)/STEP)
@@ -365,9 +420,15 @@ func step():
 	# Alternate initiative for orders that land during the same step.
 	for i in 6:
 		march(ranks[(i+3*(roundi(clock/STEP)%2))%6])
+	if gate:
+		for r in ranks:
+			gate.reinforce(r,clock)
 	var a=strength(0,true)
 	var b=strength(1,true)
 	if a==0 or b==0 or clock>=LIMIT:
+		if gate and gate.hp and a>0 and b>0:
+			finish(1,"时限已到，外关门仍在")
+			return
 		var winner=0 if a>b else 1
 		finish(winner,"军心溃散" if mini(a,b)==0 else "时限已到，按在阵兵力判定")
 
@@ -377,6 +438,11 @@ func finish(winner,reason):
 	var left=[strength(0),strength(1)]
 	left[winner]=maxi(1,left[winner])
 	result={"winner":winner,"left":left,"reason":reason}
+	if gate:
+		result.gate_hp=gate.hp
+		result.breached=gate.breached
+		result.committed=gate.committed.duplicate()
+		result.elapsed=clock
 
 func withdraw():
 	if result:

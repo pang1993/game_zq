@@ -66,6 +66,12 @@ func fast():
 	if phase!="deploy":
 		return
 	sim.result=instant
+	if sim.gate:
+		sim.gate.hp=instant.gate_hp
+		sim.gate.breached=instant.breached
+		sim.gate.committed=instant.committed
+		sim.clock=instant.elapsed
+		dirty=true
 	sim.result.reason="快速结算"
 	finish()
 
@@ -156,6 +162,7 @@ func _input(event):
 			KEY_R:
 				if phase=="running": sim.drum()
 			KEY_T: use_skill()
+			KEY_V: rotate_line()
 			KEY_C: camera(true)
 			KEY_G: follow_hero()
 			KEY_F: camera(false)
@@ -243,10 +250,10 @@ func badges():
 		var screen=stage.lens.unproject_position(p+Vector3.UP*1.6)
 		var x=screen.x+(-95 if own else 115)
 		var y=screen.y-7
-		if x<0 or x>1440 or y<111 or y>745:
+		if screen.x<0 or screen.x>1440 or y<111 or y>745:
 			continue
 		x=clampf(x,92,1348)
-		y=clampf(y,150,717)
+		y=clampf(y,207 if sim.gate and 290<x and x<1150 else 158,717)
 		var rect=Rect2(x-81,y-21,162,42)
 		var chosen=own and (selected==-1 or selected==r.lane)
 		var dye=War.COLOR[sim.clash.sides[r.side]]
@@ -264,11 +271,30 @@ func badges():
 			txt(status,x,y-34,16,PAPER,1)
 		txt(Battle.WINGS[r.lane]+" "+Battle.TROOPS[r.troop],x-74,y-2,15,PAPER)
 		txt(Battle.ORDERS[r.mode],x+5,y-2,15,GOLD)
-		txt(r.men,x+70,y-2,16,PAPER,2)
+		txt(sim.deployed(r),x+70,y-2,16,PAPER,2)
+		if sim.gate and r.reserve and not sim.active(r) and not urgent:
+			box(Rect2(x-81,y-45,106,24),Color(INK,0.94),EDGE)
+			txt("预备 %d"%r.reserve,x-28,y-33,15,GOLD,1)
 		line(x-79,y+18,x-79+158*r.morale/100.0,y+18,JADE if own else Color("ee8d6a"),3)
 		if own:
 			bind_hit(rect,select.bind(r.lane))
 			bind_hit(Rect2(screen-Vector2(42,29),Vector2(84,58)),select.bind(r.lane))
+
+func rotate_line():
+	if phase in ["running","paused"] and sim.rotate(selected)>0:
+		dirty=true
+
+func gate_status():
+	var g=sim.gate
+	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"历时","retreat":"暂停"}[phase]
+	var seconds=sim.clock if phase=="report" else Battle.LIMIT-sim.clock
+	txt("%s    %02d 秒"%[state,ceili(seconds)],720,58,15,GOLD,1)
+	if g.hp:
+		txt("关门 %d"%g.hp,575,85,17,PAPER)
+		box(Rect2(658,80,206,11),PANEL,EDGE)
+		box(Rect2(659,81,204*g.hp/100.0,9),Color("e9b269") if g.hp>35 else RED)
+	else:
+		txt("%.1f 秒破门    ·    三路展开"%g.breached,720,86,17,JADE,1)
 
 func controls():
 	box(Rect2(0,747,1440,153),Color(INK,0.985))
@@ -296,6 +322,8 @@ func controls():
 	var caption=ability[0] if reason=="" else reason
 	btn(Rect2(25,837,204,47),caption+"   T",use_skill,2,available,"",18)
 	var hint=Battle.WINGS[lane]+"  ·  "+ability[1]
+	if sim.gate and sim.gate.hp and lane==1:
+		hint="中军突击破门，齐射压制守军" if sim.player==0 else "中军坚守减缓破门，铁壁阻挡突阵"
 	var chosen_rank=sim.ranks[3*sim.player+lane]
 	var target=sim.pick_target(chosen_rank)
 	if available and sim.skill(sim.player) in [Battle.GUAN,Battle.ZHAO] and target>=0:
@@ -307,18 +335,32 @@ func controls():
 	if Rect2(831,770,129,51).has_point(pointer):
 		hint="擂鼓    ·    恢复 19 点士气，提升全军伤害 6 秒"
 	elif phase=="deploy" and Rect2(1272,770,144,51).has_point(pointer):
-		hint="快速结算按出战战力判定，战力相同则守方获胜。"
+		hint="按默认阵型推演攻关，含关门与自动补位。" if sim.gate else "快速结算按出战战力判定，战力相同则守方获胜。"
 	elif stage.tracking:
 		hint="%s · %s    G 切换远近    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
 	elif stage.near:
 		hint="选择一路跟随，滚轮缩放，右键旋转，H 隐藏界面。"
+	if sim.gate and Rect2(674,839,217,43).has_point(pointer) and phase!="deploy":
+		hint="补满前排并提振士气，冷却 8 秒，半数时自动补位"
 	txt(hint,246,860,16,DIM)
 	if training and phase=="deploy":
 		btn(Rect2(674,839,217,43),"换边演武   B",switch_army,0,true,"",17)
+	elif sim.gate:
+		var n=sim.replacements(selected)
+		var status="轮换 +%d   V"%n if n else "无需补位   V"
+		if selected>=0:
+			var cd_left=ceili(chosen_rank.exchange+Battle.Pass.ROTATION-sim.clock)
+			if not chosen_rank.reserve:
+				status="本翼无预备兵"
+			elif cd_left>0:
+				status="轮换 %d 秒"%cd_left
+		btn(Rect2(674,839,217,43),status,rotate_line,2,n>0 and phase!="deploy","",17)
 	else:
 		txt("突击  ›  齐射  ›  坚守  ›  突击",888,860,16,GOLD,2)
 	if phase=="deploy":
 		var tip="演武  ·  关羽 180 对 程普 140    /    空格开战    Esc 返回" if training else "1 / 2 / 3  选择一路    ·    T  施放将技    ·    空格开战"
+		if sim.gate:
+			tip=("演武  ·  " if training else "")+"三路限员 36 / 48 / 28   ·   "+("中军突击破门" if sim.player==0 else "中军坚守护门")+"   ·   V 轮换   ·   空格开战"
 		brief(tip,GOLD)
 	elif not sim.events.is_empty() and sim.clock-sim.events.back().time<2.75:
 		var e=sim.events.back()
@@ -365,6 +407,8 @@ func report():
 	if manual:
 		txt(sim.first_break if sim.first_break else "尚无一路溃退",365,427,18,GOLD)
 		var note="各翼仅计交战损失，撤离损失计入总数" if sim.result.reason=="主动撤军" else "最近将技与反制"
+		if sim.gate:
+			note="我方补入 %d    敌方补入 %d"%[sim.gate.committed[sim.player],sim.gate.committed[1-sim.player]]
 		txt(note,1073,427,15,DIM,2)
 		var log=sim.special_log
 		for i in mini(4,log.size()):
@@ -375,6 +419,11 @@ func report():
 			var text="等敌方中军改为齐射，再按 T 突阵"
 			if sim.ranks[4].shock>0: text="趁敌方齐射时突阵，已成功打乱中军"
 			txt(text,367,578,17,JADE)
+	elif sim.gate:
+		var g=sim.gate
+		var state="关门剩余耐久 %d"%g.hp if g.hp else "%.1f 秒破门"%g.breached
+		txt("默认阵型推演    ·    "+state+"    ·    历时 %.1f 秒"%sim.clock,720,477,20,GOLD,1)
+		txt("我方补入 %d 人    /    敌方补入 %d 人"%[g.committed[sim.player],g.committed[1-sim.player]],720,528,18,DIM,1)
 	else:
 		txt("快速结算按出战战力判定，本次未进行分翼交战。",720,502,19,DIM,1)
 	if training:
@@ -395,9 +444,12 @@ func _draw():
 	line(0,110,1440,110,GOLD,2)
 	army_header(sim.player)
 	army_header(1-sim.player)
-	label(sim.clash.title,720,37,27,PAPER,1)
+	label(sim.clash.title,720,26 if sim.gate else 37,25 if sim.gate else 27,PAPER,1)
 	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"战报","retreat":"暂停"}[phase]
-	txt("%s   ·   %s   %02d 秒"%[KIND[sim.clash.kind],state,ceili(Battle.LIMIT-sim.clock)],720,80,16,GOLD,1)
+	if sim.gate:
+		gate_status()
+	else:
+		txt("%s   ·   %s   %02d 秒"%[KIND[sim.clash.kind],state,ceili(Battle.LIMIT-sim.clock)],720,80,16,GOLD,1)
 	if phase=="report":
 		report()
 	elif phase=="retreat":

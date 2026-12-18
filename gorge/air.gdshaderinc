@@ -8,6 +8,6 @@ float air_depth(float depth) {
 	return clamp(0.74*far_hills+0.215*panorama*smoothstep(-0.18,0.3,offset/focus_depth),0.0,0.92);
 }
 vec3 aerial(vec3 color, float haze) {
-	vec3 sky = mix(vec3(0.539,0.631,0.682),vec3(0.865,0.847,0.764),smoothstep(0.21,0.84,haze));
+	vec3 sky = mix(vec3(0.473,0.532,0.485),vec3(0.862,0.822,0.677),smoothstep(0.21,0.84,haze));
 	return mix(color,sky,haze);
 }

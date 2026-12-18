@@ -24,6 +24,16 @@ void fragment() {
 	vec3 toward_camera = normalize(-p);
 	float radius = 0.505;
 	float pixels = clamp(0.5*radius*abs(PROJECTION_MATRIX[1][1])*VIEWPORT_SIZE.y/(-p.z),3.0,23.0);
+	// Thin ink at depth breaks, sharing the existing close-range contact pass.
+	vec2 px=1.0/VIEWPORT_SIZE;
+	float ridge=0.;
+	for (int axis=0;axis<2;axis++) {
+		vec2 step_uv=axis==0 ? vec2(px.x,0.) : vec2(0.,px.y);
+		float a=point_at(SCREEN_UV+step_uv,INV_PROJECTION_MATRIX).z;
+		float b=point_at(SCREEN_UV-step_uv,INV_PROJECTION_MATRIX).z;
+		ridge+=abs(a+b-2.*p.z);
+	}
+	float ink=smoothstep(0.0028,0.011,ridge/max(-p.z,0.01));
 	vec2 dir = vec2(0.8,0.6);
 	float blocked = 0.0;
 	// Opposite samples cancel on an inclined plane. Reject large depth
@@ -38,6 +48,6 @@ void fragment() {
 		blocked += smoothstep(0.316,1.45,bend)*(1.0-smoothstep(0.19,radius*1.72,span));
 		dir = mat2(vec2(0.36236,0.93204),vec2(-0.93204,0.36236))*dir;
 	}
-	ALBEDO = vec3(0.046,0.047,0.055);
-	ALPHA = min(0.335,blocked*0.098)*strength*(1.0-smoothstep(50.0,92.0,-p.z));
+	ALBEDO = vec3(0.101,0.074,0.046);
+	ALPHA = min(0.615,blocked*0.105+0.321*ink)*strength*(1.0-smoothstep(50.0,92.0,-p.z));
 }

@@ -14,8 +14,8 @@ void vertex() {
 	float level = clamp((VERTEX.y-0.21)/1.65,0.0,1.0);
 	vec3 n = normalize(mat3(MODEL_MATRIX)*NORMAL);
 	float sun = smoothstep(-0.46,1.0,dot(n,normalize(sun_dir)));
-	vec3 dark = COLOR.rgb*vec3(0.326,0.435,0.535)+vec3(0.01,0.032,0.036);
-	vec3 top = COLOR.rgb*vec3(1.38,1.234,1.078)+vec3(0.077,0.061,0.026);
+	vec3 dark = COLOR.rgb*vec3(0.292,0.354,0.346)+vec3(0.01,0.032,0.036);
+	vec3 top = COLOR.rgb*vec3(1.39,1.237,0.944)+vec3(0.077,0.061,0.026);
 	leaves = mix(dark,top,(0.18+0.82*level)*(0.28+0.72*sun));
 }
 void fragment() {
@@ -26,7 +26,7 @@ void fragment() {
 	float density = clusters*0.52+fleck*0.48;
 	float facing = abs(dot(NORMAL,VIEW));
 	if(trunk<0.5 && density<close*(0.433-0.34*facing)) {discard;}
-	vec3 leaf = leaves*(0.57+0.86*density);
+	vec3 leaf = leaves*(0.47+0.75*density+0.156*smoothstep(0.46,0.56,density));
 	leaf += vec3(0.141,0.128,0.077)*smoothstep(0.53,0.76,density)*close;
 	ALBEDO = aerial(mix(leaf,vec3(0.2,0.148,0.107),trunk),air_depth(-VERTEX.z));
 }

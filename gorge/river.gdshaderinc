@@ -22,14 +22,14 @@ float hull_foam(vec2 p, vec4 hull, float fine, float froth) {
 	return wake;
 }
 
-vec3 channel(vec2 p, float shore, float broad, float fine, vec2 screen, vec3 view_dir) {
+vec3 channel(vec2 p, float shore, float broad, float fine, float glint, vec2 screen, vec3 view_dir) {
 	float t = TIME*0.013;
 	vec2 q = p*vec2(0.076,0.456);
 	float a = fb(q+vec2(-t,t*0.42));
 	float b = fb(q*vec2(0.74,1.4)+vec2(t*0.6,-t));
 	float wave = (a+b)*0.5;
 	float shallows = smoothstep(0.73,1.93,shore+0.16*(fine-0.5));
-	vec3 water = mix(vec3(0.056,0.235,0.252),vec3(0.162,0.406,0.397),broad);
+	vec3 water = mix(vec3(0.063,0.196,0.197),vec3(0.202,0.398,0.346),broad);
 	water = mix(water,vec3(0.343,0.395,0.329),0.67*shallows);
 	float glancing = pow(1.0-clamp(view_dir.y,0.0,1.0),2.0);
 	vec3 sky = vec3(0.581,0.752,0.805);
@@ -46,8 +46,10 @@ vec3 channel(vec2 p, float shore, float broad, float fine, vec2 screen, vec3 vie
 	water += vec3(0.161,0.197,0.182)*(wave-0.46);
 	vec3 sun = normalize(sun_dir);
 	vec3 wave_normal = normalize(vec3((a-0.5)*0.59,1.0,(b-0.5)*0.79));
+	// Short broken reflections in patches of rippled water.
+	water+=vec3(0.86,0.783,0.502)*smoothstep(0.24,0.48,glint)*smoothstep(0.427,0.663,wave);
 	float sparkle = pow(max(dot(reflect(-sun,wave_normal),view_dir),0.0),74.0);
-	water += vec3(0.96,0.862,0.68)*(0.34*smoothstep(0.637,0.775,wave)+sparkle*0.77);
+	water += vec3(0.96,0.862,0.68)*(0.48*smoothstep(0.643,0.746,wave)+sparkle*0.77);
 	float froth = smoothstep(0.39,0.69,a+0.14*b);
 	float wake = hull_foam(p, ship, fine, froth);
 	if(focus_depth < 88.0) {

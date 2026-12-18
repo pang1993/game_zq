@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
+#include "res://art/brush.gdshaderinc"
 uniform sampler2D ground : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool beach;
 uniform bool road;
@@ -32,13 +33,16 @@ void fragment(){
 	float light=0.51*b+0.32*c+0.17*fine.r;
 	vec3 sod=mix(vec3(0.176,0.222,0.129),vec3(0.641,0.567,0.324),smoothstep(0.31,0.76,light));
 	vec3 dirt=mix(vec3(0.295,0.213,0.156),vec3(0.747,0.622,0.459),smoothstep(0.2,0.8,0.56*soil.r+0.44*b));
-	vec3 earth=mix(dirt,sod,cover);
+	vec3 earth=mix(dirt*vec3(0.865,0.909,0.94),sod*vec3(0.857,0.95,0.946),cover);
+	vec2 stroke=normalize(vec2(1.,0.72*b-0.26));
+	float paint=brush_mark(p,stroke,1.03,0.27)+0.62*brush_mark(p,vec2(0.83,0.56),0.45,0.115);
+	earth*=1.0+paint*0.525;
 	float stones=soil.g-0.5;
-	earth*=0.95+stones*0.82+0.44*(fine.g-0.5)+0.28*(c-0.5);
+	earth*=0.95+stones*0.41+0.22*(fine.g-0.5)+0.28*(c-0.5);
 	earth*=1.-(road ? 0.23 : 0.079)*track;
 	earth*=1.-0.32*rim;
 	// Gradient stored in the same coordinates as the sampled patch.
-	vec2 grade=transpose(turn)*(soil.ba-0.5)*1.34+(fine.ba-0.5)*0.68;
+	vec2 grade=transpose(turn)*(soil.ba-0.5)*0.81+(fine.ba-0.5)*0.4;
 	grade.y+=sign(p.y)*sign(lane-1.11)*track*0.21;
 	float wave=0.;
 	if(beach){

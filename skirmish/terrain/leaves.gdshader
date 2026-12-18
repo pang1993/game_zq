@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled;
+#include "res://art/brush.gdshaderinc"
 uniform sampler2D sprig : filter_linear_mipmap, repeat_disable;
 varying float sky;
 varying float bark;
@@ -13,15 +14,17 @@ void vertex() {
 }
 void fragment(){
 	vec4 leaf=texture(sprig,UV);
+	float dab=brush_mark(UV,vec2(0.68,0.73),0.15,0.056);
 	if (bark<0.5 && leaf.a<0.31) discard;
 	vec3 wood=vec3(0.247,0.178,0.12)*(0.85+0.21*sin(here.x*53.+here.z*64.));
-	vec3 blade=COLOR.rgb*(0.55+leaf.r*1.17);
+	vec3 blade=COLOR.rgb*(0.49+leaf.r*1.06+0.41*dab);
+	blade=mix(blade,blade*vec3(1.08,1.01,0.74),sky*0.74);
 	float haze=0.78*smoothstep(33.,144.,-VERTEX.z);
 	ALBEDO=mix(wood,blade,(1.-bark)*leaf.g)*(1.-haze);
-	EMISSION=vec3(0.63,0.697,0.701)*haze;
+	EMISSION=vec3(0.57,0.56,0.429)*haze;
 }
 void light(){
 	float side=abs(dot(NORMAL,LIGHT));
 	vec3 sun=vec3(0.971,0.818,0.573)*(0.51+0.49*side)*ATTENUATION;
-	DIFFUSE_LIGHT+=vec3(0.49,0.575,0.63)+sun*sky;
+	DIFFUSE_LIGHT+=vec3(0.438,0.423,0.37)+sun*sky;
 }

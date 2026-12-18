@@ -2,6 +2,7 @@
 // soldiers and the rider can share one draw per mesh and still have distinct
 // silk, iron, hide and brass responses. Use rest coordinates to keep detail
 // attached to each joint when the infantry shader deforms it.
+#include "res://art/brush.gdshaderinc"
 uniform sampler2D weave : repeat_enable,filter_linear_mipmap;
 varying vec3 rest;
 varying float polish;
@@ -19,7 +20,8 @@ vec3 fittings(vec3 at,vec3 paint){
 vec3 material_color(vec3 tone){
 	vec2 uv=vec2(rest.x+rest.z*0.62,rest.y-rest.z*0.161);
 	vec4 fiber=texture(weave,uv*vec2(0.94,0.53));
-	float variation=0.914+0.21*(fiber.r-0.44)+0.38*(fiber.g-0.5);
+	float variation=0.91+0.32*(fiber.r-0.44)+0.31*(fiber.g-0.5);
+	variation+=0.31*brush_mark(uv,vec2(0.57,0.82),0.114,0.029);
 	vec2 lacing=vec2(rest.x+rest.z*0.77,rest.y)*vec2(23.0,12.1);
 	vec2 pixels=fwidth(lacing);
 	float fade=1.-smoothstep(0.36,0.98,max(pixels.x,pixels.y));
@@ -38,10 +40,12 @@ void light(){
 	float top=dot(NORMAL,vertical);
 	float lit=clamp(front*0.91+0.162,0.,1.)*ATTENUATION;
 	float gloss=clamp(dot(NORMAL,normalize(LIGHT+VIEW)),0.,1.);
-	vec3 sky=vec3(0.484,0.544,0.609)+top*vec3(0.161,0.184,0.207);
-	DIFFUSE_LIGHT+=sky+lit*vec3(0.981,0.825,0.589);
+	// Broad warm planes, a cool reflected half-tone and small gold highlights.
+	lit=mix(lit,0.57*smoothstep(0.16,0.31,lit)+0.43*smoothstep(0.67,0.83,lit),0.54);
+	vec3 sky=vec3(0.392,0.367,0.345)+top*vec3(0.126,0.136,0.142);
+	DIFFUSE_LIGHT+=sky+lit*vec3(1.0,0.83,0.56);
 	vec3 shine=mix(vec3(0.955,0.938,0.847),vec3(1.,0.674,0.326),brass);
-	float spec=pow(gloss,18.+46.*polish)*(0.031+0.82*polish)*ATTENUATION;
+	float spec=pow(gloss,18.+46.*polish)*(0.013+0.39*polish)*ATTENUATION;
 	float edge=rim*(0.042+0.139*polish+0.084*lit);
-	SPECULAR_LIGHT+=shine*(edge+spec)+vec3(0.094,0.132,0.172)*polish*max(0.,top);
+	SPECULAR_LIGHT+=shine*(edge+spec)+vec3(0.062,0.084,0.094)*polish*max(0.,top);
 }

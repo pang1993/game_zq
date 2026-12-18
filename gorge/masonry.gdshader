@@ -29,7 +29,7 @@ void fragment() {
 		vec2 f = abs(fract(uv)-0.5);
 		float joints = smoothstep(0.408,0.49,max(f.x,f.y));
 		float fade = 1.0-smoothstep(0.24,0.91,aa.y);
-		float courses = (hash21(floor(uv))-0.5)*0.254 - 0.21*joints;
+		float courses = (hash21(floor(uv))-0.5)*0.327 - 0.33*joints;
 		// Splash staining is strongest on the bottom courses and at the feet of piers.
 		float damp = (1.0-smoothstep(-0.015,0.31,p.y+0.19*mottling+0.06*grit))*(1.0-abs(n.y));
 		tone *= (0.963+fade*courses+0.32*mottling+0.23*grit)*mix(vec3(1.0),vec3(0.584,0.65,0.635),damp);
@@ -40,7 +40,7 @@ void fragment() {
 		float row = p.y*326.0;
 		float lap = (1.0-smoothstep(1.6,4.8,fwidth(row)))*sin(row);
 		tone *= 0.97 + 0.22*rib + 0.088*lap + 0.31*mottling + 0.18*grit;
-		tone += vec3(0.045,0.056,0.068)*max(n.y,0.0);
+		tone += vec3(0.058,0.051,0.039)*max(n.y,0.0);
 	} else {
 		float fiber = texture(grain,face*vec2(0.24,2.6)).r-0.5;
 		tone *= 0.955 + 0.29*mottling + 0.22*fiber;
@@ -50,6 +50,6 @@ void fragment() {
 
 void light() {
 	float sun = smoothstep(-0.07,0.95,dot(NORMAL,LIGHT));
-	vec3 bounce = vec3(0.543,0.60,0.662);
-	DIFFUSE_LIGHT += mix(bounce,vec3(1.326,1.195,1.028),sun*ATTENUATION);
+	vec3 bounce = vec3(0.421,0.437,0.429);
+	DIFFUSE_LIGHT += mix(bounce,vec3(1.486,1.294,0.965),sun*ATTENUATION);
 }

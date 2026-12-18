@@ -52,8 +52,8 @@ func setup():
 	light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	light.directional_shadow_max_distance=104
 	light.directional_shadow_split_1=0.48
-	light.shadow_normal_bias=0.32
-	light.shadow_bias=0.035
+	light.shadow_normal_bias=0.19
+	light.shadow_bias=0.021
 	light.light_color=Color("ffebc5")
 	light.light_energy=0.7
 	world.add_child(light)
@@ -247,13 +247,13 @@ func focus(i):
 	fly=create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	fly.tween_property(self,"eye",region.centers[i],0.68)
 	var kind=SITES[i][1]
-	var angle=0.22
+	var angle=0.51
 	if kind==Region.PORT:
 		angle=region.yaw[i]-0.39
 	elif kind==Region.PASS:
 		angle=region.yaw[i]+PI+0.41
-	fly.tween_property(self,"distance",[30.0,26.0,22.0][kind],0.68)
-	fly.tween_property(self,"pitch",deg_to_rad(36 if kind!=Region.CITY else 42),0.68)
+	fly.tween_property(self,"distance",[28.5,26.0,22.0][kind],0.68)
+	fly.tween_property(self,"pitch",deg_to_rad(36 if kind!=Region.CITY else 45),0.68)
 	fly.tween_property(self,"yaw",yaw+angle_difference(yaw,angle),0.68)
 
 func depart():

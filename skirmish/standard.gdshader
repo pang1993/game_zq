@@ -48,5 +48,5 @@ void fragment(){
 }
 void light(){
 	float cloth=0.45+0.55*abs(dot(LIGHT,NORMAL));
-	DIFFUSE_LIGHT+=vec3(0.651,0.704,0.784)+vec3(0.827,0.71,0.542)*cloth*ATTENUATION;
+	DIFFUSE_LIGHT+=vec3(0.472,0.49,0.397)+vec3(0.827,0.71,0.542)*cloth*ATTENUATION;
 }

@@ -42,10 +42,10 @@ void fragment(){
 		tint*=0.94+0.49*(fiber-0.5)+0.48*(grit.g-0.5);
 	}
 	float air=0.29*smoothstep(19.,117.,-VERTEX.z);
-	EMISSION=vec3(0.683,0.72,0.72)*air;
+	EMISSION=vec3(0.602,0.576,0.478)*air;
 	ALBEDO=tint*(1.-air);
 }
 void light(){
 	float sun=smoothstep(-0.19,0.874,dot(NORMAL,LIGHT));
-	DIFFUSE_LIGHT+=vec3(0.514,0.591,0.638)+vec3(0.99,0.825,0.61)*sun*ATTENUATION;
+	DIFFUSE_LIGHT+=vec3(0.413,0.451,0.44)+vec3(0.981,0.852,0.64)*sun*ATTENUATION;
 }

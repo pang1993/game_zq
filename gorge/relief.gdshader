@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 #include "res://gorge/air.gdshaderinc"
+#include "res://art/brush.gdshaderinc"
 uniform vec3 sun_dir = vec3(-0.775,0.53,0.345);
 uniform sampler2D roads : repeat_disable, filter_linear_mipmap;
 uniform vec2 road_extent;
@@ -35,10 +36,13 @@ vec3 paddies(vec2 p, vec3 loam, float coverage, float detail) {
 	vec2 aa = max(fwidth(cell),vec2(0.001));
 	vec2 edge = smoothstep(vec2(0.02),vec2(0.02)+aa*0.74,rim);
 	float grove = smoothstep(0.35,0.66,coverage);
-	vec3 crop = mix(vec3(0.382,0.455,0.243),vec3(0.744,0.646,0.381),seed);
+	vec3 crop = mix(vec3(0.319,0.389,0.225),vec3(0.711,0.586,0.322),seed);
 	crop = mix(crop,vec3(0.238,0.369,0.243),smoothstep(0.84,1.0,seed));
 	float furrow = sin(cell.y*37.7) * (1.0-smoothstep(0.064,0.17,aa.y));
-	crop += detail*0.1 + 0.024*furrow;
+	// Follow the local plough direction, including the bends at plot boundaries.
+	float stroke = brush_mark(q,vec2(1.,0.),0.6,0.12);
+	crop *= 1.0 + stroke*0.49;
+	crop += detail*0.085 + 0.018*furrow;
 	vec3 berm = mix(loam*0.88,vec3(0.59,0.503,0.346),0.45);
 	crop = mix(berm,crop,edge.x*edge.y);
 	return mix(loam,crop,grove*0.92);
@@ -54,9 +58,9 @@ void fragment(){
 	float detail = 0.44*rough+0.56*fine-0.5;
 	float bank = UV.y + (rough-0.5)*0.31 + (fine-0.5)*0.13;
 	float forest = smoothstep(0.07,0.46,height+0.33*(broad-0.46)+0.13*(rough-0.5));
-	vec3 loam = mix(vec3(0.349,0.418,0.278),vec3(0.628,0.598,0.368),smoothstep(0.18,0.793,broad+0.17*detail));
+	vec3 loam = mix(vec3(0.306,0.371,0.231),vec3(0.548,0.523,0.298),smoothstep(0.18,0.793,broad+0.17*detail));
 	float flatness = smoothstep(0.94,0.998,norm.y)*(1.0-smoothstep(0.135,0.39,height));
-	float crops = fb(p*0.018+0.34)+0.25*detail;
+	float crops = fb(p*0.018+0.34)+0.18*detail+0.039;
 	loam = mix(loam,paddies(p,loam,crops,detail),flatness*smoothstep(2.5,4.5,bank)*COLOR.a);
 	vec3 grove = mix(vec3(0.117,0.218,0.183),vec3(0.323,0.388,0.245),smoothstep(0.11,0.905,broad+0.19*(rough-0.5)));
 	vec3 albedo = mix(loam,grove,forest);
@@ -77,6 +81,9 @@ void fragment(){
 	albedo = mix(gravel,albedo,smoothstep(2.14,3.14,bank+0.79*detail+0.45*(rough-0.5)));
 	// Shade microrelief with the same sun that casts the building shadows.
 	float granules = fb(p*0.689);
+	vec2 angle=normalize(vec2(1.0,0.22+0.88*(rough-0.5)));
+	float daub=brush_mark(p,angle,1.07,0.31)+0.55*brush_mark(p,vec2(0.84,-0.54),0.39,0.09);
+	albedo*=1.0+0.39*daub;
 	float close = 1.0-smoothstep(68.0,173.0,focus_depth);
 	vec2 relief = vec2(rough+granules-1.0,fine+fissure-1.0);
 	norm = normalize(norm+vec3(relief.x,0.0,relief.y)*close*(0.16+rock*0.481));
@@ -84,9 +91,9 @@ void fragment(){
 	vec3 shadow = albedo*vec3(0.37,0.47,0.56)+vec3(0.038,0.063,0.088);
 	vec3 sunny = albedo*vec3(1.41,1.305,1.142)+vec3(0.051,0.042,0.027);
 	vec3 color = mix(shadow,sunny,smoothstep(-0.22,1.0,light+0.124*detail));
-	color *= (1.0+0.167*detail+0.167*close*(granules-0.5))*COLOR.a;
+	color *= (1.0+0.13*detail+0.072*close*(granules-0.5))*COLOR.a;
 	// Large moving pools of light keep individual mountains legible.
-	color *= 0.795+0.22*smoothstep(0.21,0.69,fb(p*0.005+vec2(0.00065*TIME,0.0)));
+	color *= 0.743+0.216*smoothstep(0.21,0.69,fb(p*0.005+vec2(0.00065*TIME,0.0)));
 	vec2 track = texture(roads,p/road_extent+0.5).rg;
 	float lane = smoothstep(0.05,0.49,track.r+detail*0.195);
 	vec3 soil = mix(vec3(0.463,0.36,0.238),vec3(0.791,0.69,0.518),0.67+detail);
@@ -102,19 +109,23 @@ void fragment(){
 		color = mix(color,mix(marked,earth_path,near_track),visibility);
 	}
 	float transition = max(0.04,0.66*min(fwidth(bank),0.35));
+	// Evaluate stroke derivatives on both sides of the bank. The grain follows
+	// the surface instead of the screen, with a slight current across the light.
+	vec2 ripple_uv=p+vec2(TIME*0.029,0.114*rough+0.043*fine);
+	float glint=brush_mark(ripple_uv,vec2(0.977,0.213),0.64,0.114);
 	if(bank<2.16) {
 		vec3 view_dir = normalize(CAMERA_POSITION_WORLD-pos);
-		vec3 water = channel(p,bank,broad,fine,SCREEN_UV,view_dir);
+		vec3 water = channel(p,bank,broad,fine,glint,SCREEN_UV,view_dir);
 		color = mix(water,color,smoothstep(1.86-transition,1.86+transition,bank));
 	}
 	float mist = air_depth(-VERTEX.z);
 	float valley = smoothstep(0.26,0.72,fb(p*vec2(0.009,0.025)-vec2(TIME*0.0014,0.0)))*exp(-pos.y*0.347);
-	color = mix(color,vec3(0.748,0.787,0.76),valley*(0.031+mist*0.406+0.39*dawn)*smoothstep(1.92,3.5,bank));
+	color = mix(color,vec3(0.765,0.744,0.603),valley*(0.031+mist*0.406+0.39*dawn)*smoothstep(1.92,3.5,bank));
 	color = aerial(color,mist);
 	float edge = smoothstep(0.75,0.995,max(abs(pos.x)/320.0,abs(pos.z)/246.0));
 	ALBEDO = mix(color,vec3(0.865,0.847,0.764),edge);
 }
 
 void light() {
-	DIFFUSE_LIGHT += mix(vec3(0.49,0.608,0.698),vec3(1.0),ATTENUATION);
+	DIFFUSE_LIGHT += mix(vec3(0.409,0.464,0.508),vec3(1.0),ATTENUATION);
 }

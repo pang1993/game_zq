@@ -112,7 +112,7 @@ func body(dye:Color,officer=-1):
 
 func head(dye,officer,trim,plate):
 	var high=officer>=0
-	var skin=Color("b76140") if officer==0 else SKIN
+	var skin=Color("b56747") if officer==0 else SKIN
 	var hair=Color("c5c3b6") if officer in [5,6] else Color("241b17")
 	var silk=officer in [0,1,4,9,12,14,16,18]
 	var cap=dye.darkened(0.18) if officer==0 else (Color("343237") if silk else plate)
@@ -159,7 +159,7 @@ func head(dye,officer,trim,plate):
 		oval(Vector3(0,1.648,0.187),Vector3(0.019,0.026,0.009),dye)
 		link(Vector3(-0.035,1.472,0.153),Vector3(0.035,1.472,0.153),0.006,0.006,Color("723225"),5)
 		if officer not in [3,4,14]:
-			var beard=0.53 if officer==0 else (0.188 if officer==2 else 0.245)
+			var beard=0.48 if officer==0 else (0.188 if officer==2 else 0.245)
 			for s in [-1,1]:
 				link(Vector3(0,1.489,0.163),Vector3(0.088*s,1.423,0.172),0.019,0.012,hair)
 				link(Vector3(0.114*s,1.542,0.069),Vector3(0.089*s,1.409,0.132),0.024,0.046,hair)
@@ -167,7 +167,7 @@ func head(dye,officer,trim,plate):
 				var chin=Vector3(i*0.015,1.447+absf(i)*0.004,0.127-absf(i)*0.005)
 				var mid=Vector3(i*0.016,1.322,0.241-absf(i)*0.006)
 				var tip=Vector3(i*0.013,1.35-beard+absf(i)*0.025,0.309+0.049*sin(i*2.37))
-				var tint=hair.lightened(0.024+0.024*cos(i*14.5))
+				var tint=hair.lightened(0.042+0.041*cos(i*14.5))
 				link(chin,mid,0.024,0.033,tint,5)
 				link(mid,tip,0.031,0.001,tint,5)
 	else:

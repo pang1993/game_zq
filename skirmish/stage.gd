@@ -37,7 +37,7 @@ func setup(sim,panorama):
 	var env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	var sky=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("527996")
+	sky.sky_top_color=Color("738d94")
 	sky.sky_horizon_color=Color("f1e0bf")
 	sky.ground_horizon_color=sky.sky_horizon_color
 	sky.sky_curve=0.33
@@ -46,16 +46,28 @@ func setup(sim,panorama):
 	env.sky.sky_material=sky
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("bdd3f0")
-	env.ambient_light_energy=0.53
+	env.ambient_light_color=Color("e6d2ae")
+	env.ambient_light_energy=0.42
 	env.fog_enabled=true
-	env.fog_light_color=Color("e7e4d6")
+	env.fog_light_color=Color("edd8b2")
 	env.fog_density=0.00154
 	lens.environment=env
+	var overlay=MeshInstance3D.new()
+	var sheet=QuadMesh.new()
+	sheet.size=Vector2(2,2)
+	overlay.mesh=sheet
+	var outline=ShaderMaterial.new()
+	outline.shader=preload("res://skirmish/ink.gdshader")
+	# Ink only opaque geometry. Standards, sparks and skill rings draw afterwards.
+	outline.render_priority=-100
+	overlay.material_override=outline
+	overlay.position.z=-1.0
+	overlay.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lens.add_child(overlay)
 	var sunlight=DirectionalLight3D.new()
 	sunlight.rotation_degrees=Vector3(-32,-55,0)
-	sunlight.light_color=Color("ffe7be")
-	sunlight.light_energy=0.924
+	sunlight.light_color=Color("ffdfa8")
+	sunlight.light_energy=0.96
 	sunlight.shadow_enabled=true
 	sunlight.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sunlight.directional_shadow_max_distance=95
@@ -101,8 +113,8 @@ func hero_camera():
 	portrait=tracking and not portrait
 	near=true
 	tracking=true
-	distance=6.84 if portrait else 11.6
-	turn=0.688 if portrait else 0.535
+	distance=6.96 if portrait else 11.6
+	turn=0.695 if portrait else 0.535
 	angle=6.0 if portrait else 10.0
 
 func zoom(factor):
@@ -114,7 +126,7 @@ func update(dt):
 	legion.update()
 	var general=legion.riders[battle.player]
 	if tracking and general!=null and general.visible:
-		var offset=Vector3(0.481,2.346,0) if portrait else Vector3(0.685,2.172,0)
+		var offset=Vector3(0.481,2.403,0) if portrait else Vector3(0.685,2.172,0)
 		var p=general.position+offset
 		focus=focus.lerp(p,1.0-exp(-dt*14.0))
 	elif near:

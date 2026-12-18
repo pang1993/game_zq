@@ -218,7 +218,7 @@ func town(i,levels=[0,0,0,0]):
 	box(main+Vector3.UP*0.073,Vector3(1.29,0.15,0.893),WALL)
 	for j in 4:
 		box(main+Vector3(0,0.021*j,0.596-0.053*j),Vector3(0.402,0.05+0.042*j,0.08),WALL)
-	pavilion(main+Vector3.UP*0.148,1.178 if grand else 1.084,3 if i==7 else 2,Color("79584199") if grand else SLATE,true)
+	pavilion(main+Vector3.UP*0.148,1.178 if grand else 1.084,3 if i==7 else 2,Color("aa793a99") if grand else SLATE,true)
 
 func pass_gate():
 	gate(Vector3(0,0,0),1.62)

@@ -107,7 +107,9 @@ void vertex(){
 		p.y-=min(p.y-0.007,0.);
 	} else {
 		if(part==7){
-			float lean=0.19+run*0.72+0.07*sin(phase*0.57);
+			// Lower spear points into an ordered line. Keep bows upright.
+			float lean=kit==0 ? 0.86+0.18*seed+run*0.21 : 0.19+run*0.72;
+			lean+=0.045*sin(phase*0.57);
 			if(kit==0) lean+=stab*(1.529-lean);
 			if(kit==1) lean=-0.28+2.06*parry;
 			mat2 weapon=rot(lean);

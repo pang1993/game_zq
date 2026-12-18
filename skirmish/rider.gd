@@ -30,8 +30,8 @@ func setup(h,side,player_side):
 	flank=1 if player_side else -1
 	dye=War.COLOR[side].lightened(0.03)
 	if h==0:
-		dye=Color("147049")
-	coat=[Color("873c22"),Color("614333"),Color("292428"),Color("d8d6ca"),Color("795238"),Color("9b652e")][h%6]
+		dye=Color("205637")
+	coat=[Color("663c28"),Color("614333"),Color("292428"),Color("d8d6ca"),Color("795238"),Color("9b652e")][h%6]
 	add_child(trunk)
 	trunk.add_child(seat)
 	build_horse()
@@ -96,19 +96,26 @@ func build_horse():
 	for s in [-1,1]:
 		face.link(Vector3(0.108*s,1.019,0.454),Vector3(s*0.148,1.292,0.539),0.08,0.009,coat,7)
 		face.link(Vector3(0.108*s,1.086,0.538),Vector3(s*0.144,1.274,0.552),0.038,0.004,boot,6)
-		face.oval(Vector3(s*0.159,0.883,0.683),Vector3(0.046,0.052,0.069),boot,8,4,0.64)
-		face.oval(Vector3(s*0.193,0.884,0.692),Vector3(0.023,0.029,0.044),Color("140f0b"),8,5,0.45)
+		face.oval(Vector3(s*0.159,0.883,0.683),Vector3(0.043,0.039,0.064),boot,8,4,0.64)
+		face.oval(Vector3(s*0.193,0.884,0.692),Vector3(0.023,0.023,0.038),Color("140f0b"),8,5,0.45)
 		face.oval(Vector3(s*0.215,0.89,0.698),Vector3.ONE*0.006,Color.WHITE,5,3)
 		face.oval(Vector3(s*0.112,0.519,1.066),Vector3(0.019,0.033,0.034),DARK,7,4,0.54)
 		face.link(Vector3(s*0.129,0.473,0.986),Vector3(s*0.046,0.437,1.123),0.009,0.012,DARK,5)
 		var bit=Vector3(s*0.168,0.548,0.946)
 		var brow=Vector3(s*0.19,1.023,0.472)
-		var cheek=Vector3(s*0.21,0.797,0.524)
-		face.link(brow,cheek,0.024,0.026,HIDE)
-		face.link(cheek,bit,0.026,0.022,HIDE)
+		# The cheek straps sit outside the jaw and move with the horse's head.
+		var cheek=Vector3(s*0.228,0.797,0.524)
+		var clasp=Vector3(s*0.207,0.71,0.819)
+		face.link(brow,cheek,0.036,0.035,HIDE)
+		face.link(cheek,clasp,0.033,0.035,HIDE)
+		face.link(clasp,bit,0.035,0.035,HIDE)
+		face.link(cheek,Vector3(s*0.296,0.537,0.193),0.038,0.036,HIDE)
+		face.oval(cheek,Vector3(0.025,0.061,0.062),GOLD)
+		face.oval(cheek+Vector3(s*0.024,0,0),Vector3(0.014,0.039,0.039),HIDE)
+		face.oval(clasp,Vector3.ONE*0.043,GOLD)
 		face.link(brow,Vector3(0,1.026,0.802),0.031,0.031,HIDE)
 		for j in 5:
-			face.oval(cheek.lerp(bit,0.18*j),Vector3.ONE*0.029,GOLD,5,3)
+			face.oval(cheek.lerp(clasp,0.19*j)+Vector3(s*0.032,0,0),Vector3.ONE*0.012,GOLD,5,3)
 		face.oval(bit,Vector3.ONE*0.047,GOLD)
 		face.oval(bit+Vector3(s*0.043,0,0),Vector3.ONE*0.021,DARK)
 		face.link(bit,Vector3(s*0.29,0.45,0.139),0.019,0.018,HIDE,5)
@@ -178,8 +185,12 @@ func build_rider():
 		for j in 4:
 			var p=Vector3(s*(0.277+0.019*j),1.329-j*0.058,0.012*j)
 			var size=0.12+0.006*j
-			rider.oval(p,Vector3(size,0.077,0.171),Art.IRON.darkened(0.066*j),8,4)
-			rider.oval(p-Vector3.UP*0.03,Vector3(size,0.049,0.174),GOLD if j==3 else Art.EDGE,9,4)
+			# Nested shoulder lames with a leather edge and paired brass rivets.
+			rider.oval(p,Vector3(size,0.073,0.171),Art.IRON.darkened(0.057*j),10,5)
+			rider.oval(p-Vector3.UP*0.026,Vector3(size+0.003,0.047,0.174),GOLD if j==3 else Art.INK,10,4)
+			for side in [-1,1]:
+				var pin=p+Vector3(s*size*0.91,0.012,side*0.067)
+				rider.oval(pin,Vector3.ONE*0.014,Art.CORD,5,3)
 		for j in 5:
 			var q=elbow.lerp(wrist,0.179+j*0.172)
 			var r=0.106-j*0.007

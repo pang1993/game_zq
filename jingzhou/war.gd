@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Plans=preload("res://jingzhou/plans.gd")
 const Rations=preload("res://jingzhou/rations.gd")
 const Logistics=preload("res://jingzhou/logistics.gd")
 const Works=preload("res://jingzhou/works.gd")
@@ -24,7 +25,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":5,"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":6,"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -589,6 +590,7 @@ func finish_tick():
 			computer(side)
 			computer_staff(side)
 			Logistics.computer(self,side)
+	Plans.update(self)
 
 func advance(seconds,watch=false):
 	carry+=seconds
@@ -644,6 +646,9 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==4:
 		data.version=5
 		data.unfed=[0,0,0,0,0,0,0,0,0]
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==5:
+		data.version=6
+		data.plans={}
 	if not valid_save(data):
 		return false
 	s=data
@@ -654,7 +659,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=5 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=6 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -716,4 +721,4 @@ func valid_save(data):
 			return false
 		if at>=0 and data.owners[at]!=data.factions[h]:
 			return false
-	return true
+	return Plans.valid(data,routes,DAY)

@@ -127,6 +127,7 @@ static func road_contacts(w):
 			if army.path[army.leg]==b and army.path[army.leg+1]==a and w.routes.crossed(cart,army):
 				army.cargo+=cart.cargo
 				w.log_event("%s在驿道截获%s军 %d 粮，随军携带。"%[w.HERO[army.hero].name,w.SEAL[cart.side],cart.cargo])
+				w.Plans.delivered(w,cart,true)
 				w.s.armies.erase(cart)
 				break
 
@@ -150,6 +151,7 @@ static func arrive(w,o,b):
 		else:
 			var stored=w.Rations.receive(w,b,o.cargo)
 			w.log_event("%s粮队抵达%s，送达 %d，入库 %d。"%[SITES[o.path[0]][0],SITES[b][0],o.cargo,stored])
+		w.Plans.delivered(w,o,ambush!=null or s.owners[b]!=o.side)
 	elif o.leg==0:
 		# The target was dispatched first. A field army may have taken its load.
 		o.leg=1

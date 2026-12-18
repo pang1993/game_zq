@@ -827,7 +827,7 @@ func dialog_panel():
 		label("荆州用兵",x,197,31)
 		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("按 I 建设城池，R 招募人才或任命太守。太守离城将卸任。")
-		lines.append("按 L 调粮、截粮。午夜每十人耗一粮，断粮守军战力降 25%。")
+		lines.append("按 L 调粮、截粮或设补给计划。断粮时守军战力降低 25%。")
 		for i in lines.size():
 			txt(lines[i],x,253+i*41,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
@@ -908,9 +908,18 @@ func _draw():
 		box(Rect2(431,95,578,43),INK,GOLD)
 		txt(note,720,117,17,PAPER,1)
 
+func open_plans():
+	grain_board.open(self)
+	grain_board.show_plans(war)
+
 func grain_warning():
 	var low=L.low_posts(war)
 	var y=160 if alerts else 99
+	var stopped=War.Plans.alert(war.s)
+	if stopped>=0:
+		var p=war.s.plans[stopped]
+		btn(Rect2(982,y,423,45),"%s → %s 停运   ·   %s   查看计划"%[SITES[stopped][0],SITES[p.to][0],p.hold],open_plans,1,true,"",16)
+		y+=55
 	var urgent_supply=low and R.urgent(war,low.front())
 	if urgent_supply:
 		var i=low.front()
@@ -922,6 +931,8 @@ func grain_warning():
 			continue
 		var intercept=L.options(war,war.s.player,order)
 		var risk=order.side==war.s.player and L.raid_for(war,order.id)!=null
+		if risk and stopped>=0 and war.s.plans[stopped].cart==order.id:
+			continue
 		if intercept or risk:
 			var text="敌骑截粮" if risk else "可派骑截粮"
 			btn(Rect2(1040,y,365,45),"%s   ·   %s军 %d 粮   L"%[text,War.SEAL[order.side],order.cargo],grain_board.open.bind(self,true,order.id),1 if risk else 2,true,"",16)

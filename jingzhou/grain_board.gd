@@ -4,6 +4,8 @@ const L=preload("res://jingzhou/logistics.gd")
 const R=preload("res://jingzhou/rations.gd")
 const C=preload("res://canvas.gd")
 const SITES=L.SITES
+var planner=preload("res://jingzhou/plan_board.gd").new()
+var planning=false
 var previous=""
 var at=-1
 var origin=-1
@@ -20,6 +22,7 @@ func open(ui,traffic=false,focus_id=-1):
 	ui.dragging=0
 	ui.expires=0
 	ui.pins=true
+	planning=false
 	watching=traffic
 	var low=L.low_posts(w)
 	var dest=ui.intel_site if previous=="intel" else (low.front() if low else ui.chosen_site)
@@ -87,18 +90,38 @@ func flip(w,p):
 	page=p
 	inspect(w,orders(w)[p*6])
 
+func show_plans(w):
+	planning=true
+	watching=false
+	planner.open(w,origin,at)
+
+func show_grain(w,traffic):
+	if planning and traffic:
+		var list=orders(w)
+		var cart=w.s.plans.get(planner.source,{}).get("cart",0)
+		for i in list.size():
+			if list[i].id==cart or (not cart and selected<0):
+				inspect(w,list[i])
+				page=i/6
+				break
+	planning=false
+	watching=traffic
+
 func draw(ui):
 	var w=ui.war
 	var list=orders(w)
 	ui.curtain(Rect2(82,78,1276,744))
 	ui.label("粮 草 调 度",120,127,32,C.PAPER)
 	ui.txt(w.date_text()+"    ·    战局暂停",355,130,17,C.GOLD)
-	ui.btn(Rect2(726,104,172,47),"调拨粮草",func():watching=false,0 if watching else 2)
-	ui.btn(Rect2(908,104,189,47),"粮道动向  %d"%list.size(),func():watching=true,2 if watching else 0)
+	ui.btn(Rect2(610,104,135,47),"调拨粮草",show_grain.bind(w,false),0 if watching or planning else 2,true,"",17)
+	ui.btn(Rect2(755,104,144,47),"补给计划",show_plans.bind(w),2 if planning else 0,true,"",17)
+	ui.btn(Rect2(908,104,189,47),"粮道动向  %d"%list.size(),show_grain.bind(w,true),2 if watching else 0)
 	ui.btn(Rect2(1120,104,197,47),"返回军情  L" if previous=="intel" else "返回地图  L",ui.back,0,true,"",17)
 	ui.rule(120,174,1196)
 	ui.line(635,202,635,775,C.EDGE)
-	if watching:
+	if planning:
+		planner.draw(ui,w)
+	elif watching:
 		traffic(ui,w,list)
 	elif at<0:
 		ui.txt("暂无己方据点",380,420,21,C.DIM,1)

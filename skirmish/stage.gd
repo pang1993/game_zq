@@ -19,6 +19,8 @@ var lane=-1
 var near=false
 var tracking=false
 var portrait=false
+var detail=false
+var preset=0.0
 var noise
 
 func setup(sim,panorama):
@@ -90,6 +92,7 @@ func reset_camera():
 	near=false
 	tracking=false
 	portrait=false
+	detail=false
 	focus=Vector3(0,4.25,-0.6)
 	if battle.gate:
 		turn=-0.32
@@ -101,6 +104,7 @@ func close_camera():
 	near=true
 	tracking=false
 	portrait=false
+	detail=false
 	distance=19.5
 	angle=19.0
 	turn=-0.28
@@ -110,15 +114,31 @@ func close_camera():
 		angle=16.0
 
 func hero_camera():
+	detail=false
 	portrait=tracking and not portrait
 	near=true
 	tracking=true
 	distance=6.96 if portrait else 11.6
-	turn=0.695 if portrait else 0.535
+	preset=0.695 if portrait else 0.535
+	turn=preset
 	angle=6.0 if portrait else 10.0
 
+func detail_camera():
+	if detail:
+		portrait=false
+		hero_camera()
+		return
+	near=true
+	tracking=true
+	detail=true
+	portrait=true
+	distance=2.48
+	preset=0.76
+	turn=preset
+	angle=5.0
+
 func zoom(factor):
-	distance=clampf(distance*factor,5.6 if tracking else 7.5,66.0)
+	distance=clampf(distance*factor,1.55 if detail else (5.6 if tracking else 7.5),66.0)
 
 func update(dt):
 	if barrier:
@@ -128,17 +148,32 @@ func update(dt):
 	if tracking and general!=null and general.visible:
 		var offset=Vector3(0.481,2.403,0) if portrait else Vector3(0.685,2.172,0)
 		var p=general.position+offset
+		if detail:
+			p=general.seat.global_transform*Vector3(0,1.411,0.323)
 		focus=focus.lerp(p,1.0-exp(-dt*14.0))
 	elif near:
 		tracking=false
 		portrait=false
+		detail=false
 		var index=battle.player*3+(lane if lane!=-1 else 1)
 		var r=battle.ranks[index]
 		var target=battle.ranks[r.target]
 		var p=r.position.move_toward(target.position,2.65)
 		focus=focus.lerp(Vector3(p.x,1.31,p.y-0.8),1.0-exp(-dt*6.0))
 	var pitch=deg_to_rad(angle)
-	lens.position=focus+Vector3(sin(turn)*cos(pitch),sin(pitch),cos(turn)*cos(pitch))*distance
+	var yaw=turn
+	# Ease to a side view before the sightline passes through a gate tower.
+	# Preserve the requested angle so it returns as the commander moves away.
+	if tracking and barrier:
+		var reach=distance*cos(pitch)
+		var blend=smoothstep(2.4,3.3+reach*0.64,absf(focus.x))
+		# Keep the face in profile for inspection. The wide shot looks along
+		# the passage as the leaves open. Right-drag still offsets either shot.
+		var side=0.0
+		if not detail and not battle.gate.hp:
+			side=-1.31*smoothstep(0.0,0.89,battle.clock-battle.gate.breached)
+		yaw=turn+(side-preset)*(1.-maxf(blend,smoothstep(6.1,8.7,absf(focus.z))))
+	lens.position=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))*distance
 	lens.look_at(focus)
 	var subject=Vector4(focus.x,focus.y,focus.z,1.0) if tracking else Vector4.ZERO
 	for mat in legion.kits:

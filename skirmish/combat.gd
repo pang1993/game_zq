@@ -118,10 +118,13 @@ func use_skill():
 func switch_army():
 	restart.emit(1-sim.player)
 
-func follow_hero():
+func follow_hero(detail=false):
 	var officer=stage.legion.riders[sim.player]
 	if officer!=null and officer.visible:
-		stage.hero_camera()
+		if detail:
+			stage.detail_camera()
+		else:
+			stage.hero_camera()
 		dirty=true
 
 func camera(close):
@@ -165,6 +168,7 @@ func _input(event):
 			KEY_V: rotate_line()
 			KEY_C: camera(true)
 			KEY_G: follow_hero()
+			KEY_Z: follow_hero(true)
 			KEY_F: camera(false)
 			KEY_TAB: change_speed()
 	get_viewport().set_input_as_handled()
@@ -186,7 +190,8 @@ func _gui_input(event):
 			dirty=true
 	elif event is InputEventMouseMotion:
 		if turning:
-			stage.turn=clampf(stage.turn-event.relative.x*0.004,-0.85,0.85)
+			var arc=PI if stage.detail else (1.22 if stage.near else 0.85)
+			stage.turn=clampf(stage.turn-event.relative.x*0.004,-arc,arc)
 			stage.angle=clampf(stage.angle+event.relative.y*0.15,5 if stage.tracking else 13,56)
 			dirty=true
 		mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if hits.any(func(h):return h[0].has_point(event.position)) else Control.CURSOR_ARROW
@@ -337,7 +342,7 @@ func controls():
 	elif phase=="deploy" and Rect2(1272,770,144,51).has_point(pointer):
 		hint="按默认阵型推演攻关，含关门与自动补位。" if sim.gate else "快速结算按出战战力判定，战力相同则守方获胜。"
 	elif stage.tracking:
-		hint="%s · %s    G 切换远近    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
+		hint="%s · %s    G 远近    Z 细看    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
 	elif stage.near:
 		hint="选择一路跟随，滚轮缩放，右键旋转，H 隐藏界面。"
 	if sim.gate and Rect2(674,839,217,43).has_point(pointer) and phase!="deploy":

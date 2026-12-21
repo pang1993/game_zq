@@ -137,6 +137,13 @@ func update():
 	arrows.visible_instance_count=count
 	effects.end()
 
+# Keep a mounted file inside the door jamb. The foot soldiers give it room
+# on approach. The stone towers remain in place after the door opens.
+func gate_approach(r):
+	if not sim.gate or r.lane!=1:
+		return 0.0
+	return (1.-smoothstep(2.5,8.5,absf(r.position.x)))*(1.-smoothstep(1.0,5.0,absf(r.position.y)))
+
 func mount(team,t):
 	var rider=riders[team]
 	if rider==null:
@@ -155,8 +162,12 @@ func mount(team,t):
 			anchor+=dir*Vector3.BACK*smoothstep(0.0,0.67,t-r.called)*1.32
 		elif t-r.impact<0.83:
 			anchor+=dir*Vector3.BACK*(1.0-smoothstep(0.0,0.83,t-r.impact))*1.32
-		if sim.gate and sim.gate.hp and r.lane==1:
-			anchor.x=signf(r.position.x)*maxf(2.03,absf(anchor.x))
+		var approach=gate_approach(r)
+		if approach>0:
+			anchor+=dir*Vector3.RIGHT*(1.66*approach*rider.flank)
+			var stop=signf(r.position.x)*maxf(2.33,absf(anchor.x))
+			var closed=1.0 if sim.gate.hp else 1.0-smoothstep(0.,0.84,t-sim.gate.breached)
+			anchor.x=lerpf(anchor.x,stop,approach*closed)
 		rider.move(r,anchor,dir,t)
 		effects.shade(rider.position,1.94,0.76)
 
@@ -213,6 +224,7 @@ func place(id,t):
 	flags[id].position=p+dir*Vector3(0,0,-maxf(1.2,ceilf(float(deployed)/files)*spacing))
 	if count:
 		effects.flank(p,dir,r,id,t)
+	var clearance=gate_approach(r)
 	var moving=minf(1,r.speed/(4.82 if mounted else 3.55))
 	for j in count:
 		var rear=j>=deployed
@@ -223,6 +235,9 @@ func place(id,t):
 		var width=mini(files,(count-deployed if rear else deployed)-row*files)
 		var stagger=(seed-0.5)*(0.21 if r.mode==sim.BRACE else 0.38)
 		var lateral=(file-(width-1)*0.5)*(1.36 if mounted else 0.845)+sin(j*16.4)*0.063
+		if clearance>0:
+			var across=1.0 if r.side==sim.player else -1.0
+			lateral=lerpf(lateral,lateral*(0.84 if files==6 else 0.61)+across*0.83,clearance)
 		var hit=clampf(1.0-(t-r.hit)*3.52,0,1) if row<=1 and seed<0.7 else 0.0
 		var swing=clampf(1.0-absf(t-r.swing-0.13-0.153*seed)/0.249,0,1)
 		if rear:

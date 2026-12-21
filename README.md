@@ -4,9 +4,13 @@
 
 **南津关试战**　启动后按 **B**，用关羽的 180 人挑战程普的 140 名守军。等敌军中军改为齐射，再按 **T** 突阵。
 
-![南津关前，关羽与中军推进](previews/paint-charge.png)
+![南津关前，关羽与中军推进](previews/guanyu-charge.png)
 
-**看主将**　演武布阵时连按两次 **G**，按 **H** 收起界面，再按 **空格** 开战。按 **F** 回到全景，观察[破门时的两翼和中军](previews/paint-breach.png)。
+**看主将**　演武布阵时按 **Z** 看关羽的眉眼、长髯和肩甲。按 **H** 收起界面，右键拖动绕看，滚轮调远近。再按 **Z** 看全身骑姿，按 **空格** 开战。主将靠近关门时，跟拍镜头会转到侧面，破门后转向[门洞内的守军](previews/guanyu-open.png)。按 **F** 回到全景。
+
+![关羽与战马近景](previews/guanyu-detail.png)
+
+本轮以关羽为样板，单独制作了头巾、眉眼、须髯、肩甲、偃月刀和坐骑头颈。所有主将共用骑姿、缰绳和细看镜头。
 
 **看江陵**　在选势力页按 **P** 进入峡江巡游，点击江陵并按 **C** 拉近，按 **H** 收起界面。也可直接运行 `godot --path . -- --atlas --site=江陵`。
 
@@ -172,6 +176,7 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 | 空格 / 回车 | 开战、暂停或继续，战报中返回地图 |
 | Tab | 切换 1 倍、3 倍战斗速度 |
 | C / F | 近观所选一路或恢复全景。右键转动视角，滚轮缩放 |
+| Z | 细看主将，再按返回全身特写。布阵、战斗或暂停中均可使用，有将领时生效 |
 | G | 跟随我方主将，继续按可在跟拍与低角度特写之间切换。无将驻守时不可用 |
 | H | 隐藏或恢复战斗界面。隐藏时也可按 Esc 恢复 |
 | M | 切换战场音效，本次启动内有效 |
@@ -212,6 +217,7 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 
 ### 游戏测试
 
+- `godot --path . --script tests/guanyu.gd` 检查骑姿、缰绳连接、攻关时的镜头、破门和换边细看。截图位于 `/private/tmp/jz-guan-*.png`。
 - `godot --path . --script tests/art_probe.gd -- --tag=paint` 采集布阵、中军、主将、突阵、江陵、平原和大地图七个视角，文件位于 `/private/tmp/jz-paint-*.png`。
 - `godot --headless --path . --script tests/gate.gd` 比较同兵力野战与南津关攻防，检查破门、跨路支援、轮换、超时、存档和战果。
 - `godot --path . --script tests/gate_ui.gd` 检查攻守换边、撞门、门扇与碎片、轮换按键和快速战报。

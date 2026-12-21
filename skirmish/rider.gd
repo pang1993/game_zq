@@ -1,5 +1,6 @@
 extends Node3D
 const Art=preload("res://skirmish/armour.gd")
+const Guan=preload("res://skirmish/guanyu.gd")
 const War=preload("res://jingzhou/war.gd")
 const WEAPONS=["偃月刀","长剑","蛇矛","银枪","佩剑","铁鞭","长矛","长刀","重枪","长剑","长刀","铁戟","佩剑","长矛","佩剑","长刀","佩剑","长矛","佩剑","长刀"]
 const HIDE=Color("341d16")
@@ -13,6 +14,10 @@ var trunk=Node3D.new()
 var seat=Node3D.new()
 var hoofs=[]
 var neck
+var reins=[]
+const BIT=Vector3(0.168,0.548,0.946)
+const HAND=Vector3(0.293,1.135,0.453)
+const HIP=Vector3(0,0.78,0)
 var tail
 var weapon
 var shoulder=Node3D.new()
@@ -79,20 +84,23 @@ func build_horse():
 	for j in 3:
 		g.oval(Vector3(0,1.221,1.099+j*0.017),Vector3(0.118-0.032*j,0.122-0.029*j,0.032),[GOLD,HIDE,GOLD][j])
 	g.build(trunk)
-	var face=Art.new()
+	var face=Guan.new() if officer==0 else Art.new()
 	face.fine=true
-	face.link(Vector3.ZERO,Vector3(0,0.854,0.446),0.353,0.185,coat,12,1.21)
-	face.oval(Vector3(0,0.845,0.53),Vector3(0.208,0.29,0.261),coat,12,8,0.33)
-	face.link(Vector3(0,0.879,0.566),Vector3(0,0.512,1.0),0.198,0.132,coat,10)
-	face.oval(Vector3(0,0.517,0.995),Vector3(0.141,0.138,0.154),boot,10,7)
-	face.link(Vector3(0,0.542,0.957),Vector3(0,0.593,0.901),0.169,0.168,HIDE,10)
-	for j in 25:
-		var a=Vector3(0,0.325+j*0.032,0.143+j*0.017)
-		var mid=a+Vector3(-0.048,-0.042,-0.26)
-		var end=a+Vector3(-0.156-0.036*cos(j*3.7),-0.25-0.068*sin(j*1.5),-0.348)
-		var tint=DARK.lightened(0.033+0.031*sin(1.6*j))
-		face.link(a,mid,0.067,0.053,tint,5)
-		face.link(mid,end,0.053,0.002,tint,5)
+	if officer==0:
+		face.charger(coat)
+	else:
+		face.link(Vector3.ZERO,Vector3(0,0.854,0.446),0.353,0.185,coat,12,1.21)
+		face.oval(Vector3(0,0.845,0.53),Vector3(0.208,0.29,0.261),coat,12,8,0.33)
+		face.link(Vector3(0,0.879,0.566),Vector3(0,0.512,1.0),0.198,0.132,coat,10)
+		face.oval(Vector3(0,0.517,0.995),Vector3(0.141,0.138,0.154),boot,10,7)
+		face.link(Vector3(0,0.542,0.957),Vector3(0,0.593,0.901),0.169,0.168,HIDE,10)
+		for j in 25:
+			var a=Vector3(0,0.325+j*0.032,0.143+j*0.017)
+			var mid=a+Vector3(-0.048,-0.042,-0.26)
+			var end=a+Vector3(-0.156-0.036*cos(j*3.7),-0.25-0.068*sin(j*1.5),-0.348)
+			var tint=DARK.lightened(0.033+0.031*sin(1.6*j))
+			face.link(a,mid,0.067,0.053,tint,5)
+			face.link(mid,end,0.053,0.002,tint,5)
 	for s in [-1,1]:
 		face.link(Vector3(0.108*s,1.019,0.454),Vector3(s*0.148,1.292,0.539),0.08,0.009,coat,7)
 		face.link(Vector3(0.108*s,1.086,0.538),Vector3(s*0.144,1.274,0.552),0.038,0.004,boot,6)
@@ -101,7 +109,7 @@ func build_horse():
 		face.oval(Vector3(s*0.215,0.89,0.698),Vector3.ONE*0.006,Color.WHITE,5,3)
 		face.oval(Vector3(s*0.112,0.519,1.066),Vector3(0.019,0.033,0.034),DARK,7,4,0.54)
 		face.link(Vector3(s*0.129,0.473,0.986),Vector3(s*0.046,0.437,1.123),0.009,0.012,DARK,5)
-		var bit=Vector3(s*0.168,0.548,0.946)
+		var bit=Vector3(s*BIT.x,BIT.y,BIT.z)
 		var brow=Vector3(s*0.19,1.023,0.472)
 		# The cheek straps sit outside the jaw and move with the horse's head.
 		var cheek=Vector3(s*0.228,0.797,0.524)
@@ -118,8 +126,9 @@ func build_horse():
 			face.oval(cheek.lerp(clasp,0.19*j)+Vector3(s*0.032,0,0),Vector3.ONE*0.012,GOLD,5,3)
 		face.oval(bit,Vector3.ONE*0.047,GOLD)
 		face.oval(bit+Vector3(s*0.043,0,0),Vector3.ONE*0.021,DARK)
-		face.link(bit,Vector3(s*0.29,0.45,0.139),0.019,0.018,HIDE,5)
-		face.link(Vector3(s*0.29,0.45,0.139),Vector3(0.216*s,0.682,-0.256),0.017,0.014,HIDE,5)
+		var strap=Art.new()
+		strap.link(Vector3.ZERO,Vector3.BACK,0.016,0.016,HIDE,5)
+		reins.append([strap.build(trunk),strap.build(trunk),strap.build(trunk)])
 	face.oval(Vector3(0,1.023,0.806),Vector3(0.059,0.068,0.021),GOLD)
 	face.link(Vector3(0,1.002,0.799),Vector3(0,0.861,0.891),0.053,0.005,dye,7)
 	neck=face.build(trunk)
@@ -157,7 +166,7 @@ func build_rider():
 	shoulder.position=arm_pivot
 	shoulder.add_child(forearm)
 	forearm.position=elbow_pivot-arm_pivot
-	var rider=Art.new()
+	var rider=Guan.new() if officer==0 else Art.new()
 	rider.fine=true
 	rider.body(dye,officer)
 	for s in [-1,1]:
@@ -176,21 +185,24 @@ func build_rider():
 		rider.oval(Vector3(0.38*s,0.165,0.151),Vector3(0.094,0.084,0.167),DARK)
 		rider.link(Vector3(s*0.351,0.117,0.23),Vector3(s*0.472,0.117,0.23),0.024,0.024,GOLD)
 		var elbow=Vector3(0.326*s,1.051,0.076)
-		var wrist=Vector3(s*0.293,1.135,0.453)
+		var wrist=Vector3(s*HAND.x,HAND.y,HAND.z)
 		var upper=Art.new() if s==-1 else rider
 		var lower=Art.new() if s==-1 else rider
 		upper.link(Vector3(s*0.234,1.274,0),elbow,0.116,0.093,dye)
 		lower.link(elbow,wrist,0.103,0.063,Color("483029"))
 		lower.oval(elbow,Vector3(0.104,0.112,0.123),dye.darkened(0.27))
-		for j in 4:
-			var p=Vector3(s*(0.277+0.019*j),1.329-j*0.058,0.012*j)
-			var size=0.12+0.006*j
-			# Nested shoulder lames with a leather edge and paired brass rivets.
-			rider.oval(p,Vector3(size,0.073,0.171),Art.IRON.darkened(0.057*j),10,5)
-			rider.oval(p-Vector3.UP*0.026,Vector3(size+0.003,0.047,0.174),GOLD if j==3 else Art.INK,10,4)
-			for side in [-1,1]:
-				var pin=p+Vector3(s*size*0.91,0.012,side*0.067)
-				rider.oval(pin,Vector3.ONE*0.014,Art.CORD,5,3)
+		if officer==0:
+			rider.pauldron(s)
+		else:
+			for j in 4:
+				var p=Vector3(s*(0.277+0.019*j),1.329-j*0.058,0.012*j)
+				var size=0.12+0.006*j
+				# Nested shoulder lames with a leather edge and paired brass rivets.
+				rider.oval(p,Vector3(size,0.073,0.171),Art.IRON.darkened(0.057*j),10,5)
+				rider.oval(p-Vector3.UP*0.026,Vector3(size+0.003,0.047,0.174),GOLD if j==3 else Art.INK,10,4)
+				for side in [-1,1]:
+					var pin=p+Vector3(s*size*0.91,0.012,side*0.067)
+					rider.oval(pin,Vector3.ONE*0.014,Art.CORD,5,3)
 		for j in 5:
 			var q=elbow.lerp(wrist,0.179+j*0.172)
 			var r=0.106-j*0.007
@@ -218,7 +230,7 @@ func build_rider():
 	cloth=ShaderMaterial.new()
 	cloth.shader=preload("res://skirmish/mantle.gdshader")
 	mantle.build(seat,cloth)
-	var arm=Art.new()
+	var arm=Guan.new() if officer==0 else Art.new()
 	arm.fine=true
 	if officer in [1,4,9,12,14,16,18]:
 		arm.blade()
@@ -240,7 +252,9 @@ func build_rider():
 				var edge=Vector3(0,1.462,side*0.283)
 				arm.link(Vector3.UP*1.367,edge,0.097,0.076,Art.EDGE,5)
 				arm.link(edge,edge+Vector3(0,0.398,side*0.069),0.078,0.003,STEEL,4)
-		elif officer in [0,7,10,15,19]:
+		elif officer==0:
+			arm.crescent()
+		elif officer in [7,10,15,19]:
 			# A swept blade with a contrasting bevel along the outer edge.
 			for i in 10:
 				var a=i/10.0
@@ -337,7 +351,10 @@ func move(r,origin,facing,clock):
 	tail.rotation.x=0.32*speed+0.046*sin(t)
 	tail.rotation.z=0.155*sin(clock*4.23)
 	seat.rotation.x=0.117*speed+0.048*sin(2*t)*speed+0.127*attack+0.18*blow-0.13*hurt
-	weapon.rotation.x=0.59+0.062*sin(clock*2.5)+0.921*attack+0.23*windup+0.32*blow
+	# Lean around the saddle, keeping the hip fixed even on impact.
+	seat.position=Vector3(0,0.797,-0.197)+HIP*1.23-seat.basis*HIP
+	update_reins()
+	weapon.rotation.x=(0.747 if officer==0 else 0.59)+0.062*sin(clock*2.5)+0.921*attack+0.23*windup+0.32*blow
 	weapon.rotation.z=-0.072+0.113*sin(attack*PI)-0.37*blow-0.2*windup
 	cloth.set_shader_parameter("clock",clock)
 	cloth.set_shader_parameter("gallop",speed)
@@ -364,3 +381,17 @@ func move(r,origin,facing,clock):
 		var shin=Basis(Quaternion(Vector3.DOWN,(ankle-joint).normalized()))
 		nodes[1].transform=Transform3D(shin.scaled_local(Vector3(1,joint.distance_to(ankle)/0.548,1)),joint)
 		nodes[2].position=toe
+
+# Points are all in the moving trunk's space. Both reins meet in the free hand.
+func update_reins():
+	var palm=seat.transform*HAND
+	for i in 2:
+		var s=2*i-1
+		var tip=neck.transform*Vector3(s*BIT.x,BIT.y,BIT.z)
+		var guide=neck.transform*Vector3(s*0.325,0.457,0.16)
+		var crest=neck.transform*Vector3(s*0.336,0.626,-0.122)
+		var points=[tip,guide,crest,palm]
+		for j in 3:
+			var axis=points[j+1]-points[j]
+			var turn=Basis(Quaternion(Vector3.BACK,axis.normalized()))
+			reins[i][j].transform=Transform3D(turn.scaled_local(Vector3(1,1,axis.length())),points[j])

@@ -16,7 +16,11 @@ func check(ok,message):
 # Use the same orders as the player. The opposing two lords keep their regular AI.
 static func play_day_step(w,use_talent=false):
 	var side=w.s.player
-	# On two fronts Sun Quan builds farms before barracks and checks supply twice per day.
+	# Secure the western gate before fighting on two fronts. Liu waits for
+	# a clear margin to avoid repeated costly attacks on defended positions.
+	if side==1 and w.s.tick==80:
+		w.dispatch(1,5,4,5,350)
+	use_talent=use_talent or side==0
 	if use_talent:
 		if (w.s.tick-80)%120==0:
 			w.Logistics.computer(w,side)
@@ -60,7 +64,7 @@ static func play_day_step(w,use_talent=false):
 			while troops>0 and w.supply(path,troops)>w.s.grain[i]:
 				troops-=10
 			var advantage=w.attack(h,troops)-w.defense(j)
-			if advantage>0:
+			if advantage>(100 if side==0 else 0) and (side!=1 or w.s.tick>=180):
 				var score=advantage+(60 if w.SITES[j][1]==0 else 0)-w.routes.travel(path)/3
 				choices.append([i,j,h,troops,score])
 	if choices:

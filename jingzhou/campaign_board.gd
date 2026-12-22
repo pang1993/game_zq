@@ -1,0 +1,229 @@
+extends RefCounted
+
+const C=preload("res://jingzhou/campaign.gd")
+const War=preload("res://jingzhou/war.gd")
+const TABS=["战后整备","战役目标","征战史册"]
+var tab=0
+var page=0
+var previous=""
+var at=0
+var slots=[]
+var confirm=-1
+var level=1
+
+func open(u,section=0,site=-1):
+	previous=u.panel
+	u.panel="campaign"
+	u.paused=true
+	u.pins=true
+	tab=section
+	page=0
+	at=u.chosen_site if site<0 else site
+	if u.war.s.owners[at]!=u.war.s.player and u.war.s.player in u.war.s.owners:
+		at=u.war.s.owners.find(u.war.s.player)
+
+func change(index):
+	tab=index
+	page=0
+
+func difficulty():
+	level=(level+1)%3
+
+func path(u,i):
+	if i==0:
+		return u.save_path
+	return u.save_path.get_basename()+["","_2","_3","_auto","_backup"][i]+".dat"
+
+func archive(u):
+	previous=u.panel
+	u.panel="archive"
+	confirm=-1
+	refresh(u)
+
+func refresh(u):
+	slots.clear()
+	for i in 5:
+		var source=path(u,i)
+		var exists=FileAccess.file_exists(source)
+		var label="空档"
+		var ok=false
+		if exists:
+			var copy=War.new(u.life.routes)
+			copy.interactive=true
+			ok=copy.restore(source)
+			if ok:
+				var s=copy.s
+				label="%s军    %s    %s    据点 %d / 9"%[War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player)]
+				if copy.pending:label+="    交战前"
+			else:label="无法读取"
+		slots.append({"label":label,"ok":ok,"exists":exists})
+
+func store_slot(u,i):
+	if slots[i].exists and confirm!=i:
+		confirm=i
+		return
+	if not u.war.save(path(u,i)):
+		u.notice("保存失败，原存档仍保留")
+	else:
+		u.notice("已保存到手动档 %d"%(i+1))
+		refresh(u)
+	confirm=-1
+
+func draw_slots(u):
+	u.curtain(Rect2(155,91,1130,713))
+	u.label("荆州战局存档",211,155,32)
+	u.btn(Rect2(1030,130,194,48),"返回  Esc",u.back)
+	u.txt("每日零时轮换两个自动档。军帐的快捷保存使用手动档一。",212,215,18,u.DIM)
+	for i in 5:
+		var y=290+i*98
+		var info=slots[i]
+		u.rule(210,y-43,1018)
+		var name=["手动一","手动二","手动三","自动甲","自动乙"][i]
+		u.label(name,219,y,22)
+		u.txt(info.label,342,y,18,u.PAPER if info.ok else u.DIM)
+		if previous=="menu" and i<3:
+			u.btn(Rect2(901,y-24,164,48),"确认覆盖" if confirm==i else "保存",store_slot.bind(u,i),1 if confirm==i else 0)
+		u.btn(Rect2(1082,y-24,140,48),"载入",u.restore_game.bind(path(u,i)),2,info.ok)
+
+func draw(u):
+	if u.panel=="archive":
+		draw_slots(u)
+		return
+	u.curtain(Rect2(145,78,1150,753))
+	for i in 3:
+		u.btn(Rect2(191+231*i,118,215,52),TABS[i],change.bind(i),2 if tab==i else 0,true)
+	u.btn(Rect2(1058,118,185,52),"返回  Esc",u.back)
+	u.rule(190,194,1055)
+	match tab:
+		0: muster(u)
+		1: objectives(u)
+		2: history(u)
+
+func select(u,i):
+	at=i
+	u.choose(i)
+
+func action(u,kind):
+	var w=u.war
+	var s=w.s
+	match kind:
+		0: C.repair(w,s.player)
+		1: C.rest(w,at,s.player)
+		2:
+			u.choose(at)
+			u.panel=""
+			u.target()
+		3:
+			u.panel=""
+			u.open_intel()
+		4:
+			u.panel=""
+			u.choose(at)
+			u.zoom_to(at)
+		5:
+			u.panel=""
+			u.grain_board.open(u)
+
+func muster(u):
+	var w=u.war
+	var s=w.s
+	var c=s.campaign
+	var own=s.owners[at]==s.player and not s.outcome
+	var x=195
+	for i in s.owners.size():
+		if s.owners[i]!=s.player:continue
+		u.btn(Rect2(x,218,108,42),War.SITES[i][0],select.bind(u,i),2 if at==i else 0,true,"",16)
+		x+=117
+	u.label(War.SITES[at][0]+"  ·  驻营",201,309,28,u.PAPER)
+	u.txt("现役 %d    伤兵 %d    钱 %d    粮 %d"%[s.men[at],c.wounded[at],s.money[at],s.grain[at]],201,360,19,u.GOLD)
+	var scattered=0
+	for g in c.displaced:
+		if g[0]==at and g[1]==s.player:scattered+=g[2]
+	u.txt("待收拢 %d    /    午夜伤兵归队上限 %d，断粮暂停"%[scattered,24 if at in s.cities else 12],201,400,17,u.DIM)
+	var tired=false
+	var officers=[]
+	for h in w.officers(at):
+		officers.append("%s %d"%[War.HERO[h].name,c.fatigue[h]])
+		tired=tired or c.fatigue[h]>0
+	u.txt("疲劳    "+("    ".join(officers.slice(0,4)) if officers else "无驻将"),201,443,17,u.PAPER)
+	u.txt("驻营每两小时恢复 2 点，疲劳超过 30 后降低战力与士气。",201,481,16,u.DIM)
+	var resting=c.rest[at]>0
+	var status="休整中    "+w.date_text(c.rest[at]-s.tick)+" 结束" if resting else "休整半日    ·    8 粮"
+	u.btn(Rect2(201,520,480,52),status,action.bind(u,1),2,own and (tired or c.wounded[at]>0) and not resting and s.grain[at]>=8)
+	u.txt("最多恢复 40 伤兵，驻将疲劳 −40。提前发兵中止休整。",201,599,16,u.DIM)
+	u.line(721,293,721,636)
+	u.label("防务与敌情",766,309,26,u.PAPER)
+	var threats=w.threats().filter(func(t):return t.at==at)
+	var danger="暂未发现来敌"
+	if threats:
+		var t=threats[0]
+		danger="%s率 %d 人来袭    %.1f 小时后抵达"%[War.HERO[t.order.hero].name,t.order.men,t.eta/10.0]
+	u.txt(danger,766,360,18,u.DANGER if threats else u.JADE)
+	u.txt("当前防守战力 %d    /    日耗粮 %d"%[w.defense(at),w.Rations.upkeep(s.men[at])],766,400,18,u.PAPER)
+	if at==C.SITE:
+		u.txt("城门耐久    %d / %d"%[C.hp(w),C.maximum(w)],766,443,20,u.GOLD)
+		u.txt("每次修复 40，耗时 4 小时。城池失守将停工。",766,481,16,u.DIM)
+		var title="完工于 "+w.date_text(c.due-s.tick) if c.due else ("修复城门    ·    12 粮" if c.damage else "城门完好")
+		u.btn(Rect2(766,520,468,52),title,action.bind(u,0),2,own and not c.due and c.damage>0 and s.grain[at]>=C.COST)
+		if c.due and threats:
+			u.txt("赶得上首战" if c.due<=s.tick+threats[0].eta else "来不及修完，尽快调援",766,602,17,u.GOLD)
+	else:
+		u.txt("守将    "+u.stationed_names(at,3),766,443,17,u.PAPER)
+		u.btn(Rect2(766,520,468,52),"查看粮道",action.bind(u,5),0,own)
+	u.rule(195,662,1044)
+	u.txt("战局已暂停，返回地图后按空格继续。",200,698,17,u.DIM)
+	for i in 3:
+		u.btn(Rect2(199+i*353,731,329,55),["继续进军","查看军情","回城驻防"][i],action.bind(u,i+2),1 if not i else 0,own and (i>0 or (w.officers(at).size()>0 and w.capacity(at)>0)))
+
+static func mission(s):
+	var c=s.campaign
+	var f=s.player
+	if s.outcome:return "荆州已定" if s.outcome==1 else "战役结束"
+	if not c.orders[f]:return "初令  ·  调动一支部队"
+	if not c.wins[f]:return "首战  ·  赢得一场战斗"
+	if c.peak[f]<5:return "立足  ·  控制五处据点"
+	return "统一  ·  夺取九地并肃清在途敌军"
+
+func guide_order(u):
+	var side=u.war.s.player
+	u.panel=""
+	u.choose(War.HOME[side])
+	u.prepare([4,8,6][side])
+
+func objectives(u):
+	var s=u.war.s
+	var c=s.campaign
+	var f=s.player
+	u.label(War.LORD[f]+"军    /    "+C.NAMES[f],202,242,28,u.PAPER)
+	u.txt("当前目标    "+mission(s),202,298,21,u.GOLD)
+	var steps=["选己方据点，点「选择进军目标」，选择相邻地点、主将与兵力，按回车发令。",
+		"交战后按空格开战。Q 突击、W 坚守、E 齐射，T 施放将技。也可在布阵时快速结算。",
+		"按 J 查看来敌和增援时间。按 L 调运粮草，在 K 整备页安排休整和当阳修门。",
+		"占领全部九处据点并击败残军。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
+	var done=[c.orders[f]>0,c.wins[f]>0,c.peak[f]>=5,s.outcome==1]
+	for i in 4:
+		var y=358+69*i
+		u.txt("达成" if done[i] else "第 %d 步"%(i+1),202,y,18,u.JADE if done[i] else u.GOLD)
+		u.txt(steps[i],313,y,18,u.PAPER)
+	u.rule(199,612,1040)
+	u.txt("开局建议    "+u.GUIDE[f]+"。   空格控制行军时间，Esc 打开军帐保存。",203,660,18,u.GOLD)
+	u.btn(Rect2(202,722,340,54),"关闭地图引导" if c.tutorial else "打开地图引导",func():c.tutorial=not c.tutorial)
+	if not c.orders[f] and not s.outcome and s.owners[War.HOME[f]]==f and u.war.officers(War.HOME[f]) and u.war.capacity(War.HOME[f])>0:
+		u.btn(Rect2(555,722,305,54),"试拟首令  ·  "+War.SITES[[4,8,6][f]][0],guide_order.bind(u),1)
+	u.btn(Rect2(873,722,358,54),"返回战局",u.back,2)
+
+func history(u):
+	var s=u.war.s
+	var c=s.campaign
+	u.label("荆州战况    /    "+C.MODES[c.level],201,237,25,u.PAPER)
+	for side in 3:
+		u.txt("%s军    据点 %d    峰值 %d    出战 %d    胜 %d    攻克 %d    战损 %d    伤愈 %d"%[War.LORD[side],s.owners.count(side),c.peak[side],c.battles[side],c.wins[side],c.captures[side],c.losses[side],c.healed[side]],203,285+38*side,18,u.GOLD if side==s.player else u.DIM)
+	u.rule(198,393,1041)
+	u.label("最近五十场    /    交战前后兵力",202,435,21,u.GOLD)
+	var pages=maxi(1,ceili(c.history.size()/6.0))
+	if not c.history:u.txt("尚无交战记录",202,517,18,u.DIM)
+	for i in mini(6,c.history.size()-page*6):
+		u.txt(c.history[page*6+i],203,485+40*i,18,u.PAPER)
+	u.btn(Rect2(199,731,190,48),"上一页",func():page-=1,0,page>0)
+	u.txt("%d / %d"%[page+1,pages],720,753,19,u.DIM,1)
+	u.btn(Rect2(1053,731,190,48),"下一页",func():page+=1,0,page+1<pages)

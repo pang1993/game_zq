@@ -201,8 +201,9 @@ func run():
 	await key(KEY_1)
 	board.war.interactive=false # simulate the remaining campaign via quick resolution
 	var player=preload("res://tests/jingzhou.gd")
-	for i in 600:
+	for i in 7000:
 		player.play_day_step(board.war)
+		if board.war.s.outcome:break
 	board.paused=false
 	for i in 220:
 		board.update_world(board.war.TICK)

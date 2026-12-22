@@ -10,6 +10,10 @@ func run():
 	board.paused=false
 	await enter()
 	var f=board.combat
+	check(f.stage.pixel_mode(),"campaign uses pixel infantry by default")
+	# This suite checks the articulated mount and cloth animation.
+	await key(KEY_X)
+	check(not f.stage.pixel_mode(),"inspect skeletal rig")
 	var field=f.stage
 	var legion=field.legion
 	var fx=legion.effects

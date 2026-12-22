@@ -220,7 +220,7 @@ func _init(data):
 				"shock":-100.0,"burn":-100.0,"impact":-100.0,"start":count,"men":count,
 				"position":Vector2(-direction*(10 if lane==1 else 12),(lane-1)*9.2),
 				"facing":Vector2(direction,0),"speed":0.0,"mode":stance,
-				"morale":100.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
+				"morale":data.get("morale",[100.0,100.0])[side]*1.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
 				"ready":0.4+0.26*lane,"target":(1-side)*3+lane})
 			if gate:
 				gate.initialize(ranks.back())

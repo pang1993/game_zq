@@ -9,6 +9,7 @@ const PATCH=40
 var level
 var maximum
 var hp
+var initial_hp
 var ram=false
 var repair=false
 var repaired=false
@@ -23,17 +24,19 @@ var stock
 func _init(data):
 	level=data.wall
 	maximum=80+40*level
+	initial_hp=maximum-data.get("damage",0)
 	cargo=data.order.cargo
 	stock=0 if data.hungry else data.stock
 	volley=maxi(1,ceili(data.men[1]*(0.5 if data.hungry else 1.0)/70.0))
-	select(data.ram,data.repair)
+	select(initial_hp>0 and data.ram,initial_hp>0 and data.repair)
 
 func select(engine,patch):
-	if impact>=0 or (engine and cargo<RAM_COST) or (patch and stock<REPAIR_COST):
+	if impact>=0 or (not initial_hp and (engine or patch)) or (engine and cargo<RAM_COST) or (patch and stock<REPAIR_COST):
 		return false
 	ram=engine
 	repair=patch
-	hp=maximum
+	hp=initial_hp
+	breached=-1.0 if hp else 0.0
 	next_hit=4+(ASSEMBLY if ram else 0)
 	return true
 
@@ -47,10 +50,10 @@ func hit(men):
 	casualties+=mini(volley,men)
 	if men<=volley:
 		return
-	hp-=40 if ram else 20
+	hp=maxi(0,hp-(40 if ram else 20))
 	if hp==0:
 		breached=impact
-	elif repair and not repaired and maximum-hp>=PATCH:
+	elif repair and not repaired and initial_hp-hp>=PATCH:
 		hp+=PATCH
 		repaired=true
 

@@ -2,6 +2,7 @@ extends "res://canvas.gd"
 
 signal resolved(result)
 signal dismissed
+signal regroup
 signal restart(side)
 var training=false
 const War=preload("res://jingzhou/war.gd")
@@ -156,7 +157,7 @@ func _input(event):
 		hud=true
 	elif training and key==KEY_B and phase in ["deploy","report"]:
 		switch_army()
-	elif training and sim.gate and key==KEY_X and phase in ["deploy","running","paused"]:
+	elif key==KEY_X and phase in ["deploy","running","paused"]:
 		stage.toggle_pixels()
 	elif training and phase=="deploy" and key==KEY_ESCAPE:
 		dismissed.emit()
@@ -314,8 +315,8 @@ func siege_orders():
 	var s=sim.siege
 	if phase=="deploy":
 		box(Rect2(118,124,1204,75),Color(INK,0.96),EDGE)
-		var can_ram=s.cargo>=War.Siege.RAM_COST
-		var can_fix=s.stock>=War.Siege.REPAIR_COST
+		var can_ram=s.hp>0 and s.cargo>=War.Siege.RAM_COST
+		var can_fix=s.hp>0 and s.stock>=War.Siege.REPAIR_COST
 		var attack="待冲车  ·  20 粮" if s.ram else "立即强攻"
 		var defend="抢修  ·  20 粮" if s.repair else "常规守城"
 		var own_attack=training or sim.player==0
@@ -324,9 +325,13 @@ func siege_orders():
 			attack="强攻 · 缺随军粮"
 		if own_defense and not can_fix:
 			defend="守城 · 缺粮"
+		if not s.initial_hp:
+			attack="直接接战"
+			defend="城门已破"
 		btn(Rect2(134,137,222,49),"攻  /  "+attack,choose_siege.bind(true),1 if s.ram else 0,own_attack and can_ram,"",17)
 		btn(Rect2(370,137,220,49),"守  /  "+defend,choose_siege.bind(false),2 if s.repair else 0,own_defense and can_fix,"",17)
 		var breach="未破城" if instant.wall_hp else "%.0f 秒破城"%instant.breached
+		if not s.initial_hp: breach="城门已破"
 		var win=instant.winner
 		txt("快算    %s    ·    破城前攻方损失 %d    ·    %s余 %d 人"%[breach,instant.siege_loss,["攻方胜，","守方胜，"][win],instant.left[win]],615,148,19,GOLD)
 		var control="演武可切换双方军令" if training else "点击切换我方军令"
@@ -339,7 +344,7 @@ func siege_report():
 	var r=sim.result
 	var breach="未破城，剩余耐久 %d"%r.wall_hp if r.wall_hp else "%.1f 秒破城"%r.breached
 	var repair="守军抢修 −20 粮" if r.repaired else "守军未抢修"
-	var attack="冲车 −20 粮" if r.ram else "强攻"
+	var attack="直接接战" if not sim.siege.initial_hp else ("冲车 −20 粮" if r.ram else "强攻")
 	txt("城防 %d 级    ·    %s    ·    %s"%[sim.siege.level,attack,repair],720,444,20,GOLD,1)
 	txt("%s    /    破城前攻军损失 %d 人（已计入总损失）"%[breach,r.siege_loss],720,492,18,PAPER,1)
 	var retreat=campaign.shelter(sim.clash.sides[1-r.winner],War.Siege.SITE)
@@ -365,7 +370,7 @@ func gate_status():
 		box(Rect2(658,80,206,11),PANEL,EDGE)
 		box(Rect2(659,81,204.0*g.hp/(g.maximum if sim.siege else 100),9),Color("e9b269") if g.hp>35 else RED)
 	else:
-		txt("%.1f 秒破门    ·    三路展开"%g.breached,720,86,17,JADE,1)
+		txt("城门已破    ·    三路展开" if g.breached==0 else "%.1f 秒破门    ·    三路展开"%g.breached,720,86,17,JADE,1)
 
 func controls():
 	box(Rect2(0,747,1440,153),Color(INK,0.985))
@@ -491,8 +496,9 @@ func report():
 			note="我方补入 %d    敌方补入 %d"%[sim.gate.committed[sim.player],sim.gate.committed[1-sim.player]]
 		txt(note,1073,427,15,DIM,2)
 		var log=sim.special_log
-		for i in mini(4,log.size()):
-			txt(log[maxi(0,log.size()-4)+i],367,468+33*i,18,PAPER)
+		var limit=4 if training else 3
+		for i in mini(limit,log.size()):
+			txt(log[maxi(0,log.size()-limit)+i],367,468+33*i,18,PAPER)
 		if log.is_empty():
 			txt("双方均未施放将技",367,478,18,DIM)
 		if training and sim.player==0 and log.size()<4:
@@ -511,7 +517,11 @@ func report():
 		btn(Rect2(601,626,238,56),"换边演武  B",switch_army)
 		btn(Rect2(865,626,215,56),"返回  /  空格",toggle,1)
 	else:
-		btn(Rect2(441,626,558,60),"返回大地图    /    空格",toggle,1)
+		if sim.result.has("casualties"):
+			var loss=sim.result.casualties[sim.player]
+			txt("我军    阵亡 %d    伤兵 %d    溃散 %d"%loss,720,597,17,GOLD,1)
+		btn(Rect2(358,626,420,60),"返回大地图    /    空格",toggle,1)
+		btn(Rect2(795,626,286,60),"战后处置",func():regroup.emit(),2,not campaign.pending and not campaign.s.outcome)
 
 func _draw():
 	if not stage:

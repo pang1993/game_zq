@@ -127,7 +127,7 @@ func update(sim):
 	if ram:
 		ram.update(sim,direction)
 	var age=sim.clock-gate.impact
-	var opening=0.0 if gate.hp else smoothstep(0,0.69,sim.clock-gate.breached)
+	var opening=0.0 if gate.hp else (1.0 if gate.breached==0 else smoothstep(0,0.69,sim.clock-gate.breached))
 	if ram:
 		volley(sim,gate,opening)
 	var recoil=sin(age*32.0)*exp(-age*7.0)*0.098

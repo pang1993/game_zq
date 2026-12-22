@@ -6,7 +6,8 @@ uniform vec4 rects[17];
 uniform float pivots[17];
 uniform float scale_px;
 uniform int kit;
-uniform bool red;
+uniform int faction;
+uniform bool leader;
 uniform float clock;
 uniform vec4 subject;
 uniform vec4 rider_pose;
@@ -16,7 +17,7 @@ varying float tint;
 varying flat float running;
 
 void vertex(){
-	bool officer=kit>=5;
+	bool officer=leader;
 	vec4 pose=officer ? rider_pose : INSTANCE_CUSTOM;
 	vec3 origin=MODEL_MATRIX[3].xyz;
 	vec3 right=MAIN_CAM_INV_VIEW_MATRIX[0].xyz;
@@ -81,9 +82,10 @@ void fragment(){
 	}
 	if(c.a<0.48) discard;
 	vec3 col=c.rgb;
-	if(red){
+	if(faction!=0 && kit<5){
 		float green=smoothstep(0.008,0.065,col.g-max(col.r*0.88,col.b));
-		col=mix(col,vec3(col.g*1.57,col.g*0.32,col.g*0.25),green);
+		vec3 target=faction==1 ? vec3(1.57,0.32,0.25) : vec3(0.38,0.76,1.65);
+		col=mix(col,col.g*target,green);
 	}
 	ALBEDO=col*tint;
 	EMISSION=vec3(1.,0.53,0.23)*flash;

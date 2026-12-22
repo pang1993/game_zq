@@ -24,9 +24,10 @@ func forecast(w,hero,men,eta,extra=0,leader=-1,order_id=-1):
 		guards+=o.men
 		captain=w.stronger_guard(o.hero,captain)
 	var power=[w.attack(hero,men),w.defense_for(SITE,guards,captain)]
-	var key=[hero,men,captain,guards,power[0],power[1]]
+	var morale=[100-w.Campaign.penalty(w,hero,10 if s.station[hero]>=0 else 0),100-w.Campaign.penalty(w,captain)-(15 if s.unfed[SITE] else 0)]
+	var key=[hero,men,captain,guards,power[0],power[1],morale]
 	if not cache.has(key):
-		var data={"at":SITE,"kind":w.Region.PASS,"heroes":[hero,captain],"men":[men,guards],"power":power}
+		var data={"morale":morale,"at":SITE,"kind":w.Region.PASS,"heroes":[hero,captain],"men":[men,guards],"power":power}
 		var result=w.gate_result(data)
 		if cache.size()>=64:
 			cache.clear()

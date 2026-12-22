@@ -27,15 +27,16 @@ var quad=QuadMesh.new()
 var active=false
 var dust=MultiMeshInstance3D.new()
 
-func material(kit,red):
+func material(kit,faction,leader=false):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://skirmish/pixel/unit.gdshader")
 	mat.set_shader_parameter("sheet",Patterns.texture(SOURCE[kit],"pixel"))
 	if kit==5:
 		mat.set_shader_parameter("gallop",Patterns.texture("gallop","pixel"))
 	mat.set_shader_parameter("kit",kit)
-	mat.set_shader_parameter("red",red)
-	mat.set_shader_parameter("scale_px",SCALE[kit])
+	mat.set_shader_parameter("faction",faction)
+	mat.set_shader_parameter("leader",leader)
+	mat.set_shader_parameter("scale_px",SCALE[kit]*(1.43 if leader and kit==3 else 1.0))
 	var rects=PackedVector4Array()
 	var pivots=PackedFloat32Array()
 	for f in FRAMES[kit]:
@@ -51,16 +52,20 @@ func material(kit,red):
 func setup(legion):
 	# Both styles reuse the live MultiMesh transforms and combat events.
 	for team in 2:
+		var faction=legion.sim.clash.sides[team]
 		for kit in 5:
-			var mat=material(kit,team==1)
+			var mat=material(kit,faction)
 			for lane in 3:
 				bind_batch(legion.nodes[legion.groups[team*3+lane][kit]],mat)
 			if kit==1:
 				bind_batch(legion.nodes[legion.fallen[team]],mat)
 		var general=legion.riders[team]
+		if general==null:
+			continue
 		var sprite=MeshInstance3D.new()
 		sprite.mesh=quad
-		sprite.material_override=material(5+team,false)
+		var kit={0:5,6:6}.get(general.officer,3)
+		sprite.material_override=material(kit,faction,true)
 		sprite.extra_cull_margin=4
 		general.add_child(sprite)
 		general.sprite=sprite

@@ -5,6 +5,7 @@ const GUIDE=["据秭归守峡口，顺江争南津关","扼守夷陵，先取当
 const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
+var command=preload("res://jingzhou/campaign_board.gd").new()
 var grain_board=preload("res://jingzhou/grain_board.gd").new()
 var war
 var council=preload("res://jingzhou/council.gd").new()
@@ -77,8 +78,13 @@ func choose_lord():
 	paint_flags()
 	reset_view()
 
+func guided_start():
+	begin(0)
+	command.open(self,1)
+
 func begin(side):
 	war=War.new(life.routes,side)
+	war.s.campaign.level=command.level
 	resume_map(War.HOME[side])
 
 func resume_map(index):
@@ -99,10 +105,10 @@ func resume_map(index):
 	else:
 		life.update(0,war.s.tick%War.DAY/10.0,war.s.armies)
 
-func restore_game():
+func restore_game(path=""):
 	var saved=War.new(life.routes)
 	saved.interactive=true
-	if not saved.restore(save_path):
+	if not saved.restore(save_path if path=="" else path):
 		notice("无法读取荆州存档")
 		return
 	war=saved
@@ -195,13 +201,24 @@ func begin_combat():
 	add_child(combat)
 	combat.setup(war,textures,view)
 	combat.training=drilling
+	combat.stage.toggle_pixels()
 	if drilling:
-		if combat.sim.gate:
-			combat.stage.toggle_pixels()
 		combat.restart.connect(practice.bind(combat.sim.siege!=null),CONNECT_ONE_SHOT)
 	else:
 		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
 	combat.dismissed.connect(return_from_combat,CONNECT_ONE_SHOT)
+	combat.regroup.connect(after_battle,CONNECT_ONE_SHOT)
+
+func after_battle():
+	var at=chosen_site
+	if combat:
+		var h=combat.sim.clash.heroes
+		var captain=h[combat.sim.player]
+		if captain>=0 and war.s.station[captain]>=0:
+			at=war.s.station[captain]
+	return_from_combat()
+	if panel=="":
+		command.open(self,0,at)
 
 func return_from_combat():
 	combat.hide()
@@ -247,21 +264,25 @@ func update_world(delta):
 	var elapsed=minf(delta,0.25)*speed if not paused and panel=="" and war.s.outcome==0 else 0.0
 	if elapsed>0:
 		var tracked=current_order(following) if following>=0 else null
+		var day=war.s.tick/War.DAY
 		if war.advance(elapsed,auto_pause and war.interactive):
 			paused=true
 			pins=true
+		if war.interactive and war.s.tick/War.DAY!=day and not war.s.outcome:
+			if not war.save(command.path(self,3+day%2)):
+				notice("自动保存失败，请在军帐手动保存")
 		if war.pending:
 			begin_combat()
 			return
 		if tracked!=null:
 			# A captured stop can end a march before its planned destination.
 			follow_target=tracked.path[tracked.leg+1]
-		if war.s.outcome!=0:
-			panel="end"
-			pins=true
-			following=-1
-			paused=true
 		paint_flags()
+	if war.s.outcome and panel=="":
+		panel="end"
+		pins=true
+		following=-1
+		paused=true
 	if following>=0 and panel!="city" and not (panel=="confirm" and previous_panel=="city"):
 		var order=current_order(following)
 		if order==null:
@@ -324,6 +345,7 @@ func back():
 			panel=previous_panel
 			if combat!=null:
 				combat.show()
+		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
@@ -343,6 +365,12 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif event.keycode==KEY_K and panel in ["","campaign"]:
+		if panel=="campaign": back()
+		else: command.open(self)
+	elif event.keycode==KEY_M and panel in ["lords","menu","archive"]:
+		if panel=="archive": back()
+		else: command.archive(self)
 	elif panel in ["","intel","grain"] and event.keycode==KEY_L:
 		if panel=="grain": back()
 		else: grain_board.open(self)
@@ -357,6 +385,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_N:
+		guided_start()
 	elif panel=="lords" and event.keycode==KEY_D:
 		practice(0,true)
 	elif panel=="lords" and event.keycode==KEY_B:
@@ -559,8 +589,12 @@ func draw_lords():
 	line(0,84,1440,84,GOLD,2)
 	label("荆 州 风 云",42,42,37,PAPER)
 	line(285,18,285,66)
-	txt("三方争衡    /    夺取沿江九处据点",316,43,20,GOLD)
+	txt("三方争衡    /    统一荆州",316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
+	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
+	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
+	box(Rect2(276,590,386,48),Color(INK,0.94),EDGE)
+	txt(["敌军决策较慢    ·    适合熟悉水陆调度","标准节奏    ·    敌军每 14.4 小时决策","敌军提前行动    ·    集结并补防后方"][command.level],469,614,16,GOLD,1)
 	btn(Rect2(759 if has_save else 1008,19,189,46),"峡江巡游  P",open_tour,0,true,"",17)
 	if has_save:
 		btn(Rect2(967,19,231,46),"继续战局",restore_game,2,true,"",18)
@@ -568,7 +602,8 @@ func draw_lords():
 	box(Rect2(0,658,1440,242),Color(INK,0.967))
 	line(0,658,1440,658,GOLD,2)
 	label("择 主 开 局",45,692,25)
-	txt("点击势力或按 1 / 2 / 3 开局    ·    交战时可亲自指挥或快速结算",245,692,17,DIM)
+	txt("点击势力或按 1 / 2 / 3 开局",245,692,17,DIM)
+	btn(Rect2(719,671,214,43),"新手引导   N",guided_start,0,true,"",18)
 	btn(Rect2(947,671,214,43),"当阳演武   D",practice.bind(0,true),2,true,"",18)
 	btn(Rect2(1175,671,220,43),"南津关演武   B",practice,2,true,"",18)
 	for f in 3:
@@ -738,6 +773,8 @@ func orders():
 	txt("耗粮 %d / %d"%[cost,grain],753,482,16,GOLD)
 	rule(290,540,860)
 	var power=war.attack(hero,size_order)
+	var fatigue=war.s.campaign.fatigue[hero]
+	txt("主将疲劳 %d → %d"%[fatigue,mini(100,fatigue+(22 if urgent else 10))],1148,523,15,GOLD,2)
 	var guard=war.defense(destination)
 	txt("出发后留守 %d 人     ·     粮余 %d"%[war.s.men[chosen_site]-size_order,grain-cargo-cost],290,584,19,PAPER)
 	if war.governor(chosen_site)==hero:
@@ -761,6 +798,7 @@ func orders():
 	elif destination==War.Siege.SITE:
 		var siege=war.siege_estimate(hero,size_order,cargo)
 		var hint="待冲车" if siege.ram else "强攻（带 %d 粮可等冲车）"%War.Siege.RAM_COST
+		if War.Campaign.hp(war)==0:hint="城门未修，直接接战"
 		txt("按现有驻军估算   ·   %s%s   ·   城下损失 %d   ·   破城后战力 %d 对 %d"%[hint,"，敌抢修" if siege.repair else "",siege.loss,siege.power,guard],290,635,18,JADE if siege.power>guard else DANGER)
 	elif destination==War.Battle.Pass.SITE:
 		var estimate=war.gate_plan.forecast(war,hero,size_order,t)
@@ -819,7 +857,7 @@ func march_status():
 
 func confirmation():
 	curtain(Rect2(383,227,674,446))
-	var active=previous_panel not in ["lords","end"]
+	var active=previous_panel not in ["lords","end"] and not (previous_panel in ["archive","campaign"] and command.previous in ["lords","end"])
 	label("退出荆州风云？" if quitting else "返回主界面？",720,301,32,PAPER,1)
 	if active:
 		var warning="保存会覆盖上次的战局。放弃进度将保留上次的存档。" if FileAccess.file_exists(save_path) else "这局还没有保存。放弃进度后将无法继续本局。"
@@ -848,7 +886,8 @@ func dialog_panel():
 		btn(Rect2(x+355,384,330,57),"玩法说明",func():panel="help")
 		btn(Rect2(x,458,685,57),"保存并返回主界面",save_game.bind(true))
 		btn(Rect2(x,532,685,57),"重选势力",confirm_leave.bind(false))
-		btn(Rect2(x,637,685,57),"退出游戏",confirm_leave.bind(true),3)
+		btn(Rect2(x,637,330,57),"退出游戏",confirm_leave.bind(true),3)
+		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
 		label("荆州用兵",x,197,31)
 		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
@@ -860,7 +899,10 @@ func dialog_panel():
 	else:
 		label("一统荆州" if war.s.outcome>0 else "兵败荆州",720,273,48,GOLD,1)
 		txt("%s军    /    %s"%[War.LORD[war.s.player],war.date_text()],720,363,22,PAPER,1)
-		txt(war.s.events.front(),720,426,19,DIM,1)
+		var c=war.s.campaign
+		var f=war.s.player
+		txt("交战 %d 场    获胜 %d 场    攻克 %d 次    伤愈 %d 人"%[c.battles[f],c.wins[f],c.captures[f],c.healed[f]],720,417,19,DIM,1)
+		btn(Rect2(x,460,685,50),"查看征战史册",command.open.bind(self,2),2)
 		btn(Rect2(x,532,685,57),"重选势力  Esc",choose_lord,1)
 		btn(Rect2(x,611,685,57),"退出游戏",confirm_leave.bind(true))
 
@@ -883,6 +925,10 @@ func _draw():
 	if not pins:
 		if pointer.x>1200 and pointer.y<112:
 			btn(Rect2(1271,28,137,46),"显示地名  H",toggle_labels,3,true,"",16)
+		return
+	if panel in ["archive","campaign"]:
+		command.draw(self)
+		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
 	if panel=="city":
@@ -914,6 +960,14 @@ func _draw():
 			footer()
 			if panel=="":
 				march_status()
+				var camp=war.s.campaign
+				var tag="战后整备   K"
+				if chosen_site==War.Siege.SITE and camp.damage:
+					tag="城门 %d / %d   K"%[War.Campaign.hp(war),War.Campaign.maximum(war)]
+				elif camp.wounded[chosen_site]:
+					tag="伤兵 %d   ·   整备 K"%camp.wounded[chosen_site]
+				btn(Rect2(27,679,225,47),tag,command.open.bind(self),2,true,"",17)
+				btn(Rect2(1080,679,325,47),command.mission(war.s) if camp.tutorial else "征战史册",command.open.bind(self,1 if camp.tutorial else 2),0,true,"",16)
 				if alerts:
 					var a=alerts.front()
 					btn(Rect2(947,99,458,50),"%s告急    %s %d 人    %.1f 小时后抵达    J"%[SITES[a.at][0],War.HERO[a.order.hero].name,a.order.men,a.eta/10.0],open_intel,1,true,"",17)

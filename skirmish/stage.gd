@@ -99,13 +99,16 @@ func toggle_pixels():
 		pixels.setup(legion)
 		cinema.shader=preload("res://skirmish/pixel/cinema.gdshader")
 		cinema.render_priority=-100
-		details=preload("res://skirmish/pixel/pass_details.gd").new()
-		details.setup(self)
+		if battle.gate:
+			details=preload("res://skirmish/pixel/pass_details.gd").new()
+			details.setup(self)
 	pixels.switch(not pixels.active)
-	details.visible=pixels.active
-	fort_sign.text="内关" if pixels.active else War.SITES[battle.clash.at][0]
-	ground_material.set_shader_parameter("pass_road",pixels.active)
-	barrier.material.set_shader_parameter("full_scale",pixels.active)
+	if details:
+		details.visible=pixels.active
+		fort_sign.text="内关" if pixels.active else War.SITES[battle.clash.at][0]
+		ground_material.set_shader_parameter("pass_road",pixels.active)
+	if barrier:
+		barrier.material.set_shader_parameter("full_scale",pixels.active)
 	overlay.material_override=cinema if pixels.active else outline
 	if detail:
 		distance=5.6 if pixels.active else 2.48

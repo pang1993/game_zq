@@ -36,7 +36,7 @@ static func strength(w,side,alert,columns):
 		men+=a.men
 		captain=w.stronger_guard(a.hero,captain)
 	var power=w.defense_for(SITE,men,captain,0,balance<0)
-	return {"men":men,"balance":balance,"power":power,"holds":power>=w.attack(alert.order.hero,alert.order.men)}
+	return {"men":men,"balance":balance,"power":power,"holds":power>=w.column_power(alert.order)}
 
 static func column(w,side,at,freight,share):
 	var path=[at,SITE]

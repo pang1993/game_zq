@@ -16,10 +16,9 @@ func check(ok,message):
 # Use the same orders as the player. The opposing two lords keep their regular AI.
 static func play_day_step(w,use_talent=false):
 	var side=w.s.player
-	# Secure the western gate before fighting on two fronts. Liu waits for
-	# a clear margin to avoid repeated costly attacks on defended positions.
+	# Hold the western gate while developing the river ports.
 	if side==1 and w.s.tick==80:
-		w.dispatch(1,5,4,5,350)
+		w.dispatch(1,5,4,5,280)
 	use_talent=use_talent or side==0
 	if use_talent:
 		if (w.s.tick-80)%120==0:
@@ -29,6 +28,18 @@ static func play_day_step(w,use_talent=false):
 				if w.s.cities[i].levels[w.Works.FARM]>0:
 					w.build(i,w.Works.BARRACKS,side)
 				w.build(i,w.Works.FARM,side)
+		for i in w.s.posts:
+			var post=w.facility(i)
+			if w.s.owners[i]!=side or post.kind>=0:
+				continue
+			if side==1 and i==4 and post.levels[3]==0:
+				w.build(i,w.Works.WALL,side)
+			elif not post.levels[0]:
+				w.build(i,w.Works.FARM,side)
+			elif not post.levels[2]:
+				w.build(i,w.Works.BARRACKS,side)
+			else:
+				w.build(i,w.Works.WALL,side)
 	for i in 9:
 		if w.s.owners[i]==side:
 			w.recruit(i,side)
@@ -64,13 +75,14 @@ static func play_day_step(w,use_talent=false):
 			while troops>0 and w.supply(path,troops)>w.s.grain[i]:
 				troops-=10
 			var advantage=w.attack(h,troops)-w.defense(j)
-			if advantage>(100 if side==0 else 0) and (side!=1 or w.s.tick>=180):
+			if advantage>0 and (side!=1 or w.s.tick>=180):
 				var score=advantage+(60 if w.SITES[j][1]==0 else 0)-w.routes.travel(path)/3
 				choices.append([i,j,h,troops,score])
 	if choices:
 		choices.sort_custom(func(a,b):return a[4]>b[4])
 		var m=choices.front()
-		w.dispatch(side,m[0],m[1],m[2],m[3])
+		var team=w.Strategy.formation(w,m[0],m[2],m[3]) if side==1 else []
+		w.dispatch(side,m[0],m[1],m[2],m[3],0,false,team)
 	w.step()
 
 func logistics(routes):

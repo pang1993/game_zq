@@ -125,3 +125,52 @@ static func flank(w,side,primary):
 		w.log_event("%s军分兵进攻%s和%s。"%[w.SEAL[side],w.SITES[primary.to][0],w.SITES[best.to][0]])
 		return true
 	return false
+
+# Leave the governor on duty. Take the strongest deputy and, if available,
+# a strategist who can lead the archers. Fractions round down to tens.
+static func formation(w,origin,h,men):
+	if men<100 or w.s.tick<2*w.DAY:
+		return []
+	var free=w.officers(origin).filter(func(n):return n!=h and n!=w.governor(origin) and w.s.campaign.fatigue[n]<65)
+	if free.is_empty():
+		return []
+	free.sort_custom(func(a,b):return w.HERO[a].force>w.HERO[b].force)
+	var deputy=free.pop_front()
+	var flank=men*3/100*10
+	var team=[w.Corps.unit(h,men-flank,1),w.Corps.unit(deputy,flank,2)]
+	if free and men>=150:
+		free.sort_custom(func(a,b):return w.HERO[a].politics>w.HERO[b].politics)
+		team[0].men-=flank
+		team.append(w.Corps.unit(free[0],flank,0))
+	return team
+
+# Where neither approach can carry the objective alone, compare the actual
+# routes and send the two columns together only if the relief will arrive.
+static func converge(w,side,goal):
+	var s=w.s
+	if goal<0 or goal==w.GatePlan.SITE or s.campaign.level==0 or w.committed(side,goal):
+		return false
+	var options=[]
+	var defense=w.defense(goal)
+	for at in w.routes.links[goal]:
+		if s.owners[at]!=side or s.campaign.rest[at] or w.exposed(side,at):
+			continue
+		var h=commander(w,at,side)
+		var path=w.routes.find(at,goal,s.owners)
+		var count=mini(w.affordable(path),s.men[at]*6/100*10)
+		if h<0 or count<80 or s.grain[at]<w.supply(path,count)+w.Rations.upkeep(s.men[at]-count):
+			continue
+		var team=formation(w,at,h,count)
+		var strength=w.Corps.power(w,h,count,team)
+		if strength>defense:
+			return false
+		options.append({"at":at,"h":h,"men":count,"team":team,"power":strength,"eta":w.routes.travel(path)})
+	for a in options:
+		for b in options:
+			if a.at>=b.at or absi(a.eta-b.eta)>w.Corps.WINDOW or a.power+b.power<defense*1.18:
+				continue
+			for c in [a,b]:
+				w.dispatch(side,c.at,goal,c.h,c.men,0,false,c.team)
+			w.log_event("%s军自%s、%s合击%s。"%[w.SEAL[side],w.SITES[a.at][0],w.SITES[b.at][0],w.SITES[goal][0]])
+			return true
+	return false

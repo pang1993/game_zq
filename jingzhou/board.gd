@@ -12,6 +12,7 @@ var council=preload("res://jingzhou/council.gd").new()
 var panel="lords"
 var destination=-1
 var hero=-1
+var formation=preload("res://jingzhou/formation.gd").new()
 var order_page=0
 var size_order=0
 var cargo=0
@@ -77,6 +78,14 @@ func choose_lord():
 	pins=true
 	paint_flags()
 	reset_view()
+
+func corps_start():
+	begin(2)
+	war.hire(7,16,2)
+	prepare(6)
+	formation.open(self)
+	formation.choose(self,9)
+	formation.choose(self,16)
 
 func guided_start():
 	begin(0)
@@ -347,6 +356,8 @@ func back():
 				combat.show()
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
+		"formation": panel="order"
+		"armies": panel=""
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
 		"grain": panel=grain_board.previous
@@ -365,6 +376,13 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif event.keycode==KEY_U and panel in ["","armies","order","formation"]:
+		if panel=="":
+			formation.inspect_armies(self)
+		elif panel=="order":
+			formation.open(self)
+		else:
+			back()
 	elif event.keycode==KEY_K and panel in ["","campaign"]:
 		if panel=="campaign": back()
 		else: command.open(self)
@@ -385,6 +403,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_U:
+		corps_start()
 	elif panel=="lords" and event.keycode==KEY_N:
 		guided_start()
 	elif panel=="lords" and event.keycode==KEY_D:
@@ -396,7 +416,7 @@ func _input(event):
 	elif panel=="lords" and event.keycode in [KEY_1,KEY_2,KEY_3]:
 		begin(event.keycode-KEY_1)
 	elif panel=="order" and event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
-		send()
+		send(event.shift_pressed)
 	elif can_move():
 		match event.keycode:
 			KEY_F: reset_view()
@@ -458,6 +478,7 @@ func prepare(i):
 	from_intel=false
 	var actors=war.officers(chosen_site)
 	hero=actors[1] if actors.size()>1 and actors[0]==war.governor(chosen_site) else actors[0]
+	formation.reset()
 	order_page=0
 	cargo=0
 	set_fraction(0.75)
@@ -470,11 +491,27 @@ func max_size():
 func set_fraction(f):
 	size_order=clampi(roundi(max_size()*f/10.0)*10,10,max_size()) if max_size()>0 else 0
 
-func send():
-	if war.dispatch(war.s.player,chosen_site,destination,hero,size_order,cargo,urgent):
+	if formation.units:
+		size_order=maxi(formation.units.size()*10,size_order)
+		formation.resize(size_order)
+
+func deploying(h):
+	return hero==h or formation.units.any(func(u):return u.hero==h)
+
+func send(continuous=false):
+	if war.dispatch(war.s.player,chosen_site,destination,hero,size_order,cargo,urgent,formation.units):
 		panel=""
-		paused=false
-		follow(war.s.serial)
+		paused=continuous
+		if continuous:
+			following=-1
+			if war.officers(chosen_site) and max_size()>0:
+				target()
+				notice("已发令，时间暂停。可继续选择目标，Esc 返回地图")
+			else:
+				reset_view()
+				notice("已发令，时间暂停。可切换据点继续调兵")
+		else:
+			follow(war.s.serial)
 	else:
 		notice("粮草不足或军令已失效")
 
@@ -528,8 +565,8 @@ func draw_pin(i):
 	if alerts.any(func(a):return a.at==i):
 		box(Rect2(x-3,rect.position.y,5,44),RED)
 		line(x,rect.end.y-1,rect.end.x,rect.end.y-1,DANGER,3)
-	if side==war.s.player and i in war.s.cities and panel=="":
-		var city=war.s.cities[i]
+	if side==war.s.player and panel=="":
+		var city=war.facility(i)
 		if city.kind>=0:
 			var ratio=War.Works.progress(city)
 			line(x,rect.position.y,rect.end.x,rect.position.y,DEEP,4)
@@ -589,7 +626,7 @@ func draw_lords():
 	line(0,84,1440,84,GOLD,2)
 	label("荆 州 风 云",42,42,37,PAPER)
 	line(285,18,285,66)
-	txt("三方争衡    /    统一荆州",316,43,20,GOLD)
+	txt("荆州战役    /    V0.7.6",316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
 	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
@@ -603,6 +640,7 @@ func draw_lords():
 	line(0,658,1440,658,GOLD,2)
 	label("择 主 开 局",45,692,25)
 	txt("点击势力或按 1 / 2 / 3 开局",245,692,17,DIM)
+	btn(Rect2(495,671,210,43),"军团试开局   U",corps_start,2,true,"",18)
 	btn(Rect2(719,671,214,43),"新手引导   N",guided_start,0,true,"",18)
 	btn(Rect2(947,671,214,43),"当阳演武   D",practice.bind(0,true),2,true,"",18)
 	btn(Rect2(1175,671,220,43),"南津关演武   B",practice,2,true,"",18)
@@ -682,11 +720,11 @@ func footer():
 	var gov=war.governor(i) if own else -1
 	var text="太守  "+War.HERO[gov].name if gov>=0 else "人才任用"
 	btn(Rect2(734,839,211,43),text+"   R",council.open.bind(self,true),0,has_city,"",17)
-	var hint="城池内政"
-	if own and i in s.cities and s.cities[i].kind>=0:
-		var city=s.cities[i]
-		hint="%s在建  余 %.1f 时"%[War.Works.TYPES[city.kind].name,(city.due-s.tick)/10.0]
-	btn(Rect2(959,839,216,43),hint+"   I",council.open.bind(self),0,has_city,"",17)
+	var hint=KIND_FULL[SITES[i][1]]+"内政" if own else "据点内政"
+	if own and war.facility(i).kind>=0:
+		var city=war.facility(i)
+		hint="%s在建  余 %.1f 时"%[war.catalog(i)[city.kind].name,(city.due-s.tick)/10.0]
+	btn(Rect2(959,839,216,43),hint+"   I",council.open.bind(self),0,s.player in s.owners,"",17)
 	btn(Rect2(1190,839,216,43),"前线军情   J",open_intel,1 if alerts else 0,true,"",17)
 
 func home():
@@ -732,6 +770,8 @@ func orders():
 	label(title_text if own else ("驿道拦截" if blocking else "发兵攻取"),290,153,31,PAPER)
 	txt("%s     /     行程 %.1f 小时"%[life.routes.mode(path),t/10.0],1147,155,19,GOLD,2)
 	var actors=war.officers(chosen_site)
+	var team=formation.units
+	btn(Rect2(521,128,278,46),("编队  ·  %d 将   U"%team.size() if team else "编队  ·  主副将与军师   U"),formation.open.bind(self),2,size_order>0,"",17)
 	var route="  →  ".join(names)
 	var width=600 if actors.size()>4 else 850
 	var size=22
@@ -749,16 +789,17 @@ func orders():
 		var id=listed[k]
 		var x=290+218*k
 		var rect=Rect2(x,271,204,96)
-		box(rect,Color("385541") if id==hero else PANEL,GOLD if id==hero else EDGE,2)
+		box(rect,Color("385541") if deploying(id) else PANEL,GOLD if deploying(id) else EDGE,2)
 		portrait(War.HERO[id].portrait,x+7,278,82)
 		label(War.HERO[id].name,x+101,301,22,PAPER)
-		txt("武力 %d"%War.HERO[id].force,x+101,339,16,GOLD)
+		var position_in_team=team.map(func(u):return u.hero).find(id)
+		txt("%s %d"%[War.Corps.ROLES[position_in_team],team[position_in_team].men] if position_in_team>=0 else "武力 %d"%War.HERO[id].force,x+101,339,16,GOLD)
 		if id==war.governor(chosen_site):
 			box(Rect2(x+7,333,82,27),Color(INK,0.92))
 			txt("太守",x+48,347,15,GOLD,1)
 		bind_hit(rect,select_hero.bind(id))
 	label("出征兵力",290,414,22)
-	btn(Rect2(475,389,62,52),"−",adjust.bind(-10,0),0,size_order>10)
+	btn(Rect2(475,389,62,52),"−",adjust.bind(-10,0),0,size_order>maxi(10,10*team.size()))
 	txt(size_order,597,415,23,PAPER,1)
 	btn(Rect2(655,389,62,52),"+",adjust.bind(10,0),0,size_order<max_size())
 	for j in 3:
@@ -772,64 +813,78 @@ func orders():
 	btn(Rect2(655,456,62,52),"+",adjust.bind(0,10),0,size_order>0 and cargo+cost+10<=grain)
 	txt("耗粮 %d / %d"%[cost,grain],753,482,16,GOLD)
 	rule(290,540,860)
-	var power=war.attack(hero,size_order)
+	var power=War.Corps.power(war,hero,size_order,team)
 	var fatigue=war.s.campaign.fatigue[hero]
 	txt("主将疲劳 %d → %d"%[fatigue,mini(100,fatigue+(22 if urgent else 10))],1148,523,15,GOLD,2)
 	var guard=war.defense(destination)
 	txt("出发后留守 %d 人     ·     粮余 %d"%[war.s.men[chosen_site]-size_order,grain-cargo-cost],290,584,19,PAPER)
-	if war.governor(chosen_site)==hero:
+	if deploying(war.governor(chosen_site)):
 		var city=war.s.cities[chosen_site]
 		var warning="离城后自动卸任太守"
 		if city.kind>=0:
 			var delay=War.People.duration(city.work,-1)-(city.due-war.s.tick)
 			warning+="，工期延长 %.1f 小时"%(delay/10.0)
 		txt(warning,1147,584,16,DANGER,2)
-	elif own and size_order>0:
+	elif not own:
+		var joined=war.s.armies.filter(func(o):return not o.has("task") and o.side==war.s.player and o.men and o.path[-1]==destination and absi(war.remaining(o)-t)<=War.Corps.WINDOW)
+		if joined:
+			txt("可与%s军会战，下方只估算本队"%War.HERO[joined.front().hero].name,1147,584,16,GOLD,2)
+	elif size_order>0:
 		txt("枝江港接应，急援航时减至 65%，耗粮加倍" if war.routes.reception(path) else "急行军省时约四分之一，行军耗粮加倍",1147,584,16,GOLD,2)
 	if own:
 		if danger:
 			var eta=danger[0].eta
-			txt("首支敌军 %.1f 小时后抵达    /    %s"%[eta/10.0,margin_text(eta-t)],290,635,19,JADE if t<eta else DANGER)
+			var relief=urgent and t>=eta and t-eta<=War.Corps.WINDOW
+			var arrival="预计开战后 %.1f 秒增援"%(3.0+(t-eta)*0.5) if relief else margin_text(eta-t)
+			txt("首支敌军 %.1f 小时后抵达    /    %s"%[eta/10.0,arrival],290,635,19,JADE if t<eta else (GOLD if relief else DANGER))
 		else:
 			txt("仅派武将赴任，驻军与存粮不变。" if size_order==0 else "抵达后合兵，携带的粮草存入目的地。",290,635,19,JADE)
 	elif blocking:
 		var enemy=blocking[0].order
-		txt("迎击%s %d 人    /    战力 %d 对 %d    ·    胜后继续攻取%s"%[War.HERO[enemy.hero].name,enemy.men,power,war.attack(enemy.hero,enemy.men),SITES[destination][0]],290,635,19,DANGER)
+		txt("迎击%s %d 人    /    战力 %d 对 %d    ·    胜后继续攻取%s"%[War.HERO[enemy.hero].name,enemy.men,power,war.column_power(enemy),SITES[destination][0]],290,635,19,DANGER)
 	elif destination==War.Siege.SITE:
-		var siege=war.siege_estimate(hero,size_order,cargo)
+		var siege=war.siege_estimate(hero,size_order,cargo,team)
 		var hint="待冲车" if siege.ram else "强攻（带 %d 粮可等冲车）"%War.Siege.RAM_COST
 		if War.Campaign.hp(war)==0:hint="城门未修，直接接战"
 		txt("按现有驻军估算   ·   %s%s   ·   城下损失 %d   ·   破城后战力 %d 对 %d"%[hint,"，敌抢修" if siege.repair else "",siege.loss,siege.power,guard],290,635,18,JADE if siege.power>guard else DANGER)
 	elif destination==War.Battle.Pass.SITE:
-		var estimate=war.gate_plan.forecast(war,hero,size_order,t)
+		var estimate=war.gate_plan.forecast(war,hero,size_order,t,0,-1,-1,team)
 		var result="预计破关，余 %d 人"%estimate.left if estimate.win else "预计受阻，敌余 %d 人"%estimate.enemy_left
 		var line_text="战力 %d 对 %d   ·   守军 %d 人   ·   默认攻关%s   ·   我军损失 %d 人"%[power,estimate.power[1],estimate.defenders,result,estimate.loss]
 		txt(line_text,290,635,19,JADE if estimate.win else DANGER)
 		txt("计入能赶上的援兵，临阵指挥可改变战果",1147,666,16,DIM,2)
 	else:
 		txt("我方战力 %d   /   守方 %d     ·     %s"%[power,guard,"目前占优，抵达后可亲自指挥" if power>guard else "兵力不足，建议增兵"],290,635,19,JADE if power>guard else Color("ef9d76"))
-	var from=R.forecast(war,chosen_site,-size_order,-cost-cargo,0,war.governor(chosen_site)==hero)
+	var from=R.forecast(war,chosen_site,-size_order,-cost-cargo,0,deploying(war.governor(chosen_site)))
 	if cost+cargo<=grain:
 		txt("留守  "+R.summary(from),290,666,16,DANGER if from.net<0 else DIM)
 		if own:
 			var to=R.forecast(war,destination,size_order,cargo,t)
 			txt("抵达后  "+R.summary(to),1147,666,16,DANGER if to.debt or to.net<0 else JADE,2)
-	btn(Rect2(291,691,323,60),"返回军情  Esc" if from_intel else "重选目标  Esc",back,0)
+	btn(Rect2(291,691,204,60),"返回军情  Esc" if from_intel else "重选目标  Esc",back,0)
+	btn(Rect2(509,691,236,60),"连续发令  ⇧ 回车",send.bind(true),2,cost+cargo<=grain,"",18)
 	var order_text="下令并随军   /   回车"
 	if actors.size()>4:
 		order_text="派遣%s并随军   /   回车"%War.HERO[hero].name
-	btn(Rect2(636,691,513,60),order_text if cost+cargo<=grain else "存粮不足",send,1,cost+cargo<=grain)
+	btn(Rect2(760,691,389,60),order_text if cost+cargo<=grain else "存粮不足",send,1,cost+cargo<=grain)
 
 func officer_only():
+	formation.reset()
 	urgent=false
 	size_order=0
 	cargo=0
 
 func adjust(n,g):
 	size_order+=n
+	if n: formation.resize(size_order)
 	cargo+=g
 
 func select_hero(id):
+	if formation.units:
+		for u in formation.units:
+			if u.hero==id:
+				u.hero=hero
+		formation.units[0].hero=id
 	hero=id
 
 func march_status():
@@ -890,8 +945,8 @@ func dialog_panel():
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
 		label("荆州用兵",x,197,31)
-		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","从己方据点选目标、武将和兵力，前往友城可仅调将。","可途经己方据点。途中据点失守，部队就地交战。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","各城每天可征兵一次。失去所有城池后，关港可募乡勇。","船队顺流较快。随军运粮遇战败会被敌军缴获。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
-		lines.append("按 I 建设城池，R 招募人才或任命太守。太守离城将卸任。")
+		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
+		lines.append("城池按 R 招募人才或任命太守。太守离城将卸任。")
 		lines.append("按 L 调粮、截粮或设补给计划。断粮时守军战力降低 25%。")
 		for i in lines.size():
 			txt(lines[i],x,253+i*41,18,PAPER)
@@ -931,6 +986,12 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="formation":
+		formation.draw(self)
+		return
+	if panel=="armies":
+		formation.draw_armies(self)
+		return
 	if panel=="city":
 		council.draw(self)
 		return
@@ -960,6 +1021,8 @@ func _draw():
 			footer()
 			if panel=="":
 				march_status()
+				var count=formation.columns(war).size()
+				btn(Rect2(27,622,225,45),"军团  ·  在途 %d   U"%count,formation.inspect_armies.bind(self),2 if count else 0,true,"",17)
 				var camp=war.s.campaign
 				var tag="战后整备   K"
 				if chosen_site==War.Siege.SITE and camp.damage:
@@ -1142,7 +1205,7 @@ func front_detail():
 	var incoming=alerts.filter(func(a):return a.at==at)
 	label(SITES[at][0],661,214,29,PAPER)
 	txt("防守 %d    /    驻将  %s"%[war.defense(at),stationed_names(at,2)],768,214,16,GOLD)
-	if at in war.s.cities:
+	if at!=War.Harbour.SITE or not incoming or war.intercept_target(incoming[threat_index])<0:
 		btn(Rect2(1076,193,105,42),"内政  I",council.open.bind(self),0,true,"",16)
 	btn(Rect2(1192,193,122,42),"定位",locate_front,0,true,"",17)
 	var card=Rect2(662,256,652,128)
@@ -1152,7 +1215,7 @@ func front_detail():
 		box(card,Color("3c2925"),Color("a46349"))
 		portrait(War.HERO[order.hero].portrait,678,273,94)
 		txt("%s军   %s率 %d 人来袭"%[War.SEAL[order.side],War.HERO[order.hero].name,order.men],793,284,21,PAPER)
-		txt("自%s出发    ·    进攻战力 %d"%[SITES[order.path[0]][0],war.attack(order.hero,order.men)],793,319,16,DIM)
+		txt("自%s出发    ·    进攻战力 %d"%[SITES[order.path[0]][0],war.column_power(order)],793,319,16,DIM)
 		txt("预计 %.1f 小时后抵达"%(a.eta/10.0),793,355,20,DANGER)
 		var target_site=war.intercept_target(a)
 		if at==War.Harbour.SITE:
@@ -1184,10 +1247,10 @@ func front_detail():
 		var lead=reinforcements.front()
 		info="%d 支援军在途    /    %s率 %d 人先至，尚需 %.1f 小时"%[reinforcements.size(),(L.freight_name(lead) if lead.has("task") else War.HERO[lead.hero].name),lead.men,war.remaining(lead)/10.0]
 	txt(info,663,415,17,JADE if reinforcements else DIM)
-	if at in war.s.cities and war.s.cities[at].kind>=0:
-		var city=war.s.cities[at]
+	if war.facility(at).kind>=0:
+		var city=war.facility(at)
 		var ticks=city.due-war.s.tick
-		var status="%s  余 %.1f 时"%[War.Works.TYPES[city.kind].name,ticks/10.0]
+		var status="%s  余 %.1f 时"%[war.catalog(at)[city.kind].name,ticks/10.0]
 		if city.kind==War.Works.WALL and eta>=0:
 			status="城防完工后 %d"%war.defense(at,1) if ticks<=eta else "城防赶不上首战"
 		txt(status,1314,415,16,GOLD,2)
@@ -1200,7 +1263,7 @@ func front_detail():
 	var options=war.relief(at)
 	for option in options:
 		var y=536+row*56
-		if timely_only and option.normal>=eta and (option.urgent>=eta or not option.limit):
+		if timely_only and option.normal>=eta and (option.urgent>eta+War.Corps.WINDOW or not option.limit):
 			continue
 		var i=option.origin
 		txt(SITES[i][0],662,y,18,PAPER)
@@ -1213,7 +1276,10 @@ func front_detail():
 				text="急行粮草不足"
 			elif eta>=0:
 				text+=" · "+("早 %.1f 时"%((eta-t)/10.0) if t<eta else ("同刻后到" if t==eta else "晚 %.1f 时"%((t-eta)/10.0)))
-			btn(Rect2(828+int(rush)*249,y-22,237,44),text,mobilize.bind(i,at,rush),2 if t<eta else 0,ok and (not timely_only or t<eta),"",16)
+			var can_join=rush and ok and eta>=0 and t>=eta and t<=eta+War.Corps.WINDOW
+			if can_join:
+				text="急行 %.1f 时 · 可入阵"%(t/10.0)
+			btn(Rect2(828+int(rush)*249,y-22,237,44),text,mobilize.bind(i,at,rush),2 if t<eta or can_join else 0,ok and (not timely_only or t<eta or can_join),"",16)
 		row+=1
 	if not row:
 		txt("没有能抢在敌军前到达的援军" if timely_only else "暂无有将、有粮且道路相通的援军",663,546,18,DIM)

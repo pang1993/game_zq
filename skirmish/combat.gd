@@ -69,6 +69,10 @@ func fast():
 	if phase!="deploy":
 		return
 	sim.result=instant
+	while sim.joined<instant.get("joined",0):
+		sim.reinforce(sim.waves[sim.joined])
+	if sim.waves:
+		sim.clock=instant.elapsed
 	if sim.siege:
 		sim.siege.hp=instant.wall_hp
 		sim.siege.breached=instant.breached
@@ -236,8 +240,11 @@ func army_header(side):
 	var w=429.0*men/sim.clash.men[side]
 	box(Rect2(base if left else base+429-w,59,w,9),dye.lightened(0.25))
 	txt(["攻方","守方"][side] if sim.clash.other==null else "野战",base,86,16,DIM)
-	var ability=Battle.SKILLS[sim.skill(side)][0]
-	var cooldown=ceili(sim.cooldown[side]-sim.clock)
+	var choice=selected if left else -1
+	var ability=Battle.SKILLS[sim.skill(side,choice)][0]
+	var cooldown=ceili(sim.ready_at(side,choice)-sim.clock)
+	if sim.commander(side,choice)!=hero:
+		ability=War.HERO[sim.commander(side,choice)].name+" · "+ability
 	if cooldown>0: ability+="  %d 秒"%cooldown
 	if hero>=0:
 		txt(ability,base+65,86,16,JADE if cooldown<=0 else DIM)
@@ -286,7 +293,8 @@ func badges():
 		if sim.active(r) or urgent:
 			box(Rect2(x-81,y-47,162,26),RED if urgent or not own else Color("286754"),GOLD)
 			txt(status,x,y-34,16,PAPER,1)
-		txt(Battle.WINGS[r.lane]+" "+Battle.TROOPS[r.troop],x-74,y-2,15,PAPER)
+		var wing=War.HERO[r.hero].name if r.hero>=0 and sim.clash.get("lines",[[],[]])[r.side] else Battle.WINGS[r.lane]
+		txt(wing+" "+Battle.TROOPS[r.troop],x-76,y-2,14,PAPER)
 		txt(Battle.ORDERS[r.mode],x+5,y-2,15,GOLD)
 		txt(sim.deployed(r),x+70,y-2,16,PAPER,2)
 		if sim.gate and r.reserve and not sim.active(r) and not urgent:
@@ -392,7 +400,7 @@ func controls():
 	btn(Rect2(1084,770,177,51),{"deploy":"开战","running":"暂停","paused":"继续"}[phase]+"  空格",toggle,1,true,"",19)
 	btn(Rect2(1272,770,144,51),"快速结算" if phase=="deploy" else "撤军",fast if phase=="deploy" else retreat,0,true,"",17)
 	var lane=sim.focus_lane(sim.player,selected)
-	var ability=Battle.SKILLS[sim.skill(sim.player)]
+	var ability=Battle.SKILLS[sim.skill(sim.player,selected)]
 	var reason=sim.blocked(sim.player,selected)
 	var available=reason=="" and phase in ["running","paused"]
 	var caption=ability[0] if reason=="" else reason
@@ -404,7 +412,7 @@ func controls():
 		hint="中军突击破门，齐射压制守军" if sim.player==0 else "中军坚守减缓破门，铁壁阻挡突阵"
 	var chosen_rank=sim.ranks[3*sim.player+lane]
 	var target=sim.pick_target(chosen_rank)
-	if available and sim.skill(sim.player) in [Battle.GUAN,Battle.ZHAO] and target>=0:
+	if available and sim.skill(sim.player,selected) in [Battle.GUAN,Battle.ZHAO] and target>=0:
 		var foe=sim.ranks[target]
 		if foe.mode==Battle.BRACE:
 			hint=Battle.WINGS[lane]+"  ·  敌军坚守，可先用齐射消耗"
@@ -416,6 +424,8 @@ func controls():
 		hint="按默认阵型推演攻关，含关门与自动补位。" if sim.gate else "快速结算按出战战力判定，战力相同则守方获胜。"
 		if sim.siege:
 			hint="按上方军令扣除城下损失，再比较双方战力"
+		if sim.waves:
+			hint="会战按默认阵型推演，援军依次入阵"
 	elif stage.tracking:
 		hint="%s · %s    G 远近    Z 细看    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
 	elif stage.near:
@@ -552,6 +562,12 @@ func _draw():
 		btn(Rect2(731,492,242,59),"确认撤军",give_up,1)
 	else:
 		badges()
+		if sim.joined<sim.waves.size():
+			var wave=sim.waves[sim.joined]
+			var eta=ceili(wave.time-sim.clock)
+			var y=218 if sim.siege and phase=="deploy" else 181
+			box(Rect2(498,y-17,444,34),Color(INK,0.95),GOLD)
+			txt("会战  ·  %s%s率 %d 人   /   %d 秒后入阵"%["我军" if wave.side==sim.player else "敌军",wave.name,wave.men,eta],720,y,17,GOLD,1)
 		controls()
 		if sim.siege:
 			siege_orders()

@@ -97,8 +97,7 @@ func siege():
 	w.dispatch(0,3,4,1,280)
 	contact(w)
 	var tick=w.s.tick
-	w.complete_battle({"winner":1,"left":[21,72]})
-	check(w.pending.men==[280,72] and w.s.tick==tick,"second attacker fights remaining defenders")
+	check(w.pending.waves.size()==1 and w.pending.waves[0].men==280 and w.s.tick==tick,"simultaneous attackers share one battle")
 	w=reload_contact(w)
 	w.complete_battle(w.fast_result())
 	check(w.s.owners[4]==0 and w.s.station[1]==4 and w.s.armies.is_empty(),"distinct simultaneous arrivals")

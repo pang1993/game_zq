@@ -25,8 +25,8 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	if departing:
 		base-=w.People.effects(w.governor(i)).grain
 	var farm=0
-	if i in s.cities and s.cities[i].kind==w.Works.FARM:
-		farm=s.tick+w.People.duration(s.cities[i].work,-1) if departing else s.cities[i].due
+	if w.facility(i).kind==w.Works.FARM:
+		farm=s.tick+w.People.duration(w.facility(i).work,-1) if departing else w.facility(i).due
 	var days=(s.tick%w.DAY+delay)/w.DAY
 	var day=s.tick/w.DAY+1
 	var cost=upkeep(s.men[i])
@@ -34,7 +34,7 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	# Midnight is settled before arrivals, including orders due at exactly 00:00.
 	for d in days+HORIZON:
 		if farm and farm<=(day+d-1)*w.DAY:
-			base+=w.Works.TYPES[w.Works.FARM].gain
+			base+=w.catalog(i)[w.Works.FARM].gain
 			farm=0
 		var output=base+harvest(pop)
 		if d==days:
@@ -45,7 +45,7 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 				plan.day=day+d
 				break
 		if farm and farm<=(day+d)*w.DAY:
-			output+=w.Works.TYPES[w.Works.FARM].gain
+			output+=w.catalog(i)[w.Works.FARM].gain
 		if d>=days and output>=cost:
 			break
 		stock=maxi(0,stock)+output-cost

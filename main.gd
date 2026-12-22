@@ -9,6 +9,8 @@ func _ready():
 		combat.follow_hero()
 		combat.stage.update(1)
 		combat.hud=false
+	elif "--corps" in args:
+		corps_start()
 	elif "--counter" in args:
 		open_counter()
 	elif "--dangyang" in args:

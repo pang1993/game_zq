@@ -104,7 +104,8 @@ static func advance(w):
 				c.fatigue[h]=maxi(0,c.fatigue[h]-40)
 			w.log_event("%s休整结束。"%w.SITES[i][0])
 		if s.tick%w.DAY==0 and c.wounded[i]:
-			heal(w,i,24 if i in s.cities else 12)
+			var bonus=w.building_bonus(i,w.Works.SPECIAL) if w.SITES[i][1]==w.Region.PASS else 0
+			heal(w,i,24 if i in s.cities else 12+bonus)
 	if s.tick%20==0:
 		for h in s.station.size():
 			if s.station[h]>=0 and c.fatigue[h]:
@@ -157,7 +158,6 @@ static func record(w,b,r):
 	r.casualties=[]
 	for i in 2:
 		var f=b.sides[i]
-		var h=b.heroes[i]
 		var lost=b.men[i]-r.left[i]
 		var dest=at if s.owners[at]==f and b.other==null else w.shelter(f,at)
 		var hurt=lost*3/10 if dest>=0 else 0
@@ -167,8 +167,9 @@ static func record(w,b,r):
 		rally(w,f,dest,routed)
 		c.battles[f]+=1
 		c.losses[f]+=lost
-		if h>=0:
-			c.fatigue[h]=mini(100,c.fatigue[h]+26+(8 if i!=r.winner else 0))
+		for h in b.teams[i]:
+			if h>=0:
+				c.fatigue[h]=mini(100,c.fatigue[h]+26+(8 if i!=r.winner else 0))
 		r.casualties.append([lost-hurt-routed,hurt,routed])
 	var place=w.SITES[at][0]+("驿道" if b.other!=null else "")
 	c.history.push_front("%s    %s    %s %d → %d    %s %d → %d    %s胜"%[w.date_text(),place,w.SEAL[b.sides[0]],b.men[0],r.left[0],w.SEAL[b.sides[1]],b.men[1],r.left[1],w.SEAL[b.sides[r.winner]]])

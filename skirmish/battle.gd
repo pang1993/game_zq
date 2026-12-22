@@ -22,6 +22,9 @@ var drum_until=0.0
 var drum_ready=0.0
 var result={}
 var ai_turn=0
+var waves=[]
+var joined=0
+var officer_ready={}
 
 # One formation of each type. Orders change equipment, not training.
 const ARCHER=0
@@ -52,8 +55,15 @@ var next_read=0.35
 var first_break=""
 var special_log=[]
 
-func skill(side):
-	var hero=generals[side]
+func commander(side,choice):
+	return ranks[side*3+focus_lane(side,choice)].hero
+
+func ready_at(side,choice):
+	var h=commander(side,choice)
+	return cooldown[side] if h==generals[side] else officer_ready.get(h,0.0)
+
+func skill(side,choice=-1):
+	var hero=commander(side,choice)
 	return hero if SKILLS.has(hero) else RALLY
 
 func focus_lane(side,choice):
@@ -78,14 +88,14 @@ func log_action(r,message):
 func blocked(side,choice):
 	if siege and siege.hp:
 		return "破城后可用"
-	var id=skill(side)
+	var id=skill(side,choice)
 	if id==-1 or result:
 		return "无主将"
 	var r=ranks[side*3+focus_lane(side,choice)]
 	if r.routed:
 		return "已经溃退"
-	if clock<cooldown[side]:
-		return "冷却 %d 秒"%ceili(cooldown[side]-clock)
+	if clock<ready_at(side,choice):
+		return "冷却 %d 秒"%ceili(ready_at(side,choice)-clock)
 	var target=pick_target(r)
 	if target<0:
 		return "无目标"
@@ -96,12 +106,15 @@ func blocked(side,choice):
 func cast(side,choice):
 	if not blocked(side,choice).is_empty():
 		return false
-	var id=skill(side)
+	var id=skill(side,choice)
 	var lane=focus_lane(side,choice)
 	var r=ranks[side*3+lane]
 	last_cast[side]=clock
 	led[side]=lane
-	cooldown[side]=clock+SKILLS[id][2]
+	if r.hero==generals[side]:
+		cooldown[side]=clock+SKILLS[id][2]
+	else:
+		officer_ready[r.hero]=clock+SKILLS[id][2]
 	r.skill=id
 	r.called=clock
 	r.until=clock+3.5
@@ -128,7 +141,7 @@ func cast(side,choice):
 func observe():
 	# Read only visible orders, distance, morale and announced attacks.
 	var side=1-player
-	if clock<next_read or clock<cooldown[side] or skill(side)==-1:
+	if clock<next_read or generals[side]==-1:
 		return
 	next_read=clock+0.35
 	var best=-1
@@ -136,12 +149,12 @@ func observe():
 	for lane in [1,0,2]:
 		var r=ranks[3*side+lane]
 		var idx=pick_target(r)
-		if r.routed or idx<0:
+		if r.routed or idx<0 or clock<ready_at(side,lane):
 			continue
 		var foe=ranks[idx]
 		var gap=r.position.distance_to(foe.position)
 		var score=0.0
-		match skill(side):
+		match skill(side,lane):
 			CHENG:
 				if foe.mode==CHARGE:
 					if active(foe) and gap<15.8:
@@ -207,7 +220,10 @@ func _init(data):
 	if data.has("wall"):
 		siege=Siege.new(data)
 	generals=data.get("heroes",[-1,-1])
-	clash=data
+	clash=data.duplicate()
+	clash.men=data.men.duplicate()
+	clash.power=data.power.duplicate()
+	waves=data.get("waves",[])
 	player=data.player
 	for side in 2:
 		var direction=1 if side==player else -1
@@ -215,12 +231,23 @@ func _init(data):
 		for lane in 3:
 			var count=wing if lane!=1 else data.men[side]-2*wing
 			var stance=[VOLLEY,CHARGE if side==player else BRACE,CHARGE][lane]
-			ranks.append({"side":side,"lane":lane,"troop":lane,
+			var detail=data.get("lines",[[],[]])[side]
+			var troop=lane
+			var h=generals[side]
+			var morale=data.get("morale",[100.0,100.0])[side]
+			if detail:
+				var row=detail[lane]
+				troop=row.troop
+				h=row.hero
+				count=row.men
+				morale=row.morale
+				stance=[VOLLEY,CHARGE if side==player else BRACE,CHARGE][troop]
+			ranks.append({"side":side,"lane":lane,"troop":troop,"hero":h,
 				"skill":-1,"called":-100.0,"until":0.0,"recover":0.0,
 				"shock":-100.0,"burn":-100.0,"impact":-100.0,"start":count,"men":count,
 				"position":Vector2(-direction*(10 if lane==1 else 12),(lane-1)*9.2),
 				"facing":Vector2(direction,0),"speed":0.0,"mode":stance,
-				"morale":data.get("morale",[100.0,100.0])[side]*1.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
+				"morale":morale*1.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
 				"ready":0.4+0.26*lane,"target":(1-side)*3+lane})
 			if gate:
 				gate.initialize(ranks.back())
@@ -415,10 +442,39 @@ func march(r):
 	elif r.ready<=clock:
 		strike(r,target,d)
 
+func reinforce(wave):
+	var side=wave.side
+	clash.men[side]+=wave.men
+	clash.power[side]+=wave.power
+	var wing=roundi(wave.men*0.3)
+	for lane in 3:
+		var r=ranks[side*3+lane]
+		var n=wing if lane!=1 else wave.men-2*wing
+		var morale=100
+		if wave.lines:
+			n=wave.lines[lane].men
+			morale=wave.lines[lane].morale
+		if not n:
+			continue
+		r.morale=(r.morale*r.men+morale*n)/(r.men+n)
+		r.start+=n
+		r.men+=n
+		if r.routed:
+			r.routed=false
+			r.morale=maxf(45,r.morale)
+			r.position=Vector2(-13 if side==player else 13,(lane-1)*9.2)
+			r.ready=clock+0.5
+		if gate:
+			r.reserve=maxi(0,r.men-gate.width(lane))
+	log_action(ranks[side*3+1],"%s援军 %d 人入阵"%[wave.name,wave.men])
+	joined+=1
+
 func step():
 	if result:
 		return
 	clock=snappedf(clock+STEP,STEP)
+	while joined<waves.size() and clock>=waves[joined].time:
+		reinforce(waves[joined])
 	if siege and siege.hp:
 		siege.advance(self)
 		return
@@ -449,6 +505,14 @@ func finish(winner,reason):
 	var left=[strength(0),strength(1)]
 	left[winner]=maxi(1,left[winner])
 	result={"winner":winner,"left":left,"reason":reason}
+	if waves:
+		result.joined=joined
+		result.elapsed=clock
+	if clash.get("kind")==3:
+		result.survivors=[{},{}]
+		for r in ranks:
+			var group=result.survivors[r.side]
+			group[r.hero]=group.get(r.hero,0)+r.men
 	if siege:
 		siege.record(result)
 		result.elapsed=clock

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Corps=preload("res://jingzhou/corps.gd")
 const Strategy=preload("res://jingzhou/strategy.gd")
 const Campaign=preload("res://jingzhou/campaign.gd")
 const Battle=preload("res://skirmish/battle.gd")
@@ -32,7 +33,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":7,"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":8,"posts":Works.initial(true),"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -110,7 +111,7 @@ func appoint(i,h,side):
 	return true
 
 func build_ticks(i,kind):
-	return People.duration(Works.quote(s.cities[i],kind).ticks*100,governor(i))
+	return People.duration(Works.quote(facility(i),kind).ticks*100,governor(i))
 
 func computer_staff(side):
 	for i in s.cities:
@@ -130,15 +131,19 @@ func computer_staff(side):
 		if choice!=city.governor:
 			appoint(i,choice,side)
 
+func facility(i):
+	return s.cities[i] if i in s.cities else s.posts[i]
+
+func catalog(i):
+	return Works.CATALOG[SITES[i][1]]
+
 func building_bonus(i,kind):
-	if i not in s.cities:
-		return 0
-	return s.cities[i].levels[kind]*Works.TYPES[kind].gain
+	return facility(i).levels[kind]*catalog(i)[kind].gain
 
 func build_reason(i,kind,side):
-	if pending or s.outcome or i not in s.cities or s.owners[i]!=side or kind<0 or kind>=Works.TYPES.size():
-		return "仅可建设己方城池"
-	var city=s.cities[i]
+	if pending or s.outcome or i<0 or i>=SITES.size() or s.owners[i]!=side or kind<0 or kind>=catalog(i).size():
+		return "仅可建设己方据点"
+	var city=facility(i)
 	if city.kind>=0:
 		return "已有工程在建"
 	if city.levels[kind]>=Works.MAX_LEVEL:
@@ -151,7 +156,7 @@ func build_reason(i,kind,side):
 func build(i,kind,side):
 	if build_reason(i,kind,side)!="":
 		return false
-	var city=s.cities[i]
+	var city=facility(i)
 	var cost=Works.quote(city,kind)
 	s.money[i]-=cost.money
 	s.grain[i]-=cost.grain
@@ -159,12 +164,12 @@ func build(i,kind,side):
 	city.work=cost.ticks*100
 	city.due=s.tick+build_ticks(i,kind)
 	if side==s.player:
-		log_event("%s兴建%s，预计%s完工。"%[SITES[i][0],Works.TYPES[kind].name,date_text(city.due-s.tick)])
+		log_event("%s兴建%s，预计%s完工。"%[SITES[i][0],catalog(i)[kind].name,date_text(city.due-s.tick)])
 	return true
 
 func finish_works():
-	for i in s.cities:
-		var city=s.cities[i]
+	for i in SITES.size():
+		var city=facility(i)
 		if city.kind<0:
 			continue
 		city.work=maxi(0,city.work-100-People.effects(city.governor).speed)
@@ -175,19 +180,21 @@ func finish_works():
 		city.kind=-1
 		city.due=0
 		if s.owners[i]==s.player:
-			log_event("%s%s完工，升至 %d 级。"%[SITES[i][0],Works.TYPES[kind].name,city.levels[kind]])
+			log_event("%s%s完工，升至 %d 级。"%[SITES[i][0],catalog(i)[kind].name,city.levels[kind]])
 
 # Keep one levy and marching provisions in reserve. AI pays the same prices.
 func computer_build(i,side):
-	if i not in s.cities or s.cities[i].kind>=0:
+	if facility(i).kind>=0 or (i in s.posts and s.tick<2*DAY):
 		return
 	var frontier=routes.links[i].any(func(j):return s.owners[j]!=side)
 	var priorities=[Works.WALL,Works.BARRACKS,Works.MARKET,Works.FARM] if frontier else [Works.MARKET,Works.FARM,Works.BARRACKS,Works.WALL]
+	if i in s.posts:
+		priorities.append(Works.SPECIAL)
 	if s.grain[i]<100 or Rations.net(self,i)<0:
 		priorities.push_front(Works.FARM)
 	for kind in priorities:
-		var cost=Works.quote(s.cities[i],kind)
-		if s.money[i]>=cost.money+40 and s.grain[i]>=cost.grain+60 and build(i,kind,side):
+		var cost=Works.quote(facility(i),kind)
+		if s.money[i]>=cost.money+(40 if i in s.cities else 18) and s.grain[i]>=cost.grain+(60 if i in s.cities else 30) and build(i,kind,side):
 			return
 
 func income(i):
@@ -202,6 +209,9 @@ func income(i):
 func levy(i):
 	if SITES[i][1]==Region.CITY:
 		return [RECRUIT+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
+	var trained=building_bonus(i,Works.BARRACKS)
+	if trained:
+		return [trained,18,6*facility(i).levels[Works.BARRACKS]]
 	# A faction isolated from every city can still muster a small militia.
 	for j in 9:
 		if s.owners[i]==s.owners[j] and SITES[j][1]==Region.CITY:
@@ -211,7 +221,7 @@ func levy(i):
 func recruit_reason(i):
 	var limits=levy(i)
 	if pending or s.outcome!=0 or not limits:
-		return "仅城池征兵"
+		return "需建"+catalog(i)[Works.BARRACKS].name
 	if s.unfed[i]:
 		return "断粮，暂停征兵"
 	if i in s.recruited:
@@ -233,7 +243,10 @@ func recruit(i,side):
 	return true
 
 func supply(path,men,urgent=false):
-	return ceili(men*(0.022+routes.travel(path)*0.00048))*(2 if urgent else 1)
+	var cost=ceili(men*(0.022+routes.travel(path)*0.00048))*(2 if urgent else 1)
+	if path.size()>1 and SITES[path[0]][1]==Region.PORT and routes.afloat(path[0],path[1]):
+		cost-=cost*building_bonus(path[0],Works.SPECIAL)/100
+	return cost
 
 func capacity(at):
 	return maxi(0,int((s.men[at]-10)/10)*10)
@@ -326,11 +339,18 @@ func defense_for(at,men,guard,extra_wall=0,hungry=null):
 	if hungry==null:
 		hungry=s.unfed[at]>0
 	var bonus=HERO[guard].guard*.001 if guard>=0 else 0.
-	var wall=building_bonus(at,Works.WALL)+extra_wall*Works.TYPES[Works.WALL].gain
+	var wall=building_bonus(at,Works.WALL)+extra_wall*catalog(at)[Works.WALL].gain
 	var readiness=Rations.DEFENSE_FACTOR if hungry else 1.0
 	return roundi(readiness*(1.0-Campaign.penalty(self,guard)/100.0)*men*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
 
-func dispatch(side,a,b,h,men,cargo=0,urgent=false):
+func column_power(o):
+	return Corps.power(self,o.hero,o.men,o.get("units",[]))
+
+func station_column(o,at):
+	for id in Corps.heroes(o):
+		s.station[id]=at
+
+func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	if pending or s.outcome!=0 or a<0 or a>=9 or s.owners[a]!=side or h not in officers(a):
 		return false
 	var path=routes.find(a,b,s.owners)
@@ -344,17 +364,26 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	var cost=supply(path,men,urgent)
 	if s.grain[a]<cost+cargo:
 		return false
-	if h==governor(a):
+	if typeof(units)!=TYPE_ARRAY or (units and not Corps.valid(units,h,men,true)):
+		return false
+	var team=units.map(func(u):return u.hero) if units else [h]
+	for id in team:
+		if id not in officers(a) or s.factions[id]!=side:
+			return false
+	if governor(a) in team:
 		appoint(a,-1,side)
 	s.serial+=1
 	s.grain[a]-=cost+cargo
 	s.men[a]-=men
-	s.station[h]=-1
+	for id in team:
+		s.station[id]=-1
+		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+(22 if urgent else 10))
 	s.campaign.orders[side]+=1
-	s.campaign.fatigue[h]=mini(100,s.campaign.fatigue[h]+(22 if urgent else 10))
 	s.campaign.rest[a]=0
 	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
 		"hero":h,"men":men,"cargo":cargo,"urgent":urgent})
+	if units:
+		s.armies.back().units=units.duplicate(true)
 	if urgent and routes.reception(path):
 		s.armies.back().relay=true
 	var action="率 %d 人"%men if men else "奉调"
@@ -402,13 +431,13 @@ func settle(order,b):
 	if previous==side:
 		s.men[b]+=order.men
 		Rations.receive(self,b,order.cargo)
-		s.station[h]=b
+		station_column(order,b)
 		log_event("%s进驻%s，增兵 %d，运粮 %d。"%[name,place,order.men,order.cargo])
 		return
 
 func retreat_order(order,b,men):
 	var at=shelter(order.side,b)
-	s.station[order.hero]=at
+	station_column(order,at)
 	if at>=0:
 		s.men[at]+=men
 	s.armies.erase(order)
@@ -418,13 +447,18 @@ func auto_repair():
 	return Campaign.hp(self)>0 and s.cities[b].levels[Works.WALL]>0 and not s.unfed[b] and s.grain[b]>=Siege.REPAIR_COST+Rations.upkeep(s.men[b])
 
 # Use current defenders and stores for the march estimate. Reassess at contact.
-func siege_estimate(h,men,cargo):
+func siege_estimate(h,men,cargo,units=[]):
 	var b=Siege.SITE
 	var model=Siege.new({"damage":s.campaign.damage,"wall":s.cities[b].levels[Works.WALL],"order":{"cargo":cargo},
 		"stock":s.grain[b],"hungry":s.unfed[b]>0,"men":[men,s.men[b]],
 		"ram":Campaign.hp(self)>0 and cargo>=Siege.RAM_COST,"repair":auto_repair()})
-	var power=attack(h,model.project(men))
+	var power=project_power(h,men,units,model.project(men))
 	return {"loss":model.casualties,"power":power,"ram":model.ram,"repair":model.repaired}
+
+func project_power(h,men,units,left):
+	if not units:
+		return attack(h,left)
+	return roundi(float(Corps.power(self,h,men,units))*left/men)
 
 func meet(order,b,other=null):
 	var opposite=s.owners[b] if other==null else other.side
@@ -437,8 +471,11 @@ func meet(order,b,other=null):
 		"hungry":other==null and s.unfed[b]>0,
 		"sides":[order.side,opposite],"heroes":[order.hero,guard],
 		"men":[order.men,s.men[b] if other==null else other.men],
-		"power":[attack(order.hero,order.men),defense(b) if other==null else attack(guard,other.men)],
+		"power":[column_power(order),defense(b) if other==null else column_power(other)],
 		"player":0 if order.side==s.player else 1}
+	pending.lines=[Corps.lines(self,order.get("units",[])),Corps.lines(self,other.get("units",[])) if other!=null else []]
+	pending.teams=[Corps.heroes(order),Corps.heroes(other) if other!=null else [guard]]
+	pending.waves=Corps.waves(self,order,b) if other==null else []
 	pending.morale=[100-Campaign.penalty(self,order.hero),100-Campaign.penalty(self,guard)-(15 if pending.hungry else 0)]
 	if other==null and b==Siege.SITE:
 		pending.damage=s.campaign.damage
@@ -459,8 +496,12 @@ static func gate_result(clash):
 	return fight.result
 
 func fast_result(plan=null):
-	if Battle.Pass.applies(pending):
-		return gate_result(pending)
+	if Battle.Pass.applies(pending) or pending.get("waves",[]):
+		var data=pending.duplicate()
+		if plan:
+			data.ram=plan.ram
+			data.repair=plan.repair
+		return gate_result(data)
 	var army=pending.men.duplicate()
 	var power=pending.power.duplicate()
 	var siege
@@ -469,7 +510,7 @@ func fast_result(plan=null):
 		if plan:
 			siege.select(plan.ram,plan.repair)
 		army[0]=siege.project(army[0])
-		power[0]=attack(pending.heroes[0],army[0])
+		power[0]=project_power(pending.heroes[0],pending.men[0],pending.order.get("units",[]),army[0])
 	var win=0 if power[0]>power[1] else 1
 	var loss=1-win
 	var left=army.duplicate()
@@ -500,27 +541,40 @@ func apply_battle(result):
 	if clash.other!=null:
 		var victor_order=order if victor==0 else clash.other
 		var loser=clash.other if victor==0 else order
-		victor_order.men=left[victor]
+		Corps.survivors(victor_order,left[victor],result.get("survivors",[{},{}])[victor])
 		victor_order.cargo+=loser.cargo
 		retreat_order(loser,loser.path[loser.leg],left[1-victor])
 		Campaign.record(self,clash,result)
 		log_event("%s在驿道击退%s，余兵 %d 人继续行军。"%[HERO[victor_order.hero].name,HERO[loser.hero].name,victor_order.men])
 		return
+	# Only columns already on the field take part in this settlement.
+	var joining=[]
+	for wave in clash.waves.slice(0,result.get("joined",0)):
+		var reinforcements=s.armies.filter(func(o):return o.id==wave.id).front()
+		clash.men[wave.side]+=wave.men
+		clash.teams[wave.side].append_array(Corps.heroes(reinforcements))
+		if wave.side==0:
+			joining.append(reinforcements)
+		else:
+			station_column(reinforcements,b)
+		order.cargo+=reinforcements.cargo
+		s.armies.erase(reinforcements)
+		log_event("%s率 %d 人加入%s会战。"%[wave.name,wave.men,place])
 	if victor==0:
 		s.unfed[b]=0
 	Rations.receive(self,b,order.cargo)
 	if victor==0:
 		var displaced=officers(b)
 		# Finished improvements stay with the city. Interrupted work is lost.
-		if b in s.cities:
-			s.cities[b].kind=-1
-			s.cities[b].due=0
-			s.cities[b].work=0
-			s.cities[b].governor=-1
-			s.cities[b].appointed=false
+		var site=facility(b)
+		site.kind=-1
+		site.due=0
+		site.work=0
+		site.governor=-1
+		site.appointed=false
 		s.owners[b]=order.side
 		s.men[b]=left[0]
-		s.station[h]=b
+		station_column(order,b)
 		s.armies.erase(order)
 		var at=shelter(clash.sides[1],b)
 		for id in displaced:
@@ -536,6 +590,8 @@ func apply_battle(result):
 		retreat_order(order,b,left[0])
 		log_event("%s攻%s失利，守军余 %d 人。"%[HERO[h].name,place,s.men[b]])
 
+	for ally in joining:
+		station_column(ally,b if victor==0 else shelter(ally.side,b))
 	Campaign.record(self,clash,result)
 
 func complete_battle(result):
@@ -546,9 +602,15 @@ func complete_battle(result):
 			return false
 		if result.get("repaired",false) and (pending.hungry or s.grain[pending.at]<Siege.REPAIR_COST):
 			return false
+	var joined=result.get("joined",0)
+	if typeof(joined)!=TYPE_INT or joined<0 or joined>pending.waves.size():
+		return false
+	var limit=pending.men.duplicate()
+	for wave in pending.waves.slice(0,joined):
+		limit[wave.side]+=wave.men
 	for i in 2:
 		var count=result.left[i]
-		if typeof(count)!=TYPE_INT or count<int(result.winner==i) or count>pending.men[i]:
+		if typeof(count)!=TYPE_INT or count<int(result.winner==i) or count>limit[i]:
 			return false
 	apply_battle(result)
 	finish_tick()
@@ -578,6 +640,8 @@ func resolve():
 				break
 	Logistics.road_contacts(self)
 	for order in s.armies.duplicate():
+		if order not in s.armies:
+			continue
 		var b=order.path[order.leg+1]
 		if order.elapsed<routes.leg_duration(order):
 			continue
@@ -657,12 +721,13 @@ func computer(side):
 			var value=0.0
 			var cargo=0
 			if s.owners[j]!=side:
-				value=attack(h,count)-defense(j)
+				var team=Strategy.formation(self,i,h,count)
+				value=Corps.power(self,h,count,team)-defense(j)
 				if j==Siege.SITE:
-					value=siege_estimate(h,count,0).power-defense(j)
+					value=siege_estimate(h,count,0,team).power-defense(j)
 					if value<=0 and s.grain[i]>=supply([i,j],count)+Siege.RAM_COST:
 						cargo=Siege.RAM_COST
-						value=siege_estimate(h,count,cargo).power-defense(j)
+						value=siege_estimate(h,count,cargo,team).power-defense(j)
 					if value<=0:
 						continue
 				if value<0:
@@ -678,10 +743,13 @@ func computer(side):
 	# An immediate winning offensive takes precedence over reserve movements.
 	if score<120 and s.owners[GatePlan.SITE]==side and gate_plan.relieve(self,side):
 		return false
+	if score<120 and s.tick>=DAY*2 and Strategy.converge(self,side,goal):
+		return false
 	if best:
 		if best.kind=="raid":
 			return Logistics.raid(self,side,best.from,best.id)
-		if dispatch(side,best.from,best.to,best.hero,best.men,best.get("cargo",0)):
+		var team=Strategy.formation(self,best.from,best.hero,best.men) if best.kind=="march" and s.owners[best.to]!=side else []
+		if dispatch(side,best.from,best.to,best.hero,best.men,best.get("cargo",0),false,team):
 			if best.kind=="march" and s.owners[best.to]!=side and s.tick>=2*DAY and (side==2 or s.campaign.level==2):
 				if not Strategy.flank(self,side,best):
 					Strategy.support(self,side,best.from,best.to)
@@ -794,6 +862,9 @@ func restore(path=SLOT):
 		data.version=7
 		if not data.has("campaign"):
 			data.campaign=Campaign.initial(SITES.size(),HERO.size())
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==7:
+		data.version=8
+		data.posts=Works.initial(true)
 	if not valid_save(data):
 		return false
 	s=data
@@ -804,12 +875,12 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=7 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=8 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
 			return false
-	if not Works.valid(data.cities,data.tick):
+	if not Works.valid(data.cities,data.tick) or not Works.valid(data.posts,data.tick,true):
 		return false
 	for key in ["owners","men","grain","money","people","station","unfed"]:
 		if data[key].size()!=s[key].size():
@@ -854,12 +925,15 @@ func valid_save(data):
 		if o.has("escort") and (o.get("task")!="convoy" or typeof(o.escort)!=TYPE_BOOL or not o.escort):
 			return false
 		if o.has("task"):
-			if not Logistics.valid(o,routes,previous):
+			if o.has("units") or not Logistics.valid(o,routes,previous):
 				return false
 		else:
-			if o.hero<0 or o.hero>=HERO.size() or o.side!=data.factions[o.hero] or o.hero in marching:
+			if o.has("units") and not Corps.valid(o.units,o.hero,o.men):
 				return false
-			marching[o.hero]=o.id
+			for id in Corps.heroes(o):
+				if id<0 or id>=HERO.size() or o.side!=data.factions[id] or id in marching:
+					return false
+				marching[id]=o.id
 		serial=o.id
 		previous.append(o)
 		if o.elapsed>=routes.leg_duration(o)+int(data.get("in_contact")==true):

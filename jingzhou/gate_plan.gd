@@ -7,7 +7,7 @@ const HOLD=40
 const CADENCE=144
 var cache={}
 
-func forecast(w,hero,men,eta,extra=0,leader=-1,order_id=-1):
+func forecast(w,hero,men,eta,extra=0,leader=-1,order_id=-1,units=[]):
 	var s=w.s
 	var guards=s.men[SITE]+extra
 	var captain=w.stronger_guard(leader,w.guard_at(SITE))
@@ -22,12 +22,16 @@ func forecast(w,hero,men,eta,extra=0,leader=-1,order_id=-1):
 		if o.path.slice(o.leg+1).any(func(i):return s.owners[i]!=o.side):
 			continue
 		guards+=o.men
-		captain=w.stronger_guard(o.hero,captain)
-	var power=[w.attack(hero,men),w.defense_for(SITE,guards,captain)]
+		for h in w.Corps.heroes(o):
+			captain=w.stronger_guard(h,captain)
+	var post=w.facility(SITE)
+	var wall=int(post.kind==w.Works.WALL and post.due<=s.tick+eta)
+	var power=[w.Corps.power(w,hero,men,units),w.defense_for(SITE,guards,captain,wall)]
 	var morale=[100-w.Campaign.penalty(w,hero,10 if s.station[hero]>=0 else 0),100-w.Campaign.penalty(w,captain)-(15 if s.unfed[SITE] else 0)]
-	var key=[hero,men,captain,guards,power[0],power[1],morale]
+	var lines=w.Corps.lines(w,units)
+	var key=[hero,men,captain,guards,power[0],power[1],morale,lines]
 	if not cache.has(key):
-		var data={"morale":morale,"at":SITE,"kind":w.Region.PASS,"heroes":[hero,captain],"men":[men,guards],"power":power}
+		var data={"lines":[lines,[]],"morale":morale,"at":SITE,"kind":w.Region.PASS,"heroes":[hero,captain],"men":[men,guards],"power":power}
 		var result=w.gate_result(data)
 		if cache.size()>=64:
 			cache.clear()
@@ -98,7 +102,7 @@ func relieve(w,side):
 	if threat==null:
 		return false
 	var eta=w.remaining(threat)
-	if not forecast(w,threat.hero,threat.men,eta,0,-1,threat.id).win:
+	if not forecast(w,threat.hero,threat.men,eta,0,-1,threat.id,threat.get("units",[])).win:
 		return false
 	for at in w.routes.links[SITE]:
 		if w.s.owners[at]!=side or w.exposed(side,at) or not w.officers(at):
@@ -115,7 +119,7 @@ func relieve(w,side):
 		for men in [floori(cap/20.)*10,cap]:
 			if men<10:
 				continue
-			var after=forecast(w,threat.hero,threat.men,eta,men,h,threat.id)
+			var after=forecast(w,threat.hero,threat.men,eta,men,h,threat.id,threat.get("units",[]))
 			if not after.win and w.dispatch(side,at,SITE,h,men,0,urgent):
 				w.log_event("%s军增援南津关，预计比攻方早 %.1f 小时抵达。"%[w.SEAL[side],(eta-w.routes.travel(path,urgent))/10.])
 				return true

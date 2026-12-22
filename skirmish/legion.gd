@@ -14,6 +14,7 @@ var groups=[]
 var nodes={}
 var flags=[]
 var riders=[]
+var deputies={}
 var fallen=[]
 var casualties=[]
 var counts=[0,0,0,0,0,0]
@@ -108,6 +109,14 @@ func setup(stage,battle,noise):
 			world.add_child(rider)
 			rider.setup(hero,sim.clash.sides[team],team==sim.player)
 		riders.append(rider)
+		for lane in [0,2]:
+			var idx=3*team+lane
+			var id=sim.ranks[idx].hero
+			if id>=0 and id!=hero:
+				var deputy=Rider.new()
+				world.add_child(deputy)
+				deputy.setup(id,sim.clash.sides[team],team==sim.player)
+				deputies[idx]=deputy
 
 func update():
 	var t=sim.clock+sim.carry
@@ -121,6 +130,8 @@ func update():
 	for team in 2:
 		mount(team,t)
 		track_fallen(team,t)
+	for idx in deputies:
+		position_rider(deputies[idx],sim.ranks[idx],t)
 	var count=0
 	for shot in sim.shots:
 		var f=clampf((t-shot.from)/(shot.to-shot.from),0,1)
@@ -152,9 +163,17 @@ func mount(team,t):
 		return
 	var lane=sim.led[team] if t-sim.last_cast[team]<6.0 else 1
 	var idx=3*team+lane
+	if idx in deputies:
+		idx=3*team+1
 	if sim.ranks[idx].routed:
-		idx=team*3+(2 if sim.ranks[team*3].routed else 0)
-	var r=sim.ranks[idx]
+		for wing in [0,2]:
+			var fallback=team*3+wing
+			if fallback not in deputies and not sim.ranks[fallback].routed:
+				idx=fallback
+				break
+	position_rider(rider,sim.ranks[idx],t)
+
+func position_rider(rider,r,t):
 	rider.visible=not r.routed
 	rider.staff.visible=rider.visible
 	if rider.visible:

@@ -287,10 +287,17 @@ func make_army(order):
 
 func troops(orders,partial):
 	var alive={}
+	var lengths={}
 	for order in orders:
 		alive[order.id]=true
+		if units.has(order.id) and units[order.id].get("strength",order.men)!=order.men:
+			for node in units[order.id].men+units[order.id].ships:
+				node.queue_free()
+			units.erase(order.id)
 		if not units.has(order.id):
 			units[order.id]=make_army(order)
+			if not order.has("task"):
+				units[order.id].strength=order.men
 		var group=units[order.id]
 		var a=order.path[order.leg]
 		var b=order.path[order.leg+1]
@@ -311,11 +318,15 @@ func troops(orders,partial):
 				stride(team.puller,clock*9+j)
 				for k in 2:
 					team.cart.get_child(k).rotation.x=q*km/0.25
+		# Stagger columns which depart together so their models do not overlap.
+		var key=Vector3i(a,b,order.elapsed)
+		var tail=lengths.get(key,0.0)
+		lengths[key]=tail+(group.ships.size()*2.67 if aboard else ceili(group.men.size()/2.0)*0.688)
 		for kind in [group.men,group.ships]:
 			var ship_group=kind==group.ships
 			for j in kind.size():
 				var distance=j*2.67 if ship_group else (j/2)*0.688
-				var fraction=t-distance/km
+				var fraction=t-(distance+tail)/km
 				var node=kind[j]
 				node.visible=aboard==ship_group and fraction>=0.0
 				if node.visible:

@@ -59,17 +59,21 @@ func setup(legion):
 				bind_batch(legion.nodes[legion.groups[team*3+lane][kit]],mat)
 			if kit==1:
 				bind_batch(legion.nodes[legion.fallen[team]],mat)
-		var general=legion.riders[team]
-		if general==null:
-			continue
-		var sprite=MeshInstance3D.new()
-		sprite.mesh=quad
-		var kit={0:5,6:6}.get(general.officer,3)
-		sprite.material_override=material(kit,faction,true)
-		sprite.extra_cull_margin=4
-		general.add_child(sprite)
-		general.sprite=sprite
-		officers.append(general)
+		var mounted=[legion.riders[team]]
+		for idx in legion.deputies:
+			if idx/3==team:
+				mounted.append(legion.deputies[idx])
+		for general in mounted:
+			if general==null:
+				continue
+			var sprite=MeshInstance3D.new()
+			sprite.mesh=quad
+			var kit={0:5,6:6}.get(general.officer,3)
+			sprite.material_override=material(kit,faction,true)
+			sprite.extra_cull_margin=4
+			general.add_child(sprite)
+			general.sprite=sprite
+			officers.append(general)
 	# A single batch of sunlit dust in the volume around the gate.
 	var motes=MultiMesh.new()
 	motes.transform_format=MultiMesh.TRANSFORM_3D

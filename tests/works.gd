@@ -20,7 +20,7 @@ func economy(routes):
 	clock.advance(85*War.TICK)
 	check(clock.s.tick==165 and is_zero_approx(clock.carry),"whole clock ticks in a single frame")
 	var before=w.s.duplicate(true)
-	check(not w.build(5,0,2) and not w.build(6,0,1) and not w.build(4,0,1),"no enemy cities, ports or passes")
+	check(not w.build(5,0,2) and not w.build(6,0,2) and not w.build(4,0,2),"no enemy cities, ports or passes")
 	check(not w.build(7,-1,2) and not w.build(7,4,2) and before==w.s,"invalid projects are atomic")
 	check(w.build(7,Works.FARM,2) and w.build(8,Works.MARKET,2),"independent construction")
 	check(w.s.money[7]==100 and w.s.grain[7]==163 and w.s.cities[7].due==200,"one up-front payment")

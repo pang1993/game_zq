@@ -7,6 +7,7 @@ func run():
 	await process_frame
 	await click(1015,690)
 	var c=board.combat
+	var shared_sky=c.stage.lens.environment.sky
 	check(board.drilling and c.sim.siege and c.sim.player==0,"exercise starts as attacker")
 	await snap("siege-direct")
 	await click(210,157)
@@ -29,6 +30,8 @@ func run():
 	check(c.sim.result.breached==20 and c.sim.result.siege_loss==c.instant.siege_loss,"same attrition")
 	await key(KEY_B)
 	c=board.combat
+	check(c.stage.lens.environment.sky==shared_sky,"same sky on restart")
+	shared_sky=null
 	check(c.sim.player==1 and not c.sim.siege.ram and not c.sim.siege.repair,"reverse sides")
 	await click(449,155)
 	await snap("siege-defense")

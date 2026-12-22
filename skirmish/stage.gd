@@ -45,14 +45,18 @@ func setup(sim,panorama):
 	lens.fov=42
 	var env=Environment.new()
 	env.background_mode=Environment.BG_SKY
-	var sky=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("738d94")
-	sky.sky_horizon_color=Color("f1e0bf")
-	sky.ground_horizon_color=sky.sky_horizon_color
-	sky.sky_curve=0.33
-	sky.sun_angle_max=18
-	env.sky=Sky.new()
-	env.sky.sky_material=sky
+	# All battles use the same sky. Keep its reflection maps alive across
+	# rapid practice restarts, including viewports closed before first draw.
+	if not panorama.battle_sky:
+		var sky=ProceduralSkyMaterial.new()
+		sky.sky_top_color=Color("738d94")
+		sky.sky_horizon_color=Color("f1e0bf")
+		sky.ground_horizon_color=sky.sky_horizon_color
+		sky.sky_curve=0.33
+		sky.sun_angle_max=18
+		panorama.battle_sky=Sky.new()
+		panorama.battle_sky.sky_material=sky
+	env.sky=panorama.battle_sky
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("e6d2ae")

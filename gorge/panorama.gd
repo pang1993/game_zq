@@ -7,6 +7,7 @@ const Region=preload("res://gorge/region.gd")
 const SITES=Region.SITES
 const SHADES=[Color("a13423"),Color("af7a33"),Color("276468")]
 var region=Region.new()
+var battle_sky:Sky
 var woods=preload("res://gorge/woods.gd").new()
 var light=DirectionalLight3D.new()
 var world=Node3D.new()

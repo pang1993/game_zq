@@ -161,8 +161,6 @@ func _input(event):
 		hud=true
 	elif training and key==KEY_B and phase in ["deploy","report"]:
 		switch_army()
-	elif key==KEY_X and phase in ["deploy","running","paused"]:
-		stage.toggle_pixels()
 	elif training and phase=="deploy" and key==KEY_ESCAPE:
 		dismissed.emit()
 	elif phase=="retreat":
@@ -452,7 +450,7 @@ func controls():
 		if sim.gate:
 			tip="三路限员 36 / 48 / 28   ·   "+("中军突击破门" if sim.player==0 else "中军坚守护门")+"   ·   V 轮换   ·   空格开战"
 			if training:
-				tip=("像素演武" if stage.pixel_mode() else "立体演武")+"   ·   X 切换画风   ·   "+tip
+				tip="南津关演武   ·   "+tip
 		if not sim.siege:
 			brief(tip,GOLD)
 	elif not sim.events.is_empty() and sim.clock-sim.events.back().time<2.75:

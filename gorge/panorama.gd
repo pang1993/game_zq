@@ -2,7 +2,6 @@ extends SubViewport
 
 const Geo=preload("res://gorge/geometry.gd")
 const Jiangling=preload("res://jingzhou/jiangling/town.gd")
-const Settlement=preload("res://gorge/settlement.gd")
 const Region=preload("res://gorge/region.gd")
 const SITES=Region.SITES
 const SHADES=[Color("a13423"),Color("af7a33"),Color("276468")]
@@ -18,6 +17,8 @@ var boat
 var harbours=[]
 var flags=[]
 var towns={}
+var sites=[]
+var site_sides=[]
 var eye=Vector2.ZERO
 var yaw=0.0
 var pitch=deg_to_rad(51)
@@ -86,18 +87,17 @@ func update_town(i,levels):
 	var town=towns[i]
 	if levels==town.levels:
 		return
-	var g=Jiangling.new() if i==7 else Settlement.new()
+	var g=Jiangling.new()
 	g.town(i,levels)
 	add_pole(g,town.pole)
 	town.model.mesh=g.mesh()
-	if i==7:
-		town.detail.mesh=g.detail.mesh()
+	town.detail.mesh=g.detail.mesh()
 	town.levels=levels.duplicate()
 
 func create_sites():
 	for i in SITES.size():
 		var kind=SITES[i][1]
-		var g=Jiangling.new() if i==7 else Settlement.new()
+		var g=Jiangling.new()
 		var size_factor=[2.24,1.79,1.57][kind]
 		var pole=Vector3(1.63,2.057,-0.422)
 		if kind==Region.CITY:
@@ -118,6 +118,8 @@ func create_sites():
 			pole=Vector3(0.155,1.728,0.298)
 		add_pole(g,pole)
 		var model=g.build(world,region.masonry)
+		sites.append(model)
+		site_sides.append(kind)
 		if kind==Region.CITY:
 			towns[i]={"model":model,"levels":[0,0,0,0],"pole":pole}
 		model.position=region.anchors[i]
@@ -141,9 +143,25 @@ func create_sites():
 		flag.material_override=dye
 		flag.position=pole+Vector3(0.383,-0.253,0)
 		model.add_child(flag)
-		if i==7:
-			var detail=g.detail.build(model,region.masonry)
-			detail.visibility_range_end=65.0
+		if kind!=Region.PORT and i!=7:
+			var nameplate=Label3D.new()
+			nameplate.text=SITES[i][0]
+			var font=SystemFont.new()
+			font.font_names=PackedStringArray(["Songti SC","STSong","Noto Serif CJK SC"])
+			nameplate.font=font
+			nameplate.font_size=64
+			var w=.83 if kind==Region.CITY else 1.62
+			nameplate.pixel_size=w*(.00134 if nameplate.text.length()==2 else .00102)
+			nameplate.modulate=Color("ffe4a1")
+			nameplate.outline_size=1
+			nameplate.position=Vector3(0,.083+.522*w,1.42+.279*w) if kind==Region.CITY else Vector3(0,.522*w,-.279*w)
+			if kind==Region.PASS:
+				nameplate.rotation.y=PI
+			nameplate.visibility_range_end=47.
+			model.add_child(nameplate)
+		var detail=g.detail.build(model,region.masonry)
+		detail.visibility_range_end=65.0
+		if kind==Region.CITY:
 			towns[i].detail=detail
 		flags.append(dye)
 
@@ -233,7 +251,7 @@ func plane_pos(p):
 func zoom(factor,cursor):
 	stop()
 	var point=plane_pos(cursor)
-	var minimum=9.0 if eye.distance_to(region.centers[7])<12.0 else 20.0
+	var minimum=9.0 if region.centers.any(func(p):return eye.distance_to(p)<12.0) else 20.0
 	distance=clampf(distance*factor,minimum,330.0)
 	update_lens()
 	eye+=point-plane_pos(cursor)
@@ -255,8 +273,8 @@ func focus(i,waterfront=false):
 	stop()
 	fly=create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	var target=region.centers[i]
-	var range_to_site=[28.5,26.0,22.0][SITES[i][1]]
-	var elevation=45. if SITES[i][1]==Region.CITY else 36.
+	var range_to_site=[21.0,20.0,16.0][SITES[i][1]]
+	var elevation=34. if SITES[i][1]==Region.CITY else 36.
 	var kind=SITES[i][1]
 	var angle=0.51
 	if kind==Region.PORT:

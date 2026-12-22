@@ -54,6 +54,7 @@ func open_tour():
 	chosen_site=0
 	view.show_routes=false
 	for i in SITES.size():
+		view.site_sides[i]=SITES[i][1]
 		view.flags[i].set_shader_parameter("tint",Panorama.SHADES[SITES[i][1]])
 	reset_view()
 
@@ -61,6 +62,7 @@ func paint_flags():
 	for i in war.s.cities:
 		view.update_town(i,war.s.cities[i].levels)
 	for i in SITES.size():
+		view.site_sides[i]=war.s.owners[i]
 		view.flags[i].set_shader_parameter("tint",War.COLOR[war.s.owners[i]])
 
 func notice(message):
@@ -210,7 +212,6 @@ func begin_combat():
 	add_child(combat)
 	combat.setup(war,textures,view)
 	combat.training=drilling
-	combat.stage.toggle_pixels()
 	if drilling:
 		combat.restart.connect(practice.bind(combat.sim.siege!=null),CONNECT_ONE_SHOT)
 	else:
@@ -626,7 +627,7 @@ func draw_lords():
 	line(0,84,1440,84,GOLD,2)
 	label("荆 州 风 云",42,42,37,PAPER)
 	line(285,18,285,66)
-	txt("荆州战役    /    V0.7.6",316,43,20,GOLD)
+	txt("荆州战役    /    V"+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
 	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)

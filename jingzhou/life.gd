@@ -15,10 +15,12 @@ var farmers=[]
 var quay=preload("res://jingzhou/jiangling/quay.gd").new()
 var lamps=[]
 var units={}
+var pixels=preload("res://skirmish/pixel/company.gd").new()
 var arms=[]
-var legs=[]
+var sentries=[]
+var locals=[]
+var walkers=[]
 var ships=[]
-var civilian
 var cloth=[]
 
 func setup(host,panorama):
@@ -34,18 +36,23 @@ func setup(host,panorama):
 	layer.material.shader=preload("res://jingzhou/light.gdshader")
 	host.add_child(layer)
 	for i in 3:
-		arms.append(person(War.COLOR[i],true))
+		var styles=[]
+		for kit in 4:
+			var mat=pixels.material(kit,i)
+			mat.set_shader_parameter("march",true)
+			styles.append(mat)
+		arms.append(styles)
+		sentries.append(pixels.material(0,i))
 		ships.append(ship(0.84,War.COLOR[i]))
 		var banner=ShaderMaterial.new()
 		banner.shader=preload("res://gorge/banner.gdshader")
 		banner.set_shader_parameter("tint",War.COLOR[i])
 		cloth.append(banner)
-	civilian=person(Color("98704c"),false)
-	var g=Geo.new()
-	g.box(Vector3(0,-0.074,0),Vector3(0.066,0.171,0.061),Color("39312b"))
-	g.box(Vector3(0,-0.153,0.026),Vector3(0.071,0.052,0.115),Color("291f1b"))
-	var boot=g.mesh()
-	legs=[boot,boot]
+	quay.setup(view)
+	for row in 3:
+		var mat=quay.crowd_material.duplicate()
+		mat.set_shader_parameter("walker_row",row)
+		locals.append(mat)
 	var trader=ship(0.53,Color("92633a"))
 	for i in 7:
 		var boat=mesh_node(trader,view.world)
@@ -53,7 +60,7 @@ func setup(host,panorama):
 	for end in [5,6,7]:
 		carts.append(cart(end))
 	place_villages()
-	quay.setup(view)
+	populate_sites()
 	for local in [Vector3(3.86,2.41,2.47),Vector3(-3.28,2.48,-.36),Vector3(-1.36,2.48,2.86)]:
 		var plume=mesh_node(QuadMesh.new(),quay,smoke)
 		plume.mesh.size=Vector2(1.52,2.33)
@@ -68,33 +75,70 @@ func mesh_node(mesh,parent,material=null):
 	parent.add_child(node)
 	return node
 
-func person(dye,armed):
-	var g=Geo.new()
-	g.box(Vector3(0,0.275,0),Vector3(0.218,0.225,0.157),dye)
-	g.box(Vector3(0,0.24,0),Vector3(0.225,0.044,0.171),Color("4b3124"))
-	g.box(Vector3(0,0.423,0),Vector3(0.139,0.141,0.132),Color("bf956c"))
-	var hat=Color("333c40") if armed else Color("bd975d")
-	g.crown(Vector3(0,0.471,0),0.119 if armed else 0.168,0.102,hat,8)
-	for s in [-1,1]:
-		g.box(Vector3(s*0.127,0.291,0.01),Vector3(0.066,0.158,0.09),dye.darkened(0.16))
-	if armed:
-		g.box(Vector3(0.143,0.503,0.077),Vector3(0.019,0.865,0.019),Color("613820"))
-		g.crown(Vector3(0.143,0.928,0.077),0.038,0.134,Color("cbd2cd"),4)
-		g.box(Vector3(-0.14,0.28,0.101),Vector3(0.155,0.236,0.039),Color("553a26"))
-		g.box(Vector3(-0.14,0.28,0.126),Vector3(0.037,0.24,0.014),Color("c69854"))
-	return g.mesh()
+func sprite(mat,size,parent):
+	var actor=mesh_node(pixels.quad,parent,mat)
+	actor.scale=Vector3.ONE*size
+	actor.extra_cull_margin=1.5
+	return actor
 
-func walker(mesh,scale):
-	var body=mesh_node(mesh,view.world)
-	body.scale=Vector3.ONE*scale
-	for j in 2:
-		var leg=mesh_node(legs[j],body)
-		leg.position=Vector3((j-0.5)*0.103,0.176,0)
-	return body
+# Work in each site's own coordinates so walkers remain on the central
+# avenue or pier even when the bank faces a different direction.
+func populate_sites():
+	for i in view.sites.size():
+		var model=view.sites[i]
+		var kind=Region.SITES[i][1]
+		var group=Node3D.new()
+		model.add_child(group)
+		var guards=[]
+		var z=[1.69,-0.55,0.43][kind]
+		var y=[0.0,0.01,0.096][kind]
+		for sign_x in [-1,1]:
+			var soldier=sprite(sentries[0],0.32/model.scale.x,group)
+			var x=[.235,.47,1.87][kind]
+			soldier.position=Vector3(sign_x*x,y,z)
+			if kind==Region.CITY:
+				soldier.position.z=1.91 if i==quay.SITE else 1.69
+				var at=model.transform*soldier.position
+				soldier.position.y=(view.region.ground(Vector2(at.x,at.z))-model.position.y+.018)/model.scale.x
+			soldier.rotation.y=sign_x*PI*.5
+			guards.append(soldier)
+		var trips=[]
+		if kind==Region.PORT:
+			for x in [-1.62,-.14,1.46]:
+				trips.append([sprite(locals[0],.86/model.scale.x,group),Vector3(x,.097,.36),Vector3(x,.055,.625)])
+			trips.append([sprite(locals[1],.84/model.scale.x,group),Vector3(-1.26,.097,.47),Vector3(1.14,.097,.47)])
+		elif kind==Region.CITY and i!=quay.SITE:
+			for j in 3:
+				var x=.075*(j-1)
+				trips.append([sprite(locals[j%2],.82/model.scale.x,group),Vector3(x,.086,.31),Vector3(x,.086,1.31)])
+		elif kind==Region.PASS:
+			for j in [-1,1]:
+				trips.append([sprite(arms[0][1],.29/model.scale.x,group),Vector3(.83*j,.97,0),Vector3(1.34*j,.97,0)])
+		walkers.append({"node":group,"guards":guards,"trips":trips})
 
-func stride(body,phase):
-	body.get_child(0).rotation.x=sin(phase)*0.57
-	body.get_child(1).rotation.x=-sin(phase)*0.57
+func update_sites():
+	pixels.focus(clock,Vector4.ZERO)
+	for mat in locals:
+		mat.set_shader_parameter("clock",clock)
+	for i in walkers.size():
+		var group=walkers[i]
+		group.node.visible=view.distance<50 and view.eye.distance_to(view.region.centers[i])<34
+		if not group.node.visible:
+			continue
+		var side=view.site_sides[i]
+		for guard in group.guards:
+			guard.material_override=sentries[side]
+		var watch=Region.SITES[i][1]==Region.PASS
+		for j in group.trips.size():
+			var trip=group.trips[j]
+			var actor=trip[0]
+			actor.visible=watch or daylight>.28
+			if watch:
+				actor.material_override=arms[side][1]
+			var t=fposmod(clock*.32/(trip[1].distance_to(trip[2])*group.node.get_parent().scale.x)+j*.61,2.0)
+			actor.position=trip[1].lerp(trip[2],1.-absf(t-1.))
+			var dir=trip[2]-trip[1]
+			actor.rotation.y=atan2(dir.x,dir.z)+(PI if t>=1 else 0.)
 
 func ship(scale,dye):
 	var g=Geo.new()
@@ -120,7 +164,7 @@ func cart(end):
 				wheel.tri(Vector3.ZERO,a,a.rotated(Vector3.RIGHT,0.14),Color("765335"))
 		var node=wheel.build(body,view.region.masonry)
 		node.position=Vector3(side*0.267,0.193,0)
-	var puller=walker(civilian,1.0)
+	var puller=sprite(locals[0],1.0,view.world)
 	return {"end":end,"cart":body,"puller":puller}
 
 func place_villages():
@@ -153,13 +197,9 @@ func place_villages():
 			var angle=rng.randf()*TAU
 			if i==quay.SITE:
 				continue
-			var actor=walker(civilian,0.785)
+			var actor=sprite(locals[2],.94,view.world)
 			actor.position=Vector3(q.x,h,q.y)
 			actor.rotation.y=angle
-			var tool=Geo.new()
-			tool.box(Vector3(0.12,0.305,0.192),Vector3(0.037,0.55,0.036),Color("735235"))
-			tool.box(Vector3(0.12,0.059,0.255),Vector3(0.14,0.038,0.173),Color("6a6251"))
-			tool.build(actor,view.region.masonry)
 			farmers.append(actor)
 
 func sun(hour):
@@ -227,15 +267,13 @@ func make_convoy(order):
 # Reuse the tactical cavalry and gait animation at the campaign scale.
 func make_riders(order):
 	var node=MultiMeshInstance3D.new()
-	var mat=ShaderMaterial.new()
-	mat.shader=preload("res://skirmish/infantry.gdshader")
-	mat.set_shader_parameter("kit",3)
-	mat.set_shader_parameter("weave",preload("res://skirmish/terrain/patterns.gd").texture("alluvium"))
+	var mat=arms[order.side][3]
 	var batch=MultiMesh.new()
 	batch.transform_format=MultiMesh.TRANSFORM_3D
 	batch.use_custom_data=true
 	batch.use_colors=true
-	batch.mesh=preload("res://skirmish/cavalry.gd").new().mounted(War.COLOR[order.side],false)
+	batch.mesh=pixels.quad
+	node.extra_cull_margin=2
 	batch.instance_count=8
 	for j in batch.instance_count:
 		batch.set_instance_color(j,Color.WHITE)
@@ -268,17 +306,30 @@ func make_army(order):
 	if order.get("task")=="convoy":
 		return make_convoy(order)
 	var detail={"men":[],"ships":[]}
-	for j in (clampi(ceili(order.men/34.0),4,18) if order.men>0 else 1):
-		var body=walker(arms[order.side],1.2)
+	var count=clampi(ceili(order.men/34.0),4,18) if order.men>0 else 1
+	for j in count:
+		var kit=0
+		if order.has("units"):
+			# Sample the column in proportion to each officer's remaining troops.
+			var soldier=(j+.5)*order.men/count
+			for unit in order.units:
+				soldier-=unit.men
+				if soldier<0:
+					kit=[2,1,3][unit.troop]
+					break
+		var body=sprite(arms[order.side][kit],.42,view.world)
 		if j==0:
+			var standard=Node3D.new()
+			body.add_child(standard)
+			standard.scale=Vector3.ONE*1.2/body.scale.x
 			var pole=Geo.new()
 			pole.box(Vector3(-0.14,0.96,0),Vector3(0.035,1.82,0.035),Color("462e21"))
-			pole.build(body,view.region.masonry)
+			pole.build(standard,view.region.masonry)
 			var flag=PlaneMesh.new()
 			flag.orientation=PlaneMesh.FACE_Z
 			flag.size=Vector2(0.974,0.643)
 			flag.subdivide_width=10
-			var fabric=mesh_node(flag,body,cloth[order.side])
+			var fabric=mesh_node(flag,standard,cloth[order.side])
 			fabric.position=Vector3(0.36,1.521,0)
 		detail.men.append(body)
 	for j in clampi(ceili(order.men/140.0),1,3):
@@ -315,7 +366,6 @@ func troops(orders,partial):
 			if team.cart.visible:
 				pose(team.cart,a,b,q)
 				pose(team.puller,a,b,minf(1,q+1.12/km))
-				stride(team.puller,clock*9+j)
 				for k in 2:
 					team.cart.get_child(k).rotation.x=q*km/0.25
 		# Stagger columns which depart together so their models do not overlap.
@@ -331,8 +381,6 @@ func troops(orders,partial):
 				node.visible=aboard==ship_group and fraction>=0.0
 				if node.visible:
 					pose(node,a,b,fraction,0.219 if j%2 else -0.219)
-					if not ship_group:
-						stride(node,clock*10+j*0.85)
 	for id in units.keys():
 		if not alive.has(id):
 			for node in units[id].men+units[id].ships:
@@ -381,6 +429,7 @@ func update(seconds,hour,orders,partial=0.0):
 	clock+=seconds
 	sun(hour)
 	quay.update(view,clock,daylight,hour)
+	update_sites()
 	layer.material.set_shader_parameter("windows",quay.blend)
 	troops(orders,partial)
 	for i in merchants.size():
@@ -401,9 +450,7 @@ func update(seconds,hour,orders,partial=0.0):
 		var f=fposmod(t,1.0)
 		pose(cart_data.cart,a,b,f,0.14)
 		pose(cart_data.puller,a,b,minf(1,f+0.95/km),0.14)
-		stride(cart_data.puller,clock*6.6)
 		for wheel in cart_data.cart.get_children():
 			wheel.rotation.x=clock*4.46
 	for farmer in farmers:
 		farmer.visible=daylight>0.38
-		farmer.rotation.x=0.29+0.27*sin(clock*2.18+farmer.position.x)

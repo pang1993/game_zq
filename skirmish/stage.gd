@@ -22,9 +22,8 @@ var portrait=false
 var detail=false
 var preset=0.0
 var noise
-var pixels
+var pixels=preload("res://skirmish/pixel/company.gd").new()
 var overlay=MeshInstance3D.new()
-var outline=ShaderMaterial.new()
 var cinema=ShaderMaterial.new()
 var details
 var ground_material
@@ -68,10 +67,9 @@ func setup(sim,panorama):
 	var sheet=QuadMesh.new()
 	sheet.size=Vector2(2,2)
 	overlay.mesh=sheet
-	outline.shader=preload("res://skirmish/ink.gdshader")
-	# Ink only opaque geometry. Standards, sparks and skill rings draw afterwards.
-	outline.render_priority=-100
-	overlay.material_override=outline
+	cinema.shader=preload("res://skirmish/pixel/cinema.gdshader")
+	cinema.render_priority=-100
+	overlay.material_override=cinema
 	overlay.position.z=-1.0
 	overlay.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lens.add_child(overlay)
@@ -91,31 +89,15 @@ func setup(sim,panorama):
 		barrier=preload("res://skirmish/barrier.gd").new()
 		barrier.build(self)
 		reset_camera()
-	legion.setup(world,battle,noise)
-	update(0)
-
-func pixel_mode():
-	return pixels!=null and pixels.active
-
-func toggle_pixels():
-	if not pixels:
-		pixels=preload("res://skirmish/pixel/company.gd").new()
-		pixels.setup(legion)
-		cinema.shader=preload("res://skirmish/pixel/cinema.gdshader")
-		cinema.render_priority=-100
-		if battle.gate:
-			details=preload("res://skirmish/pixel/pass_details.gd").new()
-			details.setup(self)
-	pixels.switch(not pixels.active)
-	if details:
-		details.visible=pixels.active
-		fort_sign.text="内关" if pixels.active else War.SITES[battle.clash.at][0]
-		ground_material.set_shader_parameter("pass_road",pixels.active)
+	legion.setup(world,battle,noise,pixels)
+	pixels.scatter(world)
+	if battle.gate:
+		details=preload("res://skirmish/pixel/pass_details.gd").new()
+		details.setup(self)
+		fort_sign.text="内关"
+		ground_material.set_shader_parameter("pass_road",true)
 	if barrier:
-		barrier.material.set_shader_parameter("full_scale",pixels.active)
-	overlay.material_override=cinema if pixels.active else outline
-	if detail:
-		distance=5.6 if pixels.active else 2.48
+		barrier.material.set_shader_parameter("full_scale",true)
 	update(1)
 
 func reset_camera():
@@ -142,13 +124,9 @@ func close_camera():
 	angle=19.0
 	turn=-0.28
 	if barrier and lane in [-1,1]:
-		turn=-1.02
-		distance=16.8
-		angle=16.0
-		if pixel_mode():
-			turn=-0.54
-			distance=26.0
-			angle=28.0
+		turn=-0.54
+		distance=26.0
+		angle=28.0
 
 func hero_camera():
 	detail=false
@@ -156,13 +134,9 @@ func hero_camera():
 	near=true
 	tracking=true
 	distance=6.96 if portrait else 11.6
-	preset=0.695 if portrait else 0.535
-	if pixel_mode() and not portrait:
-		preset=0.19
+	preset=0.695 if portrait else 0.19
 	turn=preset
-	angle=6.0 if portrait else 10.0
-	if pixel_mode() and not portrait:
-		angle=14.0
+	angle=6.0 if portrait else 14.0
 
 func detail_camera():
 	if detail:
@@ -173,7 +147,7 @@ func detail_camera():
 	tracking=true
 	detail=true
 	portrait=true
-	distance=5.6 if pixel_mode() else 2.48
+	distance=5.6
 	preset=0.76
 	turn=preset
 	angle=5.0
@@ -181,7 +155,7 @@ func detail_camera():
 func zoom(factor):
 	var closest=5.6 if tracking else 7.5
 	if detail:
-		closest=4.25 if pixel_mode() else 1.55
+		closest=4.25
 	distance=clampf(distance*factor,closest,66.0)
 
 func update(dt):
@@ -190,12 +164,7 @@ func update(dt):
 	legion.update()
 	var general=legion.riders[battle.player]
 	if tracking and general!=null and general.visible:
-		var offset=Vector3(0.481,2.403,0) if portrait else Vector3(0.685,2.172,0)
-		var p=general.position+offset
-		if pixel_mode():
-			p=general.position+Vector3(0.0 if detail else 0.46,1.91,0)
-		elif detail:
-			p=general.seat.global_transform*Vector3(0,1.411,0.323)
+		var p=general.position+Vector3(0.0 if detail else 0.46,1.91,0)
 		focus=focus.lerp(p,1.0-exp(-dt*14.0))
 	elif near:
 		tracking=false
@@ -216,23 +185,29 @@ func update(dt):
 		var blend=smoothstep(2.4,3.3+reach*0.64,absf(focus.x))
 		# Keep the face in profile for inspection. The wide shot looks along
 		# the passage as the leaves open. Right-drag still offsets either shot.
-		var side=0.0
-		if pixel_mode():
-			# Leave space for the whole sprite, including the blade. Once the
-			# doors open, look through the passage along its unobstructed axis.
-			side=-0.54
-			if not door.hp:
-				side=lerpf(side,-1.52,smoothstep(0.0,0.89,battle.clock-door.breached))
-		elif not detail and not door.hp:
-			side=-1.31*smoothstep(0.0,0.89,battle.clock-door.breached)
+		var side=-0.54
+		if not door.hp:
+			# The inspection shot looks back along the open arch. The wider
+			# follow shot stays behind the rider while the army crosses.
+			var through=1.52 if detail else -1.52
+			side=lerpf(side,through,smoothstep(0.0,0.89,battle.clock-door.breached))
 		yaw=turn+(side-preset)*(1.-maxf(blend,smoothstep(6.1,8.7,absf(focus.z))))
 	lens.position=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))*distance
 	lens.look_at(focus)
-	if pixel_mode() and tracking:
+	if tracking:
 		var to_camera=(lens.position-general.position).normalized()
 		var to_flag=(general.staff.position-general.position).normalized()
 		general.staff.visible=to_camera.dot(to_flag)<0.77
-		# The nearer cavalry can run directly between the subject and lens.
+		# Other commanders can fill the whole frame in the open arch.
+		# Legion restores their visibility before each camera update.
+		for other in legion.riders+legion.deputies.values():
+			if not other or other==general or not other.visible:
+				continue
+			var center=other.position+Vector3.UP*1.8-lens.position
+			var ahead=-center.dot(lens.basis.z)
+			if ahead>0.0 and ahead<distance-0.2 and absf(center.dot(lens.basis.x))<2.1:
+				other.visible=false
+				other.staff.visible=false
 		# Legion restores visibility for every live banner on the next update.
 		for flag in legion.flags:
 			var offset=flag.position+Vector3.UP*2.3-lens.position
@@ -240,12 +215,8 @@ func update(dt):
 			if depth>0.0 and depth<distance-1.0 and absf(offset.dot(lens.basis.x))<2.4:
 				flag.visible=false
 	var subject=Vector4(focus.x,focus.y,focus.z,1.0) if tracking else Vector4.ZERO
-	if pixel_mode():
-		pixels.focus(battle.clock+(0. if battle.result else battle.carry),subject)
-		cinema.set_shader_parameter("distance_to_focus",distance)
-	else:
-		for mat in legion.kits:
-			mat.set_shader_parameter("subject",subject)
+	pixels.focus(battle.clock+(0. if battle.result else battle.carry),subject)
+	cinema.set_shader_parameter("distance_to_focus",distance)
 
 func landscape(panorama):
 	var kind=battle.clash.kind

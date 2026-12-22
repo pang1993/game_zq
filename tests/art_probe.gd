@@ -15,7 +15,7 @@ func run():
 	await process_frame
 	await key(KEY_B)
 	var f=board.combat
-	check(f.stage.lens.get_child(0).material_override.render_priority<0,"ink precedes translucent effects")
+	check(f.stage.lens.get_child(0).material_override.render_priority<0,"cinema precedes translucent effects")
 	await snap(tag+"-deploy")
 	f.stage.close_camera()
 	f.stage.update(1)
@@ -32,7 +32,7 @@ func run():
 	f.sim.cast(0,1)
 	f.sim.advance(2.1)
 	f.stage.update(1)
-	check(f.stage.legion.effects.markers[1].visible,"skill visible with ink")
+	check(f.stage.legion.effects.markers[1].visible,"skill visible with cinema")
 	await snap(tag+"-rush")
 	await key(KEY_H)
 	await key(KEY_ESCAPE)

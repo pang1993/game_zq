@@ -22,7 +22,7 @@ for t in corps campaign jingzhou siege front works rations skirmish tactics gate
     suite "$t" --headless
 done
 if [ "${1:-}" = "--ui" ]; then
-    for t in corps_ui campaign_ui jingzhou_ui gate_ui legion gorge harbour_ui works_ui front_ui rations_ui personnel_ui plans_ui logistics_ui guanyu jiangling pixel siege_ui drill skirmish_ui; do
+    for t in corps_ui campaign_ui jingzhou_ui gate_ui legion gorge sites_ui harbour_ui works_ui front_ui rations_ui personnel_ui plans_ui logistics_ui guanyu jiangling pixel siege_ui drill skirmish_ui; do
         suite "$t"
     done
 fi

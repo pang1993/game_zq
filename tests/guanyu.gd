@@ -6,11 +6,8 @@ func run():
 	root.add_child(board)
 	await process_frame
 	await key(KEY_B)
-	# This suite exercises the articulated mount, including the reins.
-	await key(KEY_X)
 	var f=board.combat
 	var stage=f.stage
-	check(not stage.pixel_mode(),"3D rider selected")
 	var general=stage.legion.riders[0]
 	await key(KEY_H)
 	await key(KEY_Z)
@@ -24,13 +21,14 @@ func run():
 	stage.update(1)
 	check(stage.portrait and not stage.detail,"return to full rider")
 	await snap("guan-stand")
-	var hip=general.seat.transform*general.HIP
+	var mat=general.sprite.material_override
 	for moment in [0.55,1.15,2.5,3.64,4.6]:
 		f.sim.advance(moment-f.sim.clock)
 		stage.update(1)
-		check((general.seat.transform*general.HIP).distance_to(hip)<0.0001,"hips stay in saddle")
-		for strap in general.reins:
-			check((strap.back().transform*Vector3.BACK).distance_to(general.seat.transform*general.HAND)<0.0001,"rein reaches hand")
+		var pose=mat.get_shader_parameter("rider_pose")
+		check(general.sprite.mesh is QuadMesh and general.sprite.visible,"single mounted sprite")
+		check(is_equal_approx(pose.w,general.stride),"gallop follows model travel")
+		check(mat.get_shader_parameter("kit")==5,"correct hero sheet")
 		if moment>3.5:
 			check(stage.lens.position.x< -1.35,"tower cannot sit between camera and rider")
 			check(absf(general.position.z)<2.65,"mounted file aligns with door opening")
@@ -59,6 +57,11 @@ func run():
 	stage.update(1)
 	check(stage.lens.position.x>general.position.x,"detail returns to face")
 	await snap("guan-after")
+	var defender=stage.legion.riders[1]
+	check(general.visible and not defender.visible and not defender.staff.visible,"clear sightline in the arch")
+	await key(KEY_F)
+	stage.update(1)
+	check(defender.visible and defender.staff.visible,"restore rider and standard for wide shot")
 	await key(KEY_H)
 	await key(KEY_B)
 	var defense=board.combat.stage

@@ -21,11 +21,7 @@ const SOURCE=["troops","troops","troops","troops","aux","hero","aux"]
 const SCALE=[1.65/280,1.65/285,1.65/285,2.52/260,2.52/413,3.56/345,3.46/403]
 const Patterns=preload("res://skirmish/terrain/patterns.gd")
 var materials=[]
-var batches=[]
-var officers=[]
 var quad=QuadMesh.new()
-var active=false
-var dust=MultiMeshInstance3D.new()
 
 func material(kit,faction,leader=false):
 	var mat=ShaderMaterial.new()
@@ -49,31 +45,17 @@ func material(kit,faction,leader=false):
 	materials.append(mat)
 	return mat
 
-func setup(legion):
-	# Both styles reuse the live MultiMesh transforms and combat events.
-	for team in 2:
-		var faction=legion.sim.clash.sides[team]
-		for kit in 5:
-			var mat=material(kit,faction)
-			for lane in 3:
-				bind_batch(legion.nodes[legion.groups[team*3+lane][kit]],mat)
-			if kit==1:
-				bind_batch(legion.nodes[legion.fallen[team]],mat)
-		var mounted=[legion.riders[team]]
-		for idx in legion.deputies:
-			if idx/3==team:
-				mounted.append(legion.deputies[idx])
-		for general in mounted:
-			if general==null:
-				continue
-			var sprite=MeshInstance3D.new()
-			sprite.mesh=quad
-			var kit={0:5,6:6}.get(general.officer,3)
-			sprite.material_override=material(kit,faction,true)
-			sprite.extra_cull_margin=4
-			general.add_child(sprite)
-			general.sprite=sprite
-			officers.append(general)
+func mount(general,faction):
+	var sprite=MeshInstance3D.new()
+	sprite.mesh=quad
+	var kit={0:5,6:6}.get(general.officer,3)
+	sprite.material_override=material(kit,faction,true)
+	sprite.extra_cull_margin=4
+	general.add_child(sprite)
+	return sprite
+
+func scatter(world):
+	var dust=MultiMeshInstance3D.new()
 	# A single batch of sunlit dust in the volume around the gate.
 	var motes=MultiMesh.new()
 	motes.transform_format=MultiMesh.TRANSFORM_3D
@@ -88,22 +70,7 @@ func setup(legion):
 	dust.material_override=ShaderMaterial.new()
 	dust.material_override.shader=preload("res://skirmish/pixel/dust.gdshader")
 	dust.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	legion.world.add_child(dust)
-
-func bind_batch(node,mat):
-	batches.append([node,node.multimesh.mesh,node.material_override,mat])
-
-func switch(enabled):
-	active=enabled
-	dust.visible=enabled
-	for pair in batches:
-		var node=pair[0]
-		node.multimesh.mesh=quad if enabled else pair[1]
-		node.material_override=pair[3] if enabled else pair[2]
-		node.extra_cull_margin=3 if enabled else 0
-	for general in officers:
-		for child in general.get_children():
-			child.visible=enabled if child==general.sprite else not enabled
+	world.add_child(dust)
 
 func focus(clock,subject):
 	for mat in materials:

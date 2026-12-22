@@ -1,4 +1,4 @@
-# 荆州风云 V0.7.6 · 据点与军团
+# 荆州风云 V0.7.7 · 像素军团与据点近景
 
 在夔门至江陵的 3D 地图上，选择刘备、孙权或曹操，从麾下四将起步，招募当地人才，统一沿江九处据点。战局与峡江巡游共用一张地图。山川取自现代地形，城关、港口与三方部署按玩法设计，详见[地理来源](gorge/SOURCES.md)。
 
@@ -6,7 +6,7 @@
 
 ![三将编队与独立带兵](previews/formation-v076.png)
 
-**第一次玩**　按 **N** 打开刘备军的新手引导，点「试拟首令」检查攻关兵力，按回车发兵。按 **K** 打开整备、目标和史册。正式战场默认采用 3D 山川城关和像素人物，按 **X** 可切换人物表现。
+**第一次玩**　按 **N** 打开刘备军的新手引导，点「试拟首令」检查攻关兵力，按回车发兵。按 **K** 打开整备、目标和史册。战役、演武和大地图行军统一使用像素人物，山川、建筑、船车和旗帜保留 3D。
 
 **连续攻防**　运行 `godot --path . -- --counter` 直接进入[当阳反击战](#当阳连续攻防)。周瑜刚刚攻克当阳，城门已破，曹仁还有 13.9 小时抵达。此入口使用标准难度的新战局，可继续统一荆州。
 
@@ -24,11 +24,15 @@
 
 [观看 12.8 秒南津关实机演示](previews/nanjin-autumn.mp4)　关羽骑赤兔冲锋，镜头切到两翼交锋，再跟随中军破门。马步按移动距离循环播放八帧，前后蹄落地时分别扬尘。关楼加了瓦脊、木梁和石砌墙角，门前的石板路过渡到两侧的草地和车辙。
 
-**看主将**　演武布阵时按 **G** 跟拍、**H** 收起界面，也可运行 `godot --path . -- --hd2d` 直接进入这个视角。按 **Z** 细看，右键拖动绕看，滚轮调远近。按 **空格** 开战或暂停，**C** 看阵线，**F** 回到全景。按 **X** 在像素和原 3D 画风之间切换，保留当前战况。布阵时再按 **B** 可换到程普一侧。
+**看主将**　演武布阵时按 **G** 跟拍、**H** 收起界面，也可运行 `godot --path . -- --hd2d` 直接进入这个视角。按 **Z** 细看，右键拖动绕看，滚轮调远近。按 **空格** 开战或暂停，**C** 看阵线，**F** 回到全景。布阵时再按 **B** 可换到程普一侧。
 
 ![攻方中军与两翼](previews/pixel-close.png)
 
-正式战役和演武共用枪、盾、弓、轻骑和骑射五种像素形象。人物使用透明图集，关楼、地形和旗帜保留 3D，靠近时按景深虚化远近景物。现阶段主要采用左右侧视，关羽另有斜向和背面待机帧。关羽、程普使用专属形象，其他主将暂用放大的阵营骑兵，配合将旗区分。刘、孙、曹三军分别使用绿、红、蓝色。按 **X** 可查看[立体主将](previews/guanyu-detail.png)和原有士兵模型。
+正式战役和演武共用枪、盾、弓、轻骑和骑射五种像素形象。人物使用透明图集，关楼、地形和旗帜保留 3D，靠近时按景深虚化远近景物。现阶段主要采用左右侧视，关羽另有斜向和背面待机帧。关羽、程普使用专属形象，其他主将暂用放大的阵营骑兵，配合将旗区分。刘、孙、曹三军分别使用绿、红、蓝色。
+
+**九处据点**　在选势力页按 **P**，选中地名按 **C** 近观，按 **H** 隐藏界面。可看关楼巡兵、码头挑夫和城内行人。战役中还可以[跟随驿道上的行军队伍](previews/march-v077.png)。[逐处美术评估与改进顺序](ROADMAP.md#画面约定)
+
+![上排夔门、巫山港、巴东港，中排秭归、南津关、夷陵，下排枝江港、江陵、当阳](previews/sites-v077.png)
 
 **江陵秋市**　在选势力页按 **P** 进入峡江巡游，再按 **Z** 看南门渡口。按 **C** 回到江陵全城，**H** 切换界面，**F** 返回全图。战役主地图也可按 **Z**。直接运行 `godot --path . -- --jiangling` 可从隐藏界面的渡口近景开始。
 
@@ -40,7 +44,7 @@
 
 江陵城楼的屋脊、瓦当和斗拱会随城防扩建一同更新。城外秋林沿村落分布，芦苇和滩石沿水线铺开。白天挑夫和牛车穿过货栈，入夜后商贩收起果筐，城楼和部分民居的窗户亮起暖光。战役暂停时行人停步，巡游时可以自由观察。牛车、货船和摊位只表现市井活动，实际粮运仍以调度面板为准。演示加快了昼夜变化，行人保持正常速度。
 
-以上均为 Godot 实机截图。V0.7.6 存档格式为第八版，会迁移旧档。请使用新版继续进度。
+以上均为 Godot 实机截图。V0.7.7 存档格式为第八版，会迁移旧档。请使用新版继续进度。
 
 [自动补给](#自动补给计划) · [驻军与断粮](#驻军与断粮) · [运粮与截粮](#粮草调度) · [武将任用](#武将任用) · [城池内政](#城池内政) · [当阳救援试玩](#当阳救援) · [开发路线与远景](ROADMAP.md) · [第一仗怎么打](#3d-战场) · [游戏测试](#游戏测试)
 
@@ -252,7 +256,7 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 
 [前线军情](previews/intel-v056.png) · [地图预警](previews/warning-v056.png) · [驰援军令](previews/urgent-v056.png)
 
-## 3D 战场
+## 立体战场与像素军团
 
 ### 直接试玩南津关
 
@@ -269,17 +273,15 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 - 每路独立轮换。按 **V** 补充空位并提振士气，每次间隔 8 秒。前排减至上限的一半或更少时自动补位，前排全灭时可紧急补位。破门时各路也会尝试补位。已经溃退的队伍不能再轮换。
 - 若双方仍有部队在阵，75 秒内未破门则守方获胜。若一方已全线溃退，战斗立即结束。关门耐久只在本次交战内有效。
 
-[近观关门](previews/gate-close-v060.png) · [破门展开](previews/gate-breach-v060.png) · [守军快速战报](previews/gate-fast-v060.png) · [固定兵力对照](ROADMAP.md#南津关演武对照)
+[近观关门](previews/gate-v077.png) · [破门后主将特写](previews/breach-v077.png) · [固定兵力对照](ROADMAP.md#南津关演武对照)
 
 ### 战役中出兵
 
-想看南津关的骑将和步阵，选刘备，从秭归派关羽带 410 人攻南津关。点击「下令并随军」，在行军地图按 **3** 加速。抵达后自动停在布阵画面。按 **G** 跟随关羽，再按 **G** 切到低角度特写。按 **H** 隐藏界面，再按 **空格** 开战。冲锋时可用空格暂停，按住右键转动镜头，滚轮拉近看肩甲、马具和旗帜。
+想看南津关的骑将和步阵，选刘备，从秭归派关羽带 410 人攻南津关。点击「下令并随军」，在行军地图按 **3** 加速。抵达后自动停在布阵画面。按 **G** 跟随关羽，再按 **G** 切到低角度特写。按 **H** 隐藏界面，再按 **空格** 开战。冲锋时可用空格暂停，按住右键转动镜头，滚轮拉近看像素骑将和将旗。
 
-[关羽特写](previews/portrait-v055.png) · [关羽随军](previews/ride-v054.png) · [主将视角](previews/general-v054.png) · [两军接阵](previews/generals-v055.png)
+[随军冲锋](previews/pixel-charge.png) · [两翼交锋](previews/pixel-close.png)
 
 再按 **H** 恢复界面，按 **F** 看全景。我军始终在左。试着让北翼齐射、中军突击、南翼坚守。守军会调整战术，可随时暂停改令。
-
-[关前布阵](previews/gate-v060.png) · [驿道遭遇](previews/road-v054.png) · [当阳城下](previews/city-v054.png) · [港口战场](previews/port-v054.png) · [战报](previews/report-v055.png)
 
 | 操作 | 效果 |
 | --- | --- |
@@ -295,13 +297,12 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 | C / F | 近观所选一路或恢复全景。右键转动视角，滚轮缩放 |
 | Z | 细看主将，再按返回全身特写。布阵、战斗或暂停中均可使用，有将领时生效 |
 | G | 跟随我方主将，继续按可在跟拍与低角度特写之间切换。无将驻守时不可用 |
-| X | 在正式战斗与演武的布阵、交战或暂停中切换像素与 3D 人物 |
 | H | 隐藏或恢复战斗界面。隐藏时也可按 Esc 恢复 |
 | M | 切换战场音效，本次启动内有效 |
 
 ### 兵种与将技
 
-北翼为弓手，射程更远，齐射更快。中军为枪盾兵，坚守时承受的近战伤害更低，能阻挡骑兵。南翼为轻骑兵，机动快，也可骑射。三路均可切换军令，兵种按翼固定。我军开局北翼齐射，中军和南翼突击。守南津关时中军默认坚守。
+默认混编时，北翼为弓手，射程更远，齐射更快。中军为枪盾兵，坚守时承受的近战伤害更低，能阻挡骑兵。南翼为轻骑兵，机动快，也可骑射。三路均可切换军令，战役中可在出发前为各将选择兵种，开战后固定。我军开局北翼齐射，中军和南翼突击。守南津关时中军默认坚守。
 
 | 主将 | 将技 | 冷却 | 使用时机 |
 | --- | --- | --- | --- |
@@ -335,7 +336,7 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 
 ### 游戏测试
 
-运行 `sh tests/regression.sh` 执行 15 组模拟，`sh tests/regression.sh --ui` 追加 19 组窗口测试。脚本检查脚本报错、退出码和每组的结束标记。
+运行 `sh tests/regression.sh` 执行 15 组模拟，`sh tests/regression.sh --ui` 追加 20 组窗口测试。脚本检查脚本报错、退出码和每组的结束标记。
 
 - [军团模拟](tests/corps.gd)覆盖九处据点、三将分配、行军改令、会战、战前读档和电脑合击。[窗口测试](tests/corps_ui.gd)验证从任命到战后结算的操作路径。
 - `godot --headless --path . --script tests/campaign.gd` 验证四种修门进度、连续攻防、伤兵与溃兵、疲劳、难度、存档迁移和电脑决策。
@@ -344,9 +345,9 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 - `godot --headless --path . --script tests/siege.gd` 检查城防等级、四套军令、城下损失、粮耗、撤退读档和电脑调兵。
 - `godot --path . --script tests/siege_ui.gd` 检查演武换边、冲车显示、军令锁定、战报和战役结算。
 
-- `godot --path . --script tests/pixel.gd` 检查像素演武、切换画风、步幅与暂停、冲锋和蓄力、破门跟拍和守方视角。截图位于 `/private/tmp/jz-px-*.png`。
+- `godot --path . --script tests/pixel.gd` 检查像素演武、旧快捷键已停用、步幅与暂停、冲锋和蓄力、破门跟拍和守方视角。截图位于 `/private/tmp/jz-px-*.png`。
 - `godot --path . --script tests/pixel_movie.gd --write-movie /private/tmp/jz-pass.avi --fixed-fps 30 --disable-vsync` 录制一场演武的开场至破门片段，采用游戏内指令和实时渲染，按固定帧率输出。
-- `godot --path . --script tests/guanyu.gd` 检查骑姿、缰绳连接、攻关时的镜头、破门和换边细看。截图位于 `/private/tmp/jz-guan-*.png`。
+- `godot --path . --script tests/guanyu.gd` 检查骑将图集、步幅、攻关时的镜头、破门和换边细看。截图位于 `/private/tmp/jz-guan-*.png`。
 - `godot --path . --script tests/art_probe.gd -- --tag=paint` 采集布阵、中军、主将、突阵、江陵、平原和大地图七个视角，文件位于 `/private/tmp/jz-paint-*.png`。
 - `godot --headless --path . --script tests/harbour.gd` 验证四种接援方案、午夜口粮、军令次序、返航存档和电脑防守。
 - `godot --path . --script tests/harbour_ui.gd` 验证枝江港试玩入口、发令、护粮调拨、在途跟踪和原有驿道拦截。
@@ -367,11 +368,12 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 - `godot --path . --script tests/front_ui.gd` 验证多路预警与定位、四倍速暂停、援军筛选、拦截军令和实际入战兵力。
 - `godot --headless --path . --script tests/tactics.gd` 对照野战三种打法，验证兵种、技能、冷却、反制及无将驻守。
 - `godot --path . --script tests/drill.gd` 验证演武换边、鼠标与键盘下令、技能特效、重试和不写存档。
-- `godot --path . --script tests/legion.gd` 检查山坡树根、地表贴图、二十将的武器与旗号、主将跟拍与特写、步阵、火光、战损动画、混音、暂停、静音和无将驻守。
+- `godot --path . --script tests/legion.gd` 检查山坡树根、地表贴图、二十将的像素形象与旗号、主将跟拍与特写、步阵、火光、战损动画、混音、暂停、静音和无将驻守。
 - `godot --headless --path . --script tests/skirmish.gd` 检查相向遭遇、同一时刻多军抵达、战场存档、撤退、士气、战损、胜负和粮草转移。
 - `godot --path . --script tests/skirmish_ui.gd` 检查驿道、城防、港口三类战场和对岸林木位置，验证撤军、快速结算与战斗中读档。
 - `godot --headless --path . --script tests/jingzhou.gd` 检查路线、调将运粮、在途存档、攻防及三方统一。
 - `godot --path . --script tests/jingzhou_ui.gd` 检查启动、选主、随军、读档、调将、重开及退出确认。测试使用临时存档。
 - `godot --path . --script tests/jiangling.gd` 检查渡口与全城视角、人物落脚与阴影、晨雾、灯光、时段切换、船体离岸、夜间收摊及战役暂停。
 - `godot --path . --script tests/jiangling_movie.gd --write-movie /private/tmp/jz-quay.avi --fixed-fps 30 --disable-vsync` 录制江陵秋市日夜变化。若窗口被遮挡时丢帧，可用 `godot --path . --script tests/jiangling_movie.gd --disable-render-loop --fixed-fps 30 --disable-vsync -- --frames` 把 405 帧导出到控制台打印的临时目录。
+- `godot --path . --script tests/sites_ui.gd` 验证九处据点取景、像素守军和行军，生成临时目录下的 `jingzhou-site-0.png` 至 `jingzhou-site-8.png` 及合图 `jingzhou-sites.png`。
 - `godot --path . --script tests/gorge.gd` 检查九处近景、城墙与河道间距、地名位置、倒影对齐、巡游过港和返回开局。

@@ -252,7 +252,10 @@ func wharf(i):
 			house(Vector3(x,0.128,-0.142),0.827,TILE)
 		pavilion(Vector3(1.439,0.095,-0.148),0.91,2,SLATE)
 		for j in 7:
-			box(Vector3(-1.69+j*0.294,0.19,0.32),Vector3(0.235,0.212,0.229),Color("af6d36"))
+			var load_at=Vector3(-1.454+j*.272,.189,.225)
+			box(load_at,Vector3(.22,.19,.16),Color("af6d36"))
+			for dx in [-.067,.067]:
+				box(load_at+Vector3.RIGHT*dx,Vector3(.017,.196,.165),TIMBER)
 	for x in [-1.62,-0.14,1.46]:
 		var end=1.207 if x<0 else 1.33
 		if x< -1.0:

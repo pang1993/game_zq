@@ -3,7 +3,6 @@ extends RefCounted
 const Geo=preload("res://gorge/geometry.gd")
 const War=preload("res://jingzhou/war.gd")
 const Art=preload("res://skirmish/armour.gd")
-const Cavalry=preload("res://skirmish/cavalry.gd")
 const Rider=preload("res://skirmish/rider.gd")
 const BRASS=Color("d9ad5b")
 const FILES=8
@@ -11,7 +10,6 @@ const CAP=72
 var world
 var sim
 var groups=[]
-var nodes={}
 var flags=[]
 var riders=[]
 var deputies={}
@@ -20,7 +18,6 @@ var casualties=[]
 var counts=[0,0,0,0,0,0]
 var previous=[]
 var arrows
-var kits=[]
 var effects=preload("res://skirmish/effects.gd").new()
 
 static func banner(parent,p,dye,k):
@@ -62,10 +59,11 @@ func batch(mesh,material,cap):
 	node.multimesh=m
 	node.material_override=material
 	world.add_child(node)
-	nodes[m]=node
+	if mesh is QuadMesh:
+		node.extra_cull_margin=3
 	return m
 
-func setup(stage,battle,noise):
+func setup(stage,battle,noise,pixels):
 	world=stage
 	sim=battle
 	effects.setup(stage,sim,noise)
@@ -78,25 +76,18 @@ func setup(stage,battle,noise):
 	material.vertex_color_is_srgb=true
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	arrows=batch(arrow.mesh(),material,144)
-	for kit in 5:
-		var m=ShaderMaterial.new()
-		m.shader=preload("res://skirmish/infantry.gdshader")
-		m.set_shader_parameter("kit",kit)
-		m.set_shader_parameter("weave",Art.Patterns.texture("alluvium"))
-		kits.append(m)
 	for team in 2:
-		var dye=War.COLOR[sim.clash.sides[team]].lightened(0.064)
-		var meshes=[]
-		for kit in 3:
-			meshes.append(Art.new().infantry(dye,kit))
-		meshes.append(Cavalry.new().mounted(dye,false))
-		meshes.append(Cavalry.new().mounted(dye,true))
-		fallen.append(batch(meshes[1],kits[1],26))
+		var faction=sim.clash.sides[team]
+		var dye=War.COLOR[faction].lightened(0.064)
+		var kits=[]
+		for kit in 5:
+			kits.append(pixels.material(kit,faction))
+		fallen.append(batch(pixels.quad,kits[1],26))
 		casualties.append([])
 		for lane in 3:
 			var line=[]
 			for kit in 5:
-				line.append(batch(meshes[kit],kits[kit],20 if kit>=3 else CAP))
+				line.append(batch(pixels.quad,kits[kit],20 if kit>=3 else CAP))
 			groups.append(line)
 			previous.append([])
 			var flag=banner(world,Vector3(0,0,lane),dye,0.937)
@@ -107,7 +98,7 @@ func setup(stage,battle,noise):
 		if hero>=0:
 			rider=Rider.new()
 			world.add_child(rider)
-			rider.setup(hero,sim.clash.sides[team],team==sim.player)
+			rider.setup(hero,faction,team==sim.player,pixels)
 		riders.append(rider)
 		for lane in [0,2]:
 			var idx=3*team+lane
@@ -115,7 +106,7 @@ func setup(stage,battle,noise):
 			if id>=0 and id!=hero:
 				var deputy=Rider.new()
 				world.add_child(deputy)
-				deputy.setup(id,sim.clash.sides[team],team==sim.player)
+				deputy.setup(id,faction,team==sim.player,pixels)
 				deputies[idx]=deputy
 
 func update():
@@ -123,8 +114,6 @@ func update():
 	if sim.result:
 		t=sim.clock
 	effects.begin(t)
-	for mat in kits:
-		mat.set_shader_parameter("clock",t)
 	for id in 6:
 		place(id,t)
 	for team in 2:

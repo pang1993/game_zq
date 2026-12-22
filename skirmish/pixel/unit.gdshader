@@ -8,6 +8,7 @@ uniform float scale_px;
 uniform int kit;
 uniform int faction;
 uniform bool leader;
+uniform bool march=false;
 uniform float clock;
 uniform vec4 subject;
 uniform vec4 rider_pose;
@@ -20,6 +21,7 @@ void vertex(){
 	bool officer=leader;
 	vec4 pose=officer ? rider_pose : INSTANCE_CUSTOM;
 	vec3 origin=MODEL_MATRIX[3].xyz;
+	if(march) pose=vec4(1.,0.,0.,fract(float(INSTANCE_ID)*.117+.41));
 	vec3 right=MAIN_CAM_INV_VIEW_MATRIX[0].xyz;
 	vec3 forward=normalize(MODEL_MATRIX[2].xyz);
 	float side=dot(forward,right);

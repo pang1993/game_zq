@@ -10,10 +10,8 @@ func run():
 	board.paused=false
 	await enter()
 	var f=board.combat
-	check(f.stage.pixel_mode(),"campaign uses pixel infantry by default")
-	# This suite checks the articulated mount and cloth animation.
-	await key(KEY_X)
-	check(not f.stage.pixel_mode(),"inspect skeletal rig")
+	for line in f.stage.legion.groups:
+		check(line.all(func(batch):return batch.mesh is QuadMesh),"entire formation uses sprite sheets")
 	var field=f.stage
 	var legion=field.legion
 	var fx=legion.effects
@@ -24,7 +22,7 @@ func run():
 	check(models>252 and models<=432,"increased visible ranks")
 	check(legion.riders[0].officer==0 and legion.riders[1].officer==6,"mounted commanders")
 	check(legion.riders[0].flag.text=="关" and legion.riders[1].flag.text=="程","personal banners")
-	check(legion.riders[0].hoofs.size()==4 and fx.fires.size()==2,"animated horses and braziers")
+	check(legion.riders[0].sprite.mesh is QuadMesh and fx.fires.size()==2,"animated horses and braziers")
 	check(f.hud and f.hits.size()>10,"battle HUD defaults on")
 	var scenery=field.terrain.forest
 	check(scenery.boughs.size()==2 and scenery.population>500,"mixed forest")
@@ -50,7 +48,7 @@ func run():
 	check(field.lens.unproject_position(legion.riders[0].global_position+Vector3.UP*2).distance_to(Vector2(720,450))<160,"camera framing")
 	await key(KEY_H)
 	check(not f.hud and f.hits.is_empty(),"cinematic mode")
-	var initial=legion.riders[0].hoofs[0][2].position
+	var initial=legion.riders[0].stride
 	var before=legion.riders[0].position
 	await key(KEY_SPACE)
 	await key(KEY_R)
@@ -60,8 +58,8 @@ func run():
 		peak=maxf(peak,AudioServer.get_bus_peak_volume_left_db(0,0))
 	await key(KEY_SPACE)
 	check(f.phase=="paused" and mix.frozen,"pause sound and motion")
-	check(legion.riders[0].hoofs[0][2].position!=initial and legion.riders[0].position.x>before.x,"ride with advancing center")
-	check(legion.riders[0].cloth.get_shader_parameter("gallop")>0.8,"streaming cape")
+	check(legion.riders[0].stride!=initial and legion.riders[0].position.x>before.x,"ride with advancing center")
+	check(legion.riders[0].sprite.material_override.get_shader_parameter("rider_pose").x>0.8,"mounted animation")
 	check(fx.cloud.visible_instance_count>14,"dust on march")
 	await snap("ride")
 	var frozen_position=legion.riders[0].position
@@ -125,8 +123,8 @@ func run():
 	for h in board.War.HERO.size():
 		var officer=preload("res://skirmish/rider.gd").new()
 		board.view.world.add_child(officer)
-		officer.setup(h,h/4 if h<board.War.People.RETAINERS else h%3,true)
-		check(officer.weapon.mesh.get_surface_count()==1 and officer.flag.text.begins_with(board.War.HERO[h].name.left(1)),"officer "+str(h))
+		officer.setup(h,h/4 if h<board.War.People.RETAINERS else h%3,true,board.life.pixels)
+		check(officer.sprite.mesh is QuadMesh and officer.get_child_count()==1 and officer.flag.text.begins_with(board.War.HERO[h].name.left(1)),"officer "+str(h))
 		officer.staff.queue_free()
 		officer.queue_free()
 	print("Legion UI ",models," models, ",errors," failed, checks ",self.count)

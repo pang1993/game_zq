@@ -65,7 +65,7 @@ func run():
 	w.advance(64*w.TICK)
 	board.update_world(0)
 	var riders=board.life.units[4].riders.multimesh
-	check(riders.use_colors and riders.get_instance_color(0)==Color.WHITE,"preserve armor and horse vertex colors")
+	check(riders.mesh is QuadMesh and board.life.units[4].riders.material_override.get_shader_parameter("kit")==3,"pixel cavalry on the road")
 	await snap("light-horse")
 	check(board.life.units[4].riders.multimesh.visible_instance_count==8,"mounted raiders")
 	w.advance(110*w.TICK)

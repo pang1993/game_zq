@@ -17,6 +17,7 @@ const RED=Color("b13522")
 const DECK=.866
 const STREET=.855
 var region
+var crowd_material
 var people=MultiMesh.new()
 var count=0
 var hull
@@ -113,6 +114,7 @@ func setup(view):
 	atlas.generate_mipmaps()
 	batch.material_override.set_shader_parameter("sheet",ImageTexture.create_from_image(atlas))
 	batch.material_override.set_shader_parameter("frames",PackedVector4Array(TILES))
+	crowd_material=batch.material_override
 	add_child(batch)
 	footing=MultiMeshInstance3D.new()
 	footing.multimesh=people
@@ -276,7 +278,10 @@ func trip(row,a,b,t,speed,k=1.0):
 func update(view,clock,daylight,hour):
 	var proximity=view.eye.distance_to(region.centers[SITE])
 	visible=view.distance<77. and proximity<52.
-	blend=(1.-smoothstep(25.,43.,view.distance))*(1.-smoothstep(8.,19.,proximity))
+	var nearest=proximity
+	for center in region.centers:
+		nearest=minf(nearest,view.eye.distance_to(center))
+	blend=(1.-smoothstep(25.,43.,view.distance))*(1.-smoothstep(8.,19.,nearest))
 	cinema.visible=blend>.001
 	# Concentrate the first shadow split on the nearby eaves and market.
 	view.light.directional_shadow_max_distance=lerpf(104.,maxf(31.,view.distance*1.94),blend)

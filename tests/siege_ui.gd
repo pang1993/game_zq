@@ -15,7 +15,7 @@ func run():
 	await click(439,159)
 	check(c.sim.siege.repair and c.instant.breached==20,"both sides rehearse")
 	await snap("siege-orders")
-	await key(KEY_X)
+	check(c.stage.legion.groups[1][1].mesh is QuadMesh,"siege uses pixel infantry")
 	await key(KEY_SPACE)
 	c.phase="paused"
 	c.sim.advance(14.2-c.sim.clock)

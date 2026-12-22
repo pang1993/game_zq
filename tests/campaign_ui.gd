@@ -60,11 +60,8 @@ func run():
 	w.advance(92*w.TICK)
 	board.resume_map(8)
 	var f=board.combat
-	check(f.sim.siege.hp==80 and f.stage.pixel_mode(),"campaign siege uses remaining wall and pixel troops")
+	check(f.sim.siege.hp==80 and f.stage.legion.riders[0].sprite.mesh is QuadMesh,"campaign siege uses remaining wall and pixel troops")
 	await snap("v06-defense")
-	await key(KEY_X)
-	check(not f.stage.pixel_mode(),"toggle rendering")
-	await key(KEY_X)
 	await click(1321,795)
 	check(f.phase=="report" and w.s.campaign.history.size()==2,"resolve second battle")
 	await snap("v06-report")

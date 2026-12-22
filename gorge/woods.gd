@@ -118,12 +118,26 @@ func place(parent,region,outskirts):
 		var p=garden[0]
 		plant(Vector2(p.x,p.z),p.y,garden[1],false,false)
 	gardens.clear()
+	# The detailed quay supplies its own orchards. Clear only overlaps after
+	# placement so the seeded layout of the other settlements stays stable.
+	var centre=region.centers[7]
+	for batch in batches.values():
+		for j in range(batch.size()-1,-1,-1):
+			var at=batch[j][0].origin
+			var delta=Vector2(at.x,at.z)-centre
+			if delta.length_squared()>225.:
+				continue
+			var p=delta.rotated(region.site_rotation(7))
+			if (absf(p.x)<6.2 and p.y>4.48 and p.y<7.95) or (absf(p.x)>=5.9 and absf(p.x)<11.15 and p.y>2.57 and p.y<6.76):
+				batch.remove_at(j)
 	full_meshes=[tree_mesh(false),tree_mesh(true)]
 	distant_meshes=[tree_mesh(false,true),tree_mesh(true,true)]
 	material.shader=preload("res://gorge/foliage.gdshader")
 	material.set_shader_parameter("grain",region.grain)
 	for key in batches:
 		var batch=batches[key]
+		if batch.is_empty():
+			continue
 		var trees=MultiMesh.new()
 		trees.transform_format=MultiMesh.TRANSFORM_3D
 		trees.use_colors=true

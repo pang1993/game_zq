@@ -3,6 +3,8 @@ extends RefCounted
 # Formation coordinates are the front rank's midpoint on the XZ plane.
 const Pass=preload("res://skirmish/pass.gd")
 var gate
+const Siege=preload("res://skirmish/siege.gd")
+var siege
 const STEP=0.05
 const LIMIT=75.0
 const CHARGE=0
@@ -74,6 +76,8 @@ func log_action(r,message):
 	special_log.append("%02d秒  %s"%[floori(clock),text])
 
 func blocked(side,choice):
+	if siege and siege.hp:
+		return "破城后可用"
 	var id=skill(side)
 	if id==-1 or result:
 		return "无主将"
@@ -200,6 +204,8 @@ func land(shot):
 func _init(data):
 	if Pass.applies(data):
 		gate=Pass.new()
+	if data.has("wall"):
+		siege=Siege.new(data)
 	generals=data.get("heroes",[-1,-1])
 	clash=data
 	player=data.player
@@ -218,6 +224,8 @@ func _init(data):
 				"ready":0.4+0.26*lane,"target":(1-side)*3+lane})
 			if gate:
 				gate.initialize(ranks.back())
+			elif siege and siege.ram and side==0 and lane==1:
+				ranks.back().position.x=-direction*14.8
 
 func deployed(r):
 	return r.men-r.get("reserve",0)
@@ -258,7 +266,7 @@ func order(lane,mode):
 			r.mode=mode
 
 func drum():
-	if clock<drum_ready or result:
+	if clock<drum_ready or result or (siege and siege.hp):
 		return
 	drum_ready=clock+24
 	drum_until=clock+6
@@ -282,7 +290,7 @@ func pick_target(r):
 	return best
 
 func think():
-	if clock<6.0+ai_turn*6.5:
+	if clock<(siege.breached if siege else 0.0)+6.0+ai_turn*6.5:
 		return
 	ai_turn+=1
 	for r in ranks:
@@ -411,6 +419,9 @@ func step():
 	if result:
 		return
 	clock=snappedf(clock+STEP,STEP)
+	if siege and siege.hp:
+		siege.advance(self)
+		return
 	observe()
 	think()
 	for shot in shots.duplicate():
@@ -438,6 +449,11 @@ func finish(winner,reason):
 	var left=[strength(0),strength(1)]
 	left[winner]=maxi(1,left[winner])
 	result={"winner":winner,"left":left,"reason":reason}
+	if siege:
+		siege.record(result)
+		result.elapsed=clock
+		if clock==0:
+			result.ram=false
 	if gate:
 		result.gate_hp=gate.hp
 		result.breached=gate.breached

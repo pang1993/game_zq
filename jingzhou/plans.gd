@@ -173,7 +173,7 @@ static func valid(data,routes,day):
 			var i=p.path[j]
 			if typeof(i)!=TYPE_INT or i<0 or i>=SITES.size() or p.path.find(i)!=j or (j and i not in routes.links[p.path[j-1]]):
 				return false
-		if typeof(p.cart)!=TYPE_INT or (p.cart and not data.armies.any(func(o):return o.id==p.cart and o.side==data.player and o.get("task")=="convoy" and o.path==p.path)):
+		if typeof(p.cart)!=TYPE_INT or (p.cart and not data.armies.any(func(o):return o.id==p.cart and o.side==data.player and o.get("task")=="convoy" and not o.get("escort",false) and o.path==p.path)):
 			return false
 	for a in data.plans:
 		if looped(data.plans,a,data.plans[a].to):

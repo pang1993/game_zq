@@ -29,6 +29,9 @@ var flank=1
 var last_time=-1.0
 var escort=-1
 var regrouping=false
+var sprite
+const STRIDE_LENGTH=2.18
+var stride=0.0
 
 func setup(h,side,player_side):
 	officer=h
@@ -331,6 +334,10 @@ func move(r,origin,facing,clock):
 		if regrouping:
 			var yaw=atan2(offset.x,offset.z)
 			facing=Basis(Vector3.UP,lerp_angle(rotation.y,yaw,1-exp(-dt*9)))
+	# Accumulate travel in both render modes. Pausing, changing cameras or
+	# toggling the sprite must not restart the stride or advance it twice.
+	if sprite and dt>0.0 and clock>0.0 and (regrouping or r.speed>0.0):
+		stride=fposmod(stride+position.distance_to(xz)/STRIDE_LENGTH,1.0)
 	transform=Transform3D(facing,xz)
 	var speed=1.0 if regrouping else minf(1.0,r.speed/3.55)
 	var t=clock*8.4
@@ -343,6 +350,17 @@ func move(r,origin,facing,clock):
 		windup=1-smoothstep(0,0.21,clock-r.impact)
 	var blow=sin(PI*clampf((clock-r.impact)/0.54,0,1))
 	var hurt=sin(PI*clampf((clock-r.hit)/0.36,0,1))
+	staff.position=position+facing*Vector3(0,0,-2.042)
+	staff.rotation.y=-0.12+sin(clock*2.4)*0.053
+	if sprite and sprite.visible:
+		var frame=0
+		if windup>0.1:
+			frame=3
+		if attack>0.08 or blow>0.08:
+			var elapsed=minf(clock-r.swing,clock-r.impact)
+			frame=3 if elapsed<0.1 else (4 if elapsed<0.22 else 5)
+		sprite.material_override.set_shader_parameter("rider_pose",Vector4(speed,frame,hurt,stride))
+		return
 	shoulder.rotation.x=-0.71*windup-0.23*attack-0.44*blow
 	forearm.rotation.x=-0.32*windup+0.16*attack+0.39*blow
 	shoulder.rotation.z=-0.16*windup-0.28*blow
@@ -358,8 +376,6 @@ func move(r,origin,facing,clock):
 	weapon.rotation.z=-0.072+0.113*sin(attack*PI)-0.37*blow-0.2*windup
 	cloth.set_shader_parameter("clock",clock)
 	cloth.set_shader_parameter("gallop",speed)
-	staff.position=position+facing*Vector3(0,0,-2.042)
-	staff.rotation.y=-0.12+sin(clock*2.4)*0.053
 	for j in 4:
 		var hind=j>=2
 		var s=1 if j%2 else -1

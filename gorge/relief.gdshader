@@ -7,6 +7,7 @@ uniform sampler2D roads : repeat_disable, filter_linear_mipmap;
 uniform vec2 road_extent;
 uniform bool show_routes;
 uniform float dawn=0.0;
+uniform vec4 south_gate;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 varying vec3 pos;
 varying vec3 face;
@@ -118,6 +119,12 @@ void fragment(){
 		vec3 water = channel(p,bank,broad,fine,glint,SCREEN_UV,view_dir);
 		color = mix(water,color,smoothstep(1.86-transition,1.86+transition,bank));
 	}
+	// Soft contact below the loading platform on the exposed bank.
+	vec2 delta = p-south_gate.xy;
+	vec2 quay = vec2(dot(delta,vec2(south_gate.z,-south_gate.w)),dot(delta,south_gate.wz));
+	vec2 edge_dist = abs(quay-vec2(-3.17,5.33))-vec2(2.51,0.81);
+	float cover = 1.0-smoothstep(-0.23,0.55,max(edge_dist.x,edge_dist.y));
+	color *= mix(vec3(1.0),vec3(0.43,0.52,0.57),cover*close);
 	float mist = air_depth(-VERTEX.z);
 	float valley = smoothstep(0.26,0.72,fb(p*vec2(0.009,0.025)-vec2(TIME*0.0014,0.0)))*exp(-pos.y*0.347);
 	color = mix(color,vec3(0.765,0.744,0.603),valley*(0.031+mist*0.406+0.39*dawn)*smoothstep(1.92,3.5,bank));

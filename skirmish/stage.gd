@@ -22,6 +22,13 @@ var portrait=false
 var detail=false
 var preset=0.0
 var noise
+var pixels
+var overlay=MeshInstance3D.new()
+var outline=ShaderMaterial.new()
+var cinema=ShaderMaterial.new()
+var details
+var ground_material
+var fort_sign
 
 func setup(sim,panorama):
 	battle=sim
@@ -54,11 +61,9 @@ func setup(sim,panorama):
 	env.fog_light_color=Color("edd8b2")
 	env.fog_density=0.00154
 	lens.environment=env
-	var overlay=MeshInstance3D.new()
 	var sheet=QuadMesh.new()
 	sheet.size=Vector2(2,2)
 	overlay.mesh=sheet
-	var outline=ShaderMaterial.new()
 	outline.shader=preload("res://skirmish/ink.gdshader")
 	# Ink only opaque geometry. Standards, sparks and skill rings draw afterwards.
 	outline.render_priority=-100
@@ -78,12 +83,33 @@ func setup(sim,panorama):
 	sunlight.shadow_normal_bias=0.72
 	world.add_child(sunlight)
 	landscape(panorama)
-	if sim.gate:
+	if sim.gate or sim.siege:
 		barrier=preload("res://skirmish/barrier.gd").new()
 		barrier.build(self)
 		reset_camera()
 	legion.setup(world,battle,noise)
 	update(0)
+
+func pixel_mode():
+	return pixels!=null and pixels.active
+
+func toggle_pixels():
+	if not pixels:
+		pixels=preload("res://skirmish/pixel/company.gd").new()
+		pixels.setup(legion)
+		cinema.shader=preload("res://skirmish/pixel/cinema.gdshader")
+		cinema.render_priority=-100
+		details=preload("res://skirmish/pixel/pass_details.gd").new()
+		details.setup(self)
+	pixels.switch(not pixels.active)
+	details.visible=pixels.active
+	fort_sign.text="内关" if pixels.active else War.SITES[battle.clash.at][0]
+	ground_material.set_shader_parameter("pass_road",pixels.active)
+	barrier.material.set_shader_parameter("full_scale",pixels.active)
+	overlay.material_override=cinema if pixels.active else outline
+	if detail:
+		distance=5.6 if pixels.active else 2.48
+	update(1)
 
 func reset_camera():
 	distance=52.0
@@ -94,8 +120,8 @@ func reset_camera():
 	portrait=false
 	detail=false
 	focus=Vector3(0,4.25,-0.6)
-	if battle.gate:
-		turn=-0.32
+	if battle.gate or battle.siege:
+		turn=(-0.52 if battle.player==0 else 0.52) if battle.siege else -0.32
 		distance=61
 		angle=31.5
 		focus=Vector3(0,2.25,0.8)
@@ -108,10 +134,14 @@ func close_camera():
 	distance=19.5
 	angle=19.0
 	turn=-0.28
-	if battle.gate and lane in [-1,1]:
+	if barrier and lane in [-1,1]:
 		turn=-1.02
 		distance=16.8
 		angle=16.0
+		if pixel_mode():
+			turn=-0.54
+			distance=26.0
+			angle=28.0
 
 func hero_camera():
 	detail=false
@@ -120,8 +150,12 @@ func hero_camera():
 	tracking=true
 	distance=6.96 if portrait else 11.6
 	preset=0.695 if portrait else 0.535
+	if pixel_mode() and not portrait:
+		preset=0.19
 	turn=preset
 	angle=6.0 if portrait else 10.0
+	if pixel_mode() and not portrait:
+		angle=14.0
 
 func detail_camera():
 	if detail:
@@ -132,13 +166,16 @@ func detail_camera():
 	tracking=true
 	detail=true
 	portrait=true
-	distance=2.48
+	distance=5.6 if pixel_mode() else 2.48
 	preset=0.76
 	turn=preset
 	angle=5.0
 
 func zoom(factor):
-	distance=clampf(distance*factor,1.55 if detail else (5.6 if tracking else 7.5),66.0)
+	var closest=5.6 if tracking else 7.5
+	if detail:
+		closest=4.25 if pixel_mode() else 1.55
+	distance=clampf(distance*factor,closest,66.0)
 
 func update(dt):
 	if barrier:
@@ -148,7 +185,9 @@ func update(dt):
 	if tracking and general!=null and general.visible:
 		var offset=Vector3(0.481,2.403,0) if portrait else Vector3(0.685,2.172,0)
 		var p=general.position+offset
-		if detail:
+		if pixel_mode():
+			p=general.position+Vector3(0.0 if detail else 0.46,1.91,0)
+		elif detail:
 			p=general.seat.global_transform*Vector3(0,1.411,0.323)
 		focus=focus.lerp(p,1.0-exp(-dt*14.0))
 	elif near:
@@ -165,25 +204,48 @@ func update(dt):
 	# Ease to a side view before the sightline passes through a gate tower.
 	# Preserve the requested angle so it returns as the commander moves away.
 	if tracking and barrier:
+		var door=battle.siege if battle.siege else battle.gate
 		var reach=distance*cos(pitch)
 		var blend=smoothstep(2.4,3.3+reach*0.64,absf(focus.x))
 		# Keep the face in profile for inspection. The wide shot looks along
 		# the passage as the leaves open. Right-drag still offsets either shot.
 		var side=0.0
-		if not detail and not battle.gate.hp:
-			side=-1.31*smoothstep(0.0,0.89,battle.clock-battle.gate.breached)
+		if pixel_mode():
+			# Leave space for the whole sprite, including the blade. Once the
+			# doors open, look through the passage along its unobstructed axis.
+			side=-0.54
+			if not door.hp:
+				side=lerpf(side,-1.52,smoothstep(0.0,0.89,battle.clock-door.breached))
+		elif not detail and not door.hp:
+			side=-1.31*smoothstep(0.0,0.89,battle.clock-door.breached)
 		yaw=turn+(side-preset)*(1.-maxf(blend,smoothstep(6.1,8.7,absf(focus.z))))
 	lens.position=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))*distance
 	lens.look_at(focus)
+	if pixel_mode() and tracking:
+		var to_camera=(lens.position-general.position).normalized()
+		var to_flag=(general.staff.position-general.position).normalized()
+		general.staff.visible=to_camera.dot(to_flag)<0.77
+		# The nearer cavalry can run directly between the subject and lens.
+		# Legion restores visibility for every live banner on the next update.
+		for flag in legion.flags:
+			var offset=flag.position+Vector3.UP*2.3-lens.position
+			var depth=-offset.dot(lens.basis.z)
+			if depth>0.0 and depth<distance-1.0 and absf(offset.dot(lens.basis.x))<2.4:
+				flag.visible=false
 	var subject=Vector4(focus.x,focus.y,focus.z,1.0) if tracking else Vector4.ZERO
-	for mat in legion.kits:
-		mat.set_shader_parameter("subject",subject)
+	if pixel_mode():
+		pixels.focus(battle.clock+(0. if battle.result else battle.carry),subject)
+		cinema.set_shader_parameter("distance_to_focus",distance)
+	else:
+		for mat in legion.kits:
+			mat.set_shader_parameter("subject",subject)
 
 func landscape(panorama):
 	var kind=battle.clash.kind
 	var beach=kind==2
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://skirmish/plain.gdshader")
+	ground_material=mat
 	mat.set_shader_parameter("ground",Patterns.texture("alluvium"))
 	mat.set_shader_parameter("beach",beach)
 	mat.set_shader_parameter("road",kind==3)
@@ -211,6 +273,7 @@ func landscape(panorama):
 		doors(fort,width)
 		var node=fort.build(world,stonework())
 		var plaque=Label3D.new()
+		fort_sign=plaque
 		var font=SystemFont.new()
 		font.font_names=PackedStringArray(["Songti SC","STSong","Noto Serif CJK SC"])
 		plaque.font=font

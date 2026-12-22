@@ -16,6 +16,10 @@ var last=Vector2.ZERO
 var pins=true
 var marker_rects={}
 var route_index=0
+# A fixed sun angle for sightseeing never stops pedestrians or the tour boat.
+const LIGHT_NAMES=["自动昼夜","清晨","白昼","夕照","夜灯"]
+const LIGHT_HOURS=[0.,6.75,10.5,17.65,22.]
+var light_preset=0
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -45,7 +49,11 @@ func can_move():
 	return true
 
 func update_world(delta):
-	life.update(delta,fposmod(9.0+time/6.0,24.0),[])
+	var hour=fposmod(9.0+time/6.0,24.0) if light_preset==0 else LIGHT_HOURS[light_preset]
+	life.update(delta,hour,[])
+
+func cycle_light():
+	light_preset=(light_preset+1)%LIGHT_NAMES.size()
 
 func choose(i):
 	chosen_site=i
@@ -54,6 +62,10 @@ func choose(i):
 func zoom_to(i):
 	choose(i)
 	view.focus(i)
+
+func waterfront():
+	choose(7)
+	view.focus(7,true)
 
 func focus_name(site_name):
 	for i in SITES.size():
@@ -84,6 +96,8 @@ func _input(event):
 			KEY_ESCAPE,KEY_J: tour_finished.emit()
 			KEY_F: view.reset()
 			KEY_C: zoom_to(chosen_site)
+			KEY_Z: waterfront()
+			KEY_T: cycle_light()
 			KEY_H: toggle_labels()
 			KEY_SPACE: toggle_tour()
 			KEY_Q,KEY_E:
@@ -115,7 +129,8 @@ func _gui_input(event):
 			var d=event.position-last
 			if dragging==MOUSE_BUTTON_RIGHT:
 				view.yaw=wrapf(view.yaw-d.x*0.005,-PI,PI)
-				view.pitch=clampf(view.pitch+d.y*0.004,deg_to_rad(35),deg_to_rad(78))
+				var low=17. if view.eye.distance_to(view.region.centers[7])<12.0 else 35.
+				view.pitch=clampf(view.pitch+d.y*0.004,deg_to_rad(low),deg_to_rad(78))
 			else:
 				view.eye+=view.plane_pos(last)-view.plane_pos(event.position)
 			last=event.position
@@ -212,6 +227,7 @@ func _draw():
 	label("峡 江 入 楚",96,40,35,PAPER)
 	line(329,20,329,63)
 	txt("峡江巡游    /    夔门至江陵",353,42,19,GOLD)
+	btn(Rect2(594,20,128,43),LIGHT_NAMES[light_preset]+"  T",cycle_light,2 if light_preset else 0,true,"",16)
 	btn(Rect2(735,20,137,43),"隐藏地名  H",toggle_labels,0,true,"",16)
 	btn(Rect2(885,20,137,43),"收起驿道" if view.show_routes else "显示驿道",func():view.show_routes=not view.show_routes,2 if view.show_routes else 0,true,"",16)
 	btn(Rect2(1035,20,120,43),"全景  F",view.reset,0,true,"",16)
@@ -242,6 +258,8 @@ func _draw():
 		note="%s    /    沿图上河道已行约 %d 公里"%[leg,roundi(view.progress-route[0])]
 	elif view.show_routes:
 		note="陆路示意    /    当阳连接夷陵、枝江港与江陵"
+	elif chosen_site==7:
+		note="Z  南门渡口     C  江陵全城     H  隐藏地名     右键旋转"
 	txt(note,302,858,16,GOLD if view.boat.visible else DIM)
 	btn(Rect2(889,803,60,56),"‹",zoom_to.bind(posmod(chosen_site-1,SITES.size())),0,true,"",28)
 	btn(Rect2(959,803,60,56),"›",zoom_to.bind((chosen_site+1)%SITES.size()),0,true,"",28)

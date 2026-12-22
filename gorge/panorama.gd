@@ -1,6 +1,7 @@
 extends SubViewport
 
 const Geo=preload("res://gorge/geometry.gd")
+const Jiangling=preload("res://jingzhou/jiangling/town.gd")
 const Settlement=preload("res://gorge/settlement.gd")
 const Region=preload("res://gorge/region.gd")
 const SITES=Region.SITES
@@ -84,16 +85,18 @@ func update_town(i,levels):
 	var town=towns[i]
 	if levels==town.levels:
 		return
-	var g=Settlement.new()
+	var g=Jiangling.new() if i==7 else Settlement.new()
 	g.town(i,levels)
 	add_pole(g,town.pole)
 	town.model.mesh=g.mesh()
+	if i==7:
+		town.detail.mesh=g.detail.mesh()
 	town.levels=levels.duplicate()
 
 func create_sites():
 	for i in SITES.size():
 		var kind=SITES[i][1]
-		var g=Settlement.new()
+		var g=Jiangling.new() if i==7 else Settlement.new()
 		var size_factor=[2.24,1.79,1.57][kind]
 		var pole=Vector3(1.63,2.057,-0.422)
 		if kind==Region.CITY:
@@ -137,6 +140,10 @@ func create_sites():
 		flag.material_override=dye
 		flag.position=pole+Vector3(0.383,-0.253,0)
 		model.add_child(flag)
+		if i==7:
+			var detail=g.detail.build(model,region.masonry)
+			detail.visibility_range_end=65.0
+			towns[i].detail=detail
 		flags.append(dye)
 
 func sailing_ship(g,p,k,heading=0.0,pennant=Color("9c3021")):
@@ -225,7 +232,8 @@ func plane_pos(p):
 func zoom(factor,cursor):
 	stop()
 	var point=plane_pos(cursor)
-	distance=clampf(distance*factor,20.0,330.0)
+	var minimum=9.0 if eye.distance_to(region.centers[7])<12.0 else 20.0
+	distance=clampf(distance*factor,minimum,330.0)
 	update_lens()
 	eye+=point-plane_pos(cursor)
 	update_lens()
@@ -242,18 +250,27 @@ func stop():
 	boat.visible=false
 	region.earth.set_shader_parameter("ship",Vector4.ZERO)
 
-func focus(i):
+func focus(i,waterfront=false):
 	stop()
 	fly=create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	fly.tween_property(self,"eye",region.centers[i],0.68)
+	var target=region.centers[i]
+	var range_to_site=[28.5,26.0,22.0][SITES[i][1]]
+	var elevation=45. if SITES[i][1]==Region.CITY else 36.
 	var kind=SITES[i][1]
 	var angle=0.51
 	if kind==Region.PORT:
 		angle=region.yaw[i]-0.39
 	elif kind==Region.PASS:
 		angle=region.yaw[i]+PI+0.41
-	fly.tween_property(self,"distance",[28.5,26.0,22.0][kind],0.68)
-	fly.tween_property(self,"pitch",deg_to_rad(36 if kind!=Region.CITY else 45),0.68)
+	elif i==7:
+		angle=.095 if waterfront else .17
+		elevation=21. if waterfront else 33.
+		range_to_site=11.8 if waterfront else 22.5
+		if waterfront:
+			target+=Vector2(.68,4.63).rotated(-region.site_rotation(i))
+	fly.tween_property(self,"eye",target,.68)
+	fly.tween_property(self,"distance",range_to_site,0.68)
+	fly.tween_property(self,"pitch",deg_to_rad(elevation),0.68)
 	fly.tween_property(self,"yaw",yaw+angle_difference(yaw,angle),0.68)
 
 func depart():

@@ -72,10 +72,11 @@ func finish(victory):
 
 func update(sim,close):
 	var t=sim.clock
-	if sim.gate and sim.gate.impact>last_gate:
-		last_gate=sim.gate.impact
+	var door=sim.siege if sim.siege else sim.gate
+	if door and door.impact>last_gate:
+		last_gate=door.impact
 		play("drum",-12,0.66)
-		if not sim.gate.hp:
+		if not door.hp:
 			play("rally",-15,0.88)
 	for side in 2:
 		if sim.last_cast[side]>heard[side]:

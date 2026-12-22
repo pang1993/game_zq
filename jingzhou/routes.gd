@@ -2,6 +2,7 @@ extends RefCounted
 
 # The seven consecutive river reaches follow the surveyed polyline.
 # Three post roads meet at Dangyang, site 8.
+const ZHIJIANG=6
 var region
 var links=[]
 var lengths={}
@@ -46,7 +47,19 @@ func convoy_time(path):
 		ticks+=cart_ticks(path[k-1],path[k])
 	return ticks
 
+# The port can meet direct relief boats outside the harbour. Store the
+# choice on departure, so an old urgent order keeps its original ETA.
+func reception(path):
+	return path.size()==2 and path[1]==ZHIJIANG and afloat(path[0],path[1])
+
+func express(path):
+	return ceili(duration(path[0],path[1])*.65) if reception(path) else duration(path[0],path[1],true)
+
 func leg_duration(order):
+	if order.get("escort",false):
+		return express(order.path) if order.leg==0 else duration(order.path[1],order.path[0])
+	if order.get("relay",false):
+		return express(order.path)
 	if order.get("task")=="convoy":
 		return cart_ticks(order.path[order.leg],order.path[order.leg+1])
 	if order.get("task")=="raid":
@@ -95,7 +108,9 @@ func find(a,b,owner):
 					open.append(n)
 	return []
 
-func travel(path,urgent=false):
+func travel(path,urgent=false,allow_reception=true):
+	if urgent and allow_reception and reception(path):
+		return express(path)
 	var total=0
 	for j in range(1,path.size()):
 		total+=duration(path[j-1],path[j],urgent)

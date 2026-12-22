@@ -1,0 +1,96 @@
+extends RefCounted
+
+# Siege time is tactical. The campaign clock stops at contact, as for a pass.
+const SITE=8
+const RAM_COST=20
+const REPAIR_COST=20
+const ASSEMBLY=10
+const PATCH=40
+var level
+var maximum
+var hp
+var ram=false
+var repair=false
+var repaired=false
+var impact=-100.0
+var breached=-1.0
+var casualties=0
+var next_hit
+var volley
+var cargo
+var stock
+
+func _init(data):
+	level=data.wall
+	maximum=80+40*level
+	cargo=data.order.cargo
+	stock=0 if data.hungry else data.stock
+	volley=maxi(1,ceili(data.men[1]*(0.5 if data.hungry else 1.0)/70.0))
+	select(data.ram,data.repair)
+
+func select(engine,patch):
+	if impact>=0 or (engine and cargo<RAM_COST) or (patch and stock<REPAIR_COST):
+		return false
+	ram=engine
+	repair=patch
+	hp=maximum
+	next_hit=4+(ASSEMBLY if ram else 0)
+	return true
+
+func approach(clock):
+	return clampf((clock-(ASSEMBLY if ram else 0))/4.0,0,1)
+
+# Resolve one volley before each impact. A wiped-out assault cannot breach.
+func hit(men):
+	impact=float(next_hit)
+	next_hit+=2
+	casualties+=mini(volley,men)
+	if men<=volley:
+		return
+	hp-=40 if ram else 20
+	if hp==0:
+		breached=impact
+	elif repair and not repaired and maximum-hp>=PATCH:
+		hp+=PATCH
+		repaired=true
+
+func project(men):
+	while hp and men>casualties:
+		hit(men-casualties)
+	return men-casualties
+
+func record(result):
+	result.ram=ram
+	result.repaired=repaired
+	result.breached=breached
+	result.wall_hp=hp
+	result.siege_loss=casualties
+
+# Manual combat and strategic resolution consume the same impacts.
+func advance(sim):
+	var line=sim.ranks[1]
+	var fraction=approach(sim.clock)
+	line.position.x=-line.facing.x*lerpf(14.8 if ram else 10.0,5.1 if ram else 2.4,fraction)
+	line.speed=(2.425 if ram else 1.9) if fraction>0 and fraction<1 else 0.0
+	if sim.clock<next_hit:
+		return
+	var before=casualties
+	var patched=repaired
+	hit(sim.strength(0))
+	line.swing=sim.clock
+	for i in [1,0,2]:
+		var r=sim.ranks[i]
+		var lost=mini(r.men,casualties-before)
+		if lost:
+			r.men-=lost
+			r.routed=r.men==0
+			r.last_loss=lost
+			r.hit=sim.clock
+			before+=lost
+	if sim.strength(0)==0:
+		sim.finish(1,"攻城部队覆没")
+	elif not hp:
+		sim.log_action(line,"城门已破，三路接战")
+		sim.next_read=sim.clock+0.35
+	elif repaired!=patched:
+		sim.log_action(sim.ranks[4],"抢修城门，耐久 +%d"%PATCH)

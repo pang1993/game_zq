@@ -10,6 +10,7 @@ var previous=""
 var at=-1
 var origin=-1
 var amount=40
+var escort=false
 var watching=false
 var selected=-1
 var page=0
@@ -49,6 +50,7 @@ func sources(w):
 	return list
 
 func destination(w,i):
+	escort=false
 	at=i
 	var list=sources(w)
 	origin=list.front() if list else -1
@@ -59,13 +61,14 @@ func set_amount(w,value):
 	amount=clampi(value,10,maxi(10,mini(L.LIMIT,w.s.grain[origin]/10*10)))
 
 func cycle(w,delta):
+	escort=false
 	var list=sources(w)
 	origin=list[posmod(list.find(origin)+delta,list.size())]
 	set_amount(w,amount)
 
 func send(ui):
 	var w=ui.war
-	if L.send(w,w.s.player,origin,at,amount):
+	if L.send(w,w.s.player,origin,at,amount,escort):
 		track(ui,w.s.serial)
 
 func track(ui,id):
@@ -185,7 +188,8 @@ func stocks(ui,w):
 		note="预计第 %d 日午夜断粮。"%supply.day
 	ui.txt(note,121,mini(y+87,795),17,ui.DANGER if supply.debt or supply.day else C.GOLD)
 	if sites.size()<=4 and origin>=0:
-		var delivery=R.forecast(w,at,0,amount,w.routes.convoy_time(L.route(w,origin,at)))
+		var path=L.route(w,origin,at)
+		var delivery=R.forecast(w,at,L.ESCORT if escort else 0,amount,w.routes.express(path) if escort else w.routes.convoy_time(path))
 		ui.rule(121,697,480)
 		ui.txt("本批抵达后",121,732,17,C.GOLD)
 		ui.txt(R.summary(delivery),598,732,16,ui.DANGER if delivery.debt else C.JADE,2)
@@ -196,12 +200,12 @@ func shipment(ui,w):
 	var s=w.s
 	var list=sources(w)
 	ui.label("粮道",674,219,24,C.PAPER)
-	ui.txt("独立运输    /    不占用武将与驻军",1316,219,16,C.DIM,2)
+	ui.txt("护粮船    /    40 名驻军随船入港，无需武将" if escort else "独立运输    /    不占用武将与驻军",1316,219,16,C.DIM,2)
 	if origin<0:
 		ui.txt("没有其他相连的己方据点",993,417,20,C.DIM,1)
 		return
 	var path=L.route(w,origin,at)
-	var ticks=w.routes.convoy_time(path)
+	var ticks=w.routes.express(path) if escort else w.routes.convoy_time(path)
 	var price=L.fee(w,path)
 	ui.box(Rect2(674,261,642,147),C.DEEP,C.EDGE)
 	ui.btn(Rect2(688,293,44,56),"‹",cycle.bind(w,-1),0,list.size()>1)
@@ -230,18 +234,25 @@ func shipment(ui,w):
 	ui.btn(Rect2(938,546,58,50),"+",set_amount.bind(w,amount+10),0,amount+10<=mini(s.grain[origin],L.LIMIT))
 	for j in 3:
 		ui.btn(Rect2(1018+j*102,546,92,50),["20","50","最多"][j],set_amount.bind(w,[20,50,100][j]),0,s.grain[origin]>=[20,50,10][j],"",17)
-	var remain=s.grain[origin]-amount
+	var extra=w.supply(path,L.ESCORT,true) if escort else 0
+	if L.can_escort(w.routes,path):
+		ui.btn(Rect2(1050,420,264,43),"护航 40 人 · 另耗 %d 粮  ✓"%extra if escort else "加派 40 人护航",func():escort=not escort,2 if escort else 0,true,"",16)
+	var remain=s.grain[origin]-amount-extra
 	var line=L.reserve(w,origin)
 	ui.txt("发出后余粮 %d    /    建议留粮 %d"%[maxi(0,remain),line],675,633,17,ui.DANGER if remain<line else C.PAPER)
-	var after=R.forecast(w,at,0,amount,ticks)
+	var after=R.forecast(w,at,L.ESCORT if escort else 0,amount,ticks)
 	var result="到站仍缺 %d 粮"%after.debt if after.debt else "预计到站存粮 %d"%after.stock
 	ui.txt(result,1314,633,17,ui.DANGER if after.debt else C.JADE,2)
 	var hint="驿道可能遭轻骑截粮。需要护送时可改用随军运粮。" if 8 in path else "水路不受轻骑拦截，沿途据点失守会被缴获。"
 	var danger=ui.alerts.filter(func(a):return a.at==at)
 	if danger:
 		hint="首支敌军 %.1f 小时后抵达，若据点失守粮草将被缴获。"%(danger[0].eta/10.0)
+	if escort:
+		hint="护卫到港后编入驻军，港口失守则携粮返航。"
+		if danger:
+			hint+="早于敌军抵达。" if ticks<danger[0].eta else "赶不上首战。"
 	var before=R.forecast(w,at)
-	var unsafe=remain>=0 and R.forecast(w,origin,0,-amount).day==w.s.tick/w.DAY+2
+	var unsafe=remain>=0 and R.forecast(w,origin,-L.ESCORT if escort else 0,-amount-extra).day==w.s.tick/w.DAY+2
 	if unsafe:
 		hint="发粮后%s将在午夜断粮，建议减少发粮量。"%SITES[origin][0]
 	elif before.debt and w.s.tick%w.DAY+ticks<w.DAY:
@@ -249,8 +260,8 @@ func shipment(ui,w):
 	elif before.day and not before.debt and w.s.tick+ticks>=(before.day-1)*w.DAY:
 		hint="预计到站前断粮，可尝试急行增援并随军带粮。"
 	ui.txt(hint,675,682,16,ui.DANGER if danger or 8 in path or unsafe else C.DIM)
-	var reason=L.reason(w,s.player,origin,at,amount)
-	ui.btn(Rect2(675,721,640,56),reason if reason else "发粮并跟随    /    %d 粮"%amount,send.bind(ui),1,not reason)
+	var reason=L.reason(w,s.player,origin,at,amount,escort)
+	ui.btn(Rect2(675,721,640,56),reason if reason else ("护航并跟随" if escort else "发粮并跟随")+"    /    %d 粮"%amount,send.bind(ui),1,not reason)
 
 func traffic(ui,w,list):
 	ui.label("水陆在途",120,218,24,C.PAPER)
@@ -271,7 +282,7 @@ func traffic(ui,w,list):
 		ui.box(Rect2(134,y+13,47,47),w.COLOR[o.side],C.GOLD)
 		ui.label(w.SEAL[o.side],157,y+36,25,C.PAPER,1)
 		ui.txt("%s → %s"%[SITES[o.path[o.leg]][0],SITES[o.path[o.leg+1]][0]],198,y+22,17,C.PAPER)
-		ui.txt("粮队  %d 粮"%o.cargo if o.task=="convoy" else "截粮轻骑  %d 人"%o.men,198,y+52,16,C.GOLD)
+		ui.txt(L.freight_name(o)+"  %d 粮"%o.cargo if o.task=="convoy" else "截粮轻骑  %d 人"%o.men,198,y+52,16,C.GOLD)
 		ui.txt("余 %.1f 小时"%(w.remaining(o)/10.0),578,y+37,17,C.JADE,2)
 	ui.txt("点击队伍查看路线和可用军令。",121,779,16,C.DIM)
 	var order=ui.current_order(selected)
@@ -288,6 +299,10 @@ func traffic(ui,w,list):
 	ui.diamond(697+593*w.progress(order),346,7,C.GOLD)
 	ui.txt("下一站    "+w.date_text(eta),695,384,17,C.DIM)
 	ui.txt("余 %.1f 小时"%(eta/10.0),1290,384,17,C.JADE,2)
+	if order.get("escort",false):
+		ui.label("护粮船返航" if order.leg else "护粮入港",674,479,23,C.PAPER)
+		ui.txt("40 名护卫随船返航，归队后粮草入库。" if order.leg else "40 名护卫到港后编入守军，若港口失守则携粮返航。",675,548,17,C.GOLD)
+		return
 	ui.label("驿道截粮",674,479,23,C.PAPER)
 	var choices=L.options(w,w.s.player,order)
 	if choices:

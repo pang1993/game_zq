@@ -6,8 +6,11 @@ func run():
 	root.add_child(board)
 	await process_frame
 	await key(KEY_B)
+	# This suite exercises the articulated mount, including the reins.
+	await key(KEY_X)
 	var f=board.combat
 	var stage=f.stage
+	check(not stage.pixel_mode(),"3D rider selected")
 	var general=stage.legion.riders[0]
 	await key(KEY_H)
 	await key(KEY_Z)

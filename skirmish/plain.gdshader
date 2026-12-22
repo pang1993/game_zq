@@ -5,11 +5,17 @@ uniform sampler2D ground : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool beach;
 uniform bool road;
 uniform bool narrow;
+uniform bool pass_road;
 varying vec3 point;
 void vertex(){
 	point=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 }
 float hill(vec2 uv) {return texture(ground,uv).r;}
+float cobble(vec2 id){
+	vec3 u=fract(id.xyx*vec3(0.1031,0.103,0.0973));
+	u+=dot(u,u.yzx+33.33);
+	return fract((u.x+u.y)*u.z);
+}
 void fragment(){
 	vec2 p=point.xz;
 	// Independent scales for the meadow, patches of exposed soil and individual stones.
@@ -44,6 +50,32 @@ void fragment(){
 	// Gradient stored in the same coordinates as the sampled patch.
 	vec2 grade=transpose(turn)*(soil.ba-0.5)*0.81+(fine.ba-0.5)*0.4;
 	grade.y+=sign(p.y)*sign(lane-1.11)*track*0.21;
+	if(pass_road){
+		// Offset courses across the gateway. Break up the edges into packed
+		// soil, cart ruts and exposed stone, keeping the centre easy to read.
+		vec2 grid=p/vec2(.57,.91)+.068*(soil.ba-.5);
+		grid.y+=.5*mod(floor(grid.x),2.);
+		float slab=cobble(floor(grid));
+		vec2 local=fract(grid)-.5;
+		vec2 d=abs(local)*vec2(1.,.98);
+		float border=max(d.x,d.y)+.20*max(0.,d.x+d.y-.75);
+		float worn=border+.044*(fine.g-.5)+.03*slab;
+		float seams=smoothstep(.436,.504,worn);
+		float lip=smoothstep(.37,.45,worn)-seams;
+		float erosion=abs(p.x)+1.5*abs(p.y)+3.2*(b-.5)+.9*(slab-.5);
+		float paving=(1.-smoothstep(3.9,9.4,erosion))*(1.-smoothstep(2.65,3.32,abs(p.y)));
+		vec3 stone=mix(vec3(.34,.32,.285),vec3(.63,.595,.51),slab);
+		stone*=.96+.49*(soil.g-.5)+.38*(fine.r-.5)+.24*(c-.5);
+		stone=mix(stone,vec3(.22,.192,.148),seams*.89);
+		stone*=1.-track*.15;
+		earth=mix(earth,stone,paving);
+		grade+=paving*lip*sign(local)*(d.x>d.y ? vec2(.63,0.) : vec2(0.,.63));
+		// Cool moss in the hollows, warm dust along the three approaches.
+		earth*=mix(vec3(.72,.94,.98),vec3(1.15,1.04,.95),max(path,1.-cover));
+		earth*=1.-.13*track;
+		float footing=length(max(abs(vec2(p.x,abs(p.y)-4.55))-vec2(1.2,1.03),vec2(0.)));
+		earth*=.52+.48*smoothstep(0.,1.13,footing);
+	}
 	float wave=0.;
 	if(beach){
 		float depth=-p.y+0.64*b;

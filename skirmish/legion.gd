@@ -11,6 +11,7 @@ const CAP=72
 var world
 var sim
 var groups=[]
+var nodes={}
 var flags=[]
 var riders=[]
 var fallen=[]
@@ -60,6 +61,7 @@ func batch(mesh,material,cap):
 	node.multimesh=m
 	node.material_override=material
 	world.add_child(node)
+	nodes[m]=node
 	return m
 
 func setup(stage,battle,noise):
@@ -170,6 +172,10 @@ func mount(team,t):
 			anchor.x=lerpf(anchor.x,stop,approach*closed)
 		rider.move(r,anchor,dir,t)
 		effects.shade(rider.position,1.94,0.76)
+		if rider.sprite and rider.sprite.visible and rider.officer==0 and r.speed>0.0:
+			var pose=rider.sprite.material_override.get_shader_parameter("rider_pose")
+			if pose.y==0:
+				effects.hooves(rider)
 
 func track_fallen(team,t):
 	var m=fallen[team]

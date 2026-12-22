@@ -120,6 +120,7 @@ func place(parent,data):
 						break
 					pier+=aim*0.1
 				landing(pier,aim)
+				region.landings[i]={"at":pier,"dir":aim}
 			path(gate,pier,0.614,0.126,i==8)
 			var rear=center-forward*edge
 			var fork=rear-forward*2.37

@@ -1,4 +1,6 @@
 // Water and floodplain use a shared distance to the river centreline.
+uniform float quay_focus=0.;
+uniform float night=0.;
 uniform vec4 ship;
 uniform sampler2D mirror : repeat_disable, filter_linear;
 uniform float mirror_cutoff = 78.0;
@@ -36,20 +38,37 @@ vec3 channel(vec2 p, float shore, float broad, float fine, float glint, vec2 scr
 	if (focus_depth < mirror_cutoff) {
 		// A Y flip keeps the reflected points on the same horizontal baseline.
 		vec2 warp = vec2(a-b,3.2*(wave-0.5))*0.017;
+		// Quieter ripples close to the moorings preserve the hull silhouette.
+		float ripple = fb(q*vec2(1.65,3.21)-vec2(t*.7,t*1.24))-.5;
+		warp = mix(warp,warp*vec2(.57,.48)+vec2(ripple*.002,ripple*.014),quay_focus);
 		vec2 uv = vec2(screen.x,1.0-screen.y)+warp;
 		vec3 reflected = texture(mirror,uv).rgb;
 		float edge = min(min(uv.x,uv.y),min(1.0-uv.x,1.0-uv.y));
 		float weight = smoothstep(0.0,0.037,edge)*(1.0-smoothstep(mirror_cutoff-24.0,mirror_cutoff,focus_depth));
 		sky = mix(sky,reflected*vec3(0.749,0.886,0.96),weight);
+		// Spread warm light along the ripples, sampling the actual mirror so
+		// the streaks move with the camera and vanish when a lamp is hidden.
+		if (night*quay_focus>.001) {
+			float amber=0.;
+			for (int i=-3;i<=3;i++) {
+				vec2 sample_uv=uv+vec2(.005*(a-b),float(i)*.012+.022*ripple);
+				vec3 source=texture(mirror,sample_uv).rgb;
+				amber+=smoothstep(.35,.87,source.r-source.b)*smoothstep(.58,.99,source.r)
+					*(1.-abs(float(i))*.17);
+			}
+			sky+=vec3(1.49,.479,.072)*amber*weight*night*quay_focus*(.34+.79*wave);
+		}
 	}
-	water = mix(water,sky,0.186+0.364*glancing);
+	float fresnel=mix(.186+.364*glancing,.45+.49*glancing,quay_focus);
+	water=mix(water,sky,fresnel);
+	float shine=1.-quay_focus*(.58+.39*night);
 	water += vec3(0.161,0.197,0.182)*(wave-0.46);
 	vec3 sun = normalize(sun_dir);
 	vec3 wave_normal = normalize(vec3((a-0.5)*0.59,1.0,(b-0.5)*0.79));
 	// Short broken reflections in patches of rippled water.
-	water+=vec3(0.86,0.783,0.502)*smoothstep(0.24,0.48,glint)*smoothstep(0.427,0.663,wave);
+	water+=shine*vec3(0.86,0.783,0.502)*smoothstep(0.24,0.48,glint)*smoothstep(0.427,0.663,wave);
 	float sparkle = pow(max(dot(reflect(-sun,wave_normal),view_dir),0.0),74.0);
-	water += vec3(0.96,0.862,0.68)*(0.48*smoothstep(0.643,0.746,wave)+sparkle*0.77);
+	water += shine*vec3(0.96,0.862,0.68)*(0.48*smoothstep(0.643,0.746,wave)+sparkle*0.77);
 	float froth = smoothstep(0.39,0.69,a+0.14*b);
 	float wake = hull_foam(p, ship, fine, froth);
 	if(focus_depth < 88.0) {

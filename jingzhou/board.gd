@@ -20,6 +20,7 @@ var from_intel=false
 var intel_site=-1
 var threat_index=0
 var timely_only=false
+var port_plans=false
 var alerts=[]
 const DANGER=Color("ff9a76")
 var paused=true
@@ -45,6 +46,7 @@ func open_tour():
 	if panel!="lords":
 		return
 	panel="tour"
+	light_preset=0
 	route_index=0
 	time=0.0
 	chosen_site=0
@@ -148,16 +150,20 @@ func _process(delta):
 	super(delta)
 
 # Use a disposable campaign for practice. No save or battle result is committed.
-func practice(side=0):
+func practice(side=0,city=false):
 	if panel!="lords" and not drilling:
 		return
 	if combat!=null:
 		combat.hide()
 		combat.queue_free()
 		combat=null
-	war=War.new(life.routes,side)
+	war=War.new(life.routes,side+int(city))
 	war.interactive=true
-	war.dispatch(0,3,4,0,180)
+	if city:
+		war.build(8,War.Works.WALL,2)
+		war.dispatch(1,5,8,4,290,War.Siege.RAM_COST)
+	else:
+		war.dispatch(0,3,4,0,180)
 	for i in 300:
 		if war.pending:
 			break
@@ -168,6 +174,9 @@ func practice(side=0):
 		choose_lord()
 		notice("演武未能开场")
 		return
+	if city:
+		war.pending.ram=false
+		war.pending.repair=false
 	drilling=true
 	begin_combat()
 
@@ -187,7 +196,9 @@ func begin_combat():
 	combat.setup(war,textures,view)
 	combat.training=drilling
 	if drilling:
-		combat.restart.connect(practice,CONNECT_ONE_SHOT)
+		if combat.sim.gate:
+			combat.stage.toggle_pixels()
+		combat.restart.connect(practice.bind(combat.sim.siege!=null),CONNECT_ONE_SHOT)
 	else:
 		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
 	combat.dismissed.connect(return_from_combat,CONNECT_ONE_SHOT)
@@ -346,6 +357,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_D:
+		practice(0,true)
 	elif panel=="lords" and event.keycode==KEY_B:
 		practice()
 	elif panel=="lords" and event.keycode==KEY_P:
@@ -358,6 +371,8 @@ func _input(event):
 		match event.keycode:
 			KEY_F: reset_view()
 			KEY_C: zoom_to(chosen_site)
+			KEY_Z:
+				if panel=="": waterfront()
 			KEY_H: toggle_labels()
 			KEY_Q,KEY_E:
 				view.stop()
@@ -530,7 +545,7 @@ func army_labels():
 		box(rect,War.COLOR[order.side].darkened(0.22),GOLD)
 		var caption=""
 		if order.get("task")=="convoy":
-			caption="粮队  %d 粮"%order.cargo
+			caption=L.freight_name(order)+"  %d 粮"%order.cargo
 		elif order.get("task")=="raid":
 			caption="截粮轻骑" if not order.leg else "返程  %d 粮"%order.cargo
 		else:
@@ -554,6 +569,7 @@ func draw_lords():
 	line(0,658,1440,658,GOLD,2)
 	label("择 主 开 局",45,692,25)
 	txt("点击势力或按 1 / 2 / 3 开局    ·    交战时可亲自指挥或快速结算",245,692,17,DIM)
+	btn(Rect2(947,671,214,43),"当阳演武   D",practice.bind(0,true),2,true,"",18)
 	btn(Rect2(1175,671,220,43),"南津关演武   B",practice,2,true,"",18)
 	for f in 3:
 		var x=45+f*454
@@ -732,7 +748,7 @@ func orders():
 			warning+="，工期延长 %.1f 小时"%(delay/10.0)
 		txt(warning,1147,584,16,DANGER,2)
 	elif own and size_order>0:
-		txt("急行军省时约四分之一，行军耗粮加倍",1147,584,16,GOLD,2)
+		txt("枝江港接应，急援航时减至 65%，耗粮加倍" if war.routes.reception(path) else "急行军省时约四分之一，行军耗粮加倍",1147,584,16,GOLD,2)
 	if own:
 		if danger:
 			var eta=danger[0].eta
@@ -742,8 +758,16 @@ func orders():
 	elif blocking:
 		var enemy=blocking[0].order
 		txt("迎击%s %d 人    /    战力 %d 对 %d    ·    胜后继续攻取%s"%[War.HERO[enemy.hero].name,enemy.men,power,war.attack(enemy.hero,enemy.men),SITES[destination][0]],290,635,19,DANGER)
+	elif destination==War.Siege.SITE:
+		var siege=war.siege_estimate(hero,size_order,cargo)
+		var hint="待冲车" if siege.ram else "强攻（带 %d 粮可等冲车）"%War.Siege.RAM_COST
+		txt("按现有驻军估算   ·   %s%s   ·   城下损失 %d   ·   破城后战力 %d 对 %d"%[hint,"，敌抢修" if siege.repair else "",siege.loss,siege.power,guard],290,635,18,JADE if siege.power>guard else DANGER)
 	elif destination==War.Battle.Pass.SITE:
-		txt("我方战力 %d   /   守方 %d     ·     隘口限员，须由中军突击破门"%[power,guard],290,635,19,GOLD)
+		var estimate=war.gate_plan.forecast(war,hero,size_order,t)
+		var result="预计破关，余 %d 人"%estimate.left if estimate.win else "预计受阻，敌余 %d 人"%estimate.enemy_left
+		var line_text="战力 %d 对 %d   ·   守军 %d 人   ·   默认攻关%s   ·   我军损失 %d 人"%[power,estimate.power[1],estimate.defenders,result,estimate.loss]
+		txt(line_text,290,635,19,JADE if estimate.win else DANGER)
+		txt("计入能赶上的援兵，临阵指挥可改变战果",1147,666,16,DIM,2)
 	else:
 		txt("我方战力 %d   /   守方 %d     ·     %s"%[power,guard,"目前占优，抵达后可亲自指挥" if power>guard else "兵力不足，建议增兵"],290,635,19,JADE if power>guard else Color("ef9d76"))
 	var from=R.forecast(war,chosen_site,-size_order,-cost-cargo,0,war.governor(chosen_site)==hero)
@@ -783,7 +807,7 @@ func march_status():
 	var b=order.path[order.leg+1]
 	var rect=Rect2(26,105,365,91)
 	box(rect,Color(INK,0.94),EDGE)
-	var leader="粮队 %d 粮"%order.cargo if order.get("task")=="convoy" else ("截粮轻骑" if order.has("task") else War.HERO[order.hero].name)
+	var leader=L.freight_name(order)+" %d 粮"%order.cargo if order.get("task")=="convoy" else ("截粮轻骑" if order.has("task") else War.HERO[order.hero].name)
 	txt("%s  ·  %s → %s"%[leader,SITES[a][0],SITES[b][0]],42,131,18,PAPER)
 	var mode="急行" if order.get("urgent",false) else ("行船" if life.routes.afloat(a,b) else "行军")
 	if order.has("task"):
@@ -961,6 +985,7 @@ func open_intel():
 	select_front(alerts.front().at if alerts else own)
 
 func select_front(at):
+	port_plans=false
 	intel_site=at
 	threat_index=0
 	timely_only=false
@@ -991,7 +1016,10 @@ func intel():
 		return
 	line(627,196,627,777,Color(EDGE,0.65))
 	garrison_table()
-	front_detail()
+	if port_plans:
+		preload("res://jingzhou/harbour_board.gd").draw(self,war)
+	else:
+		front_detail()
 
 func garrison_table():
 	txt("据点",138,207,16,GOLD)
@@ -1073,7 +1101,12 @@ func front_detail():
 		txt("自%s出发    ·    进攻战力 %d"%[SITES[order.path[0]][0],war.attack(order.hero,order.men)],793,319,16,DIM)
 		txt("预计 %.1f 小时后抵达"%(a.eta/10.0),793,355,20,DANGER)
 		var target_site=war.intercept_target(a)
-		btn(Rect2(1134,275,160,46),"驿道拦截" if not life.routes.afloat(a.path[-2],at) else "水路无法拦截",mobilize.bind(at,target_site,false),1,target_site>=0,"",16)
+		if at==War.Harbour.SITE:
+			if target_site>=0:
+				btn(Rect2(1076,193,105,42),"驿道拦截",mobilize.bind(at,target_site,false),0,true,"",16)
+			btn(Rect2(1134,275,160,46),"港口接援",func():port_plans=true,1,true,"",17)
+		else:
+			btn(Rect2(1134,275,160,46),"驿道拦截" if not life.routes.afloat(a.path[-2],at) else "水路无法拦截",mobilize.bind(at,target_site,false),1,target_site>=0,"",16)
 		if incoming.size()>1:
 			btn(Rect2(1134,330,160,37),"下一支   %d / %d"%[threat_index+1,incoming.size()],func():threat_index=(threat_index+1)%incoming.size(),0,true,"",16)
 		else:
@@ -1089,13 +1122,13 @@ func front_detail():
 	var eta=incoming.front().eta if incoming else -1
 	var reinforcements=[]
 	for o in war.s.armies:
-		if not o.has("task") and o.side==war.s.player and o.path[-1]==at and o.men>0:
+		if (not o.has("task") or o.get("escort",false)) and o.side==war.s.player and o.path[-1]==at and o.men>0:
 			reinforcements.append(o)
 	reinforcements.sort_custom(func(a,b):return war.remaining(a)<war.remaining(b))
 	var info="暂无在途援军"
 	if reinforcements:
 		var lead=reinforcements.front()
-		info="%d 支援军在途    /    %s率 %d 人先至，尚需 %.1f 小时"%[reinforcements.size(),War.HERO[lead.hero].name,lead.men,war.remaining(lead)/10.0]
+		info="%d 支援军在途    /    %s率 %d 人先至，尚需 %.1f 小时"%[reinforcements.size(),(L.freight_name(lead) if lead.has("task") else War.HERO[lead.hero].name),lead.men,war.remaining(lead)/10.0]
 	txt(info,663,415,17,JADE if reinforcements else DIM)
 	if at in war.s.cities and war.s.cities[at].kind>=0:
 		var city=war.s.cities[at]
@@ -1132,14 +1165,14 @@ func front_detail():
 		txt("没有能抢在敌军前到达的援军" if timely_only else "暂无有将、有粮且道路相通的援军",663,546,18,DIM)
 	if incoming and row<=2 and (options or reinforcements):
 		arrival_chart(incoming.front(),options,reinforcements)
-	txt("急行军耗双倍行军粮，行程缩短约四分之一。途中交战可能影响抵达。",662,769,16,GOLD)
+	txt("直达枝江港的急援船用时 65%，陆路急行用时 75%，均耗双粮。" if at==War.Harbour.SITE else "急行军耗双倍行军粮，行程缩短约四分之一。途中交战可能影响抵达。",662,769,16,GOLD)
 
 
 func arrival_chart(first,options,reinforcements):
 	var bars=[[War.HERO[first.order.hero].name+"来袭",first.eta,DANGER]]
 	if reinforcements:
 		var lead=reinforcements.front()
-		bars.append([War.HERO[lead.hero].name+"在途",war.remaining(lead),JADE])
+		bars.append([(L.freight_name(lead) if lead.has("task") else War.HERO[lead.hero].name)+"在途",war.remaining(lead),JADE])
 	elif options:
 		var reserve=options.front()
 		var site=SITES[reserve.origin][0]

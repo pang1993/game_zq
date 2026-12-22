@@ -3,6 +3,7 @@ extends RefCounted
 const Region=preload("res://gorge/region.gd")
 const SITES=Region.SITES
 const HORSE=30
+const ESCORT=40
 const RAID_COST=8
 const LIMIT=100
 
@@ -45,7 +46,15 @@ static func route(w,a,b):
 static func fee(w,path):
 	return ceili(w.routes.travel(path)/30.0)
 
-static func reason(w,side,a,b,amount):
+static func freight_name(o):
+	if o.get("escort",false):
+		return "返航" if o.leg else "护粮船"
+	return "粮队"
+
+static func can_escort(routes,path):
+	return path.size()==2 and routes.afloat(path[0],path[1]) and SITES[path[1]][1]==Region.PORT
+
+static func reason(w,side,a,b,amount,escort=false):
 	var path=route(w,a,b)
 	if w.pending or w.s.outcome or not path or w.s.owners[a]!=side:
 		return "没有连通的己方粮道"
@@ -53,12 +62,19 @@ static func reason(w,side,a,b,amount):
 		return "此地已有粮队在途"
 	if typeof(amount)!=TYPE_INT or amount<10 or amount>LIMIT or amount%10!=0 or w.s.grain[a]<amount:
 		return "存粮不足"
+	if escort:
+		if not can_escort(w.routes,path):
+			return "仅限水路直达己方港口"
+		if w.capacity(a)<ESCORT:
+			return "护船需 40 人，另留守 10 人"
+		if w.s.grain[a]<amount+w.supply(path,ESCORT,true):
+			return "存粮不足以支付护航军粮"
 	if w.s.money[a]<fee(w,path):
 		return "运费不足"
 	return ""
 
-static func send(w,side,a,b,amount):
-	if reason(w,side,a,b,amount):
+static func send(w,side,a,b,amount,escort=false):
+	if reason(w,side,a,b,amount,escort):
 		return false
 	var path=route(w,a,b)
 	var cost=fee(w,path)
@@ -67,6 +83,14 @@ static func send(w,side,a,b,amount):
 	w.s.serial+=1
 	w.s.armies.append({"task":"convoy","id":w.s.serial,"hero":-1,"side":side,"leg":0,
 		"path":path,"elapsed":0,"men":0,"cargo":amount})
+	if escort:
+		var cost_grain=w.supply(path,ESCORT,true)
+		w.s.men[a]-=ESCORT
+		w.s.grain[a]-=cost_grain
+		w.s.armies.back().men=ESCORT
+		w.s.armies.back().escort=true
+		w.log_event("%s军自%s派 %d 人护粮 %d 至%s，耗 %d 粮、%d 钱。"%[w.SEAL[side],SITES[a][0],ESCORT,amount,SITES[b][0],cost_grain,cost])
+		return true
 	w.log_event("%s军自%s发粮 %d 至%s，运费 %d 钱。"%[w.SEAL[side],SITES[a][0],amount,SITES[b][0],cost])
 	return true
 
@@ -133,7 +157,23 @@ static func road_contacts(w):
 
 static func arrive(w,o,b):
 	var s=w.s
-	if o.task=="convoy":
+	if o.get("escort",false):
+		# A lost port turns the whole convoy around. It stays on the map
+		# until it has completed the upriver or downriver return leg.
+		if o.leg==0 and s.owners[b]!=o.side:
+			o.path.append(o.path[0])
+			o.leg=1
+			o.elapsed=0
+			w.log_event("%s易主，护粮船携 %d 粮原路返航。"%[SITES[b][0],o.cargo])
+			return
+		var base=b if s.owners[b]==o.side else w.shelter(o.side,b)
+		if base>=0:
+			s.men[base]+=o.men
+			var stored=w.Rations.receive(w,base,o.cargo)
+			w.log_event("护粮船%s%s，增兵 %d，送达 %d 粮，入库 %d。"%["返回" if o.leg else "抵达",SITES[base][0],o.men,o.cargo,stored])
+		else:
+			w.log_event("%s军护粮船无处可归，部队解散。"%w.SEAL[o.side])
+	elif o.task=="convoy":
 		var ambush=raid_for(w,o.id)
 		if ambush!=null:
 			# Commit the turn immediately, even if a battle pauses this tick.
@@ -196,7 +236,11 @@ static func valid(o,routes,orders):
 	if o.hero!=-1 or o.side>2 or o.get("urgent",false)!=false:
 		return false
 	if o.task=="convoy":
-		return o.men==0 and o.cargo>=10 and o.cargo<=LIMIT and o.cargo%10==0
+		if o.cargo<10 or o.cargo>LIMIT or o.cargo%10!=0:
+			return false
+		if o.get("escort",false):
+			return o.men==ESCORT and can_escort(routes,o.path.slice(0,2)) and (o.path.size()==2 or (o.path.size()==3 and o.path[0]==o.path[2] and o.leg==1))
+		return o.men==0
 	if o.task!="raid" or o.men!=HORSE or o.path.size()!=3 or o.path[0]!=o.path[2] or routes.afloat(o.path[0],o.path[1]):
 		return false
 	if typeof(o.get("approach"))!=TYPE_INT or o.approach<routes.duration(o.path[0],o.path[1],true) or o.approach>routes.max_cart_ticks():

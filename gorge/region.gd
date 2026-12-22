@@ -24,6 +24,7 @@ var banks=PackedFloat32Array()
 var river=Curve3D.new()
 var station=[]
 var roads={}
+var landings={}
 var villages=[]
 var anchors=[]
 var centers=[]

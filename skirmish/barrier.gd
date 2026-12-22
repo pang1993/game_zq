@@ -9,13 +9,22 @@ const TIMBER=Color("54362a")
 var leaves=[]
 var debris=[]
 var direction=1
+var material
+var ram
+var screens=[]
+var arrows=[]
 
 func build(stage):
 	var world=stage.world
-	var material=stage.stonework()
+	material=stage.stonework()
 	var sim=stage.battle
 	direction=1 if sim.player==0 else -1
 	var dye=stage.War.COLOR[sim.clash.sides[1]]
+	if sim.siege:
+		ram=preload("res://skirmish/ram.gd").new()
+		world.add_child(ram)
+		ram.build(material)
+		build_flanks(world)
 	var wall=Fort.new()
 	for side in [-1,1]:
 		# The two abutments separate the narrow lanes from the main doors.
@@ -77,10 +86,50 @@ func build(stage):
 		world.add_child(bit)
 		debris.append(bit)
 
+# Hinged mantlets close the flanks until the centre falls.
+func build_flanks(world):
+	for side in [-1,1]:
+		var screen=Geo.new()
+		for i in 18:
+			var z=5.54+i*0.4
+			screen.box(Vector3(0,1.08,side*z),Vector3(0.26,2.15,0.39),TIMBER.lightened((i%3)*0.055))
+			screen.crown(Vector3(0,2.15,side*z),0.19,0.28,STUD,4)
+		for h in [0.42,1.76]:
+			screen.box(Vector3(0,h,side*8.94),Vector3(0.39,0.15,7.2),IRON)
+		screens.append(screen.build(world,material))
+	var shaft=Geo.new()
+	shaft.box(Vector3.ZERO,Vector3(0.98,0.043,0.043),TIMBER)
+	shaft.box(Vector3(-0.42,0,0),Vector3(0.22,0.09,0.07),STUD)
+	var mesh=shaft.mesh()
+	for i in 16:
+		var arrow=MeshInstance3D.new()
+		arrow.mesh=mesh
+		arrow.material_override=material
+		world.add_child(arrow)
+		arrows.append(arrow)
+
+func volley(sim,gate,opening):
+	for screen in screens:
+		screen.rotation.z=direction*opening*PI/2
+	for i in arrows.size():
+		var arrow=arrows[i]
+		var t=1.0+(sim.clock-gate.next_hit)/(0.85+0.035*i)
+		arrow.visible=gate.hp>0 and t>=0 and t<1
+		if arrow.visible:
+			var start=Vector3(0,4.1,(4.4+sin(i*4.3))*(1 if i%2 else -1))
+			var end=Vector3(-direction*((5.4 if gate.ram else 2.4)+i%4),0.88,sin(i*7.6)*3.4)
+			arrow.position=start.lerp(end,t)+Vector3.UP*(8*t*(1-t))
+			arrow.look_at(arrow.position+end-start+Vector3.UP*(8-16*t))
+			arrow.rotate_object_local(Vector3.UP,PI/2)
+
 func update(sim):
-	var gate=sim.gate
+	var gate=sim.siege if sim.siege else sim.gate
+	if ram:
+		ram.update(sim,direction)
 	var age=sim.clock-gate.impact
 	var opening=0.0 if gate.hp else smoothstep(0,0.69,sim.clock-gate.breached)
+	if ram:
+		volley(sim,gate,opening)
 	var recoil=sin(age*32.0)*exp(-age*7.0)*0.098
 	for i in 2:
 		var side=2*i-1

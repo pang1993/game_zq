@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 #include "res://art/brush.gdshaderinc"
 uniform sampler2D sprig : filter_linear_mipmap, repeat_disable;
+uniform bool river_mist=false;
 varying float sky;
 varying float bark;
 varying vec3 here;
@@ -20,8 +21,9 @@ void fragment(){
 	vec3 blade=COLOR.rgb*(0.49+leaf.r*1.06+0.41*dab);
 	blade=mix(blade,blade*vec3(1.08,1.01,0.74),sky*0.74);
 	float haze=0.78*smoothstep(33.,144.,-VERTEX.z);
+	if(river_mist) haze=0.67*smoothstep(7.,39.,length(here-CAMERA_POSITION_WORLD));
 	ALBEDO=mix(wood,blade,(1.-bark)*leaf.g)*(1.-haze);
-	EMISSION=vec3(0.57,0.56,0.429)*haze;
+	EMISSION=(river_mist?vec3(0.61,0.665,0.595):vec3(0.57,0.56,0.429))*haze;
 }
 void light(){
 	float side=abs(dot(NORMAL,LIGHT));

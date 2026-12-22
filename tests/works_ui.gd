@@ -10,12 +10,15 @@ func run():
 	var town=board.view.towns[7]
 	var flag=town.model.get_child(0)
 	var original=town.model.mesh
+	var detail=town.detail.mesh
 	board.war.s.cities[7].levels=[2,2,2,2]
 	board.paint_flags()
 	check(town.levels==[2,2,2,2] and town.model.mesh!=original and town.model.get_child(0)==flag,"refresh town without replacing banner")
+	check(town.detail.mesh!=detail and town.detail.mesh.get_faces().size()>detail.get_faces().size(),"upgraded towers gain matching details")
+	detail=town.detail.mesh
 	var finished=town.model.mesh
 	board.paint_flags()
-	check(town.model.mesh==finished,"unchanged town reuses mesh")
+	check(town.model.mesh==finished and town.detail.mesh==detail,"unchanged town reuses mesh")
 	await key(KEY_I)
 	await snap("prosperity")
 	await key(KEY_ESCAPE)

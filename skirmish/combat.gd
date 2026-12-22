@@ -10,6 +10,7 @@ const Stage=preload("res://skirmish/stage.gd")
 const KIND=["城下决战","关前决战","港口争夺","驿道遭遇"]
 const FULL=Rect2(0,0,1440,900)
 var stage
+var campaign
 var sim
 var instant
 var phase="deploy"
@@ -25,6 +26,7 @@ func setup(war,portraits,panorama):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	setup_fonts()
 	textures=portraits
+	campaign=war
 	sim=Battle.new(war.pending)
 	instant=war.fast_result()
 	stage=Stage.new()
@@ -66,6 +68,13 @@ func fast():
 	if phase!="deploy":
 		return
 	sim.result=instant
+	if sim.siege:
+		sim.siege.hp=instant.wall_hp
+		sim.siege.breached=instant.breached
+		sim.siege.repaired=instant.repaired
+		sim.siege.casualties=instant.siege_loss
+		sim.clock=instant.breached+1 if instant.breached>=0 else 0.0
+		dirty=true
 	if sim.gate:
 		sim.gate.hp=instant.gate_hp
 		sim.gate.breached=instant.breached
@@ -147,6 +156,8 @@ func _input(event):
 		hud=true
 	elif training and key==KEY_B and phase in ["deploy","report"]:
 		switch_army()
+	elif training and sim.gate and key==KEY_X and phase in ["deploy","running","paused"]:
+		stage.toggle_pixels()
 	elif training and phase=="deploy" and key==KEY_ESCAPE:
 		dismissed.emit()
 	elif phase=="retreat":
@@ -258,7 +269,7 @@ func badges():
 		if screen.x<0 or screen.x>1440 or y<111 or y>745:
 			continue
 		x=clampf(x,92,1348)
-		y=clampf(y,207 if sim.gate and 290<x and x<1150 else 158,717)
+		y=clampf(y,226 if sim.siege and phase=="deploy" else (207 if sim.gate and 290<x and x<1150 else 158),717)
 		var rect=Rect2(x-81,y-21,162,42)
 		var chosen=own and (selected==-1 or selected==r.lane)
 		var dye=War.COLOR[sim.clash.sides[r.side]]
@@ -289,15 +300,70 @@ func rotate_line():
 	if phase in ["running","paused"] and sim.rotate(selected)>0:
 		dirty=true
 
+func choose_siege(engine):
+	if phase!="deploy" or (not training and engine!=(sim.player==0)):
+		return
+	var s=sim.siege
+	if s.select(not s.ram if engine else s.ram,s.repair if engine else not s.repair):
+		sim.ranks[1].position.x=-sim.ranks[1].facing.x*(14.8 if s.ram else 10.0)
+		instant=campaign.fast_result(s)
+		dirty=true
+		queue_redraw()
+
+func siege_orders():
+	var s=sim.siege
+	if phase=="deploy":
+		box(Rect2(118,124,1204,75),Color(INK,0.96),EDGE)
+		var can_ram=s.cargo>=War.Siege.RAM_COST
+		var can_fix=s.stock>=War.Siege.REPAIR_COST
+		var attack="待冲车  ·  20 粮" if s.ram else "立即强攻"
+		var defend="抢修  ·  20 粮" if s.repair else "常规守城"
+		var own_attack=training or sim.player==0
+		var own_defense=training or sim.player==1
+		if own_attack and not can_ram:
+			attack="强攻 · 缺随军粮"
+		if own_defense and not can_fix:
+			defend="守城 · 缺粮"
+		btn(Rect2(134,137,222,49),"攻  /  "+attack,choose_siege.bind(true),1 if s.ram else 0,own_attack and can_ram,"",17)
+		btn(Rect2(370,137,220,49),"守  /  "+defend,choose_siege.bind(false),2 if s.repair else 0,own_defense and can_fix,"",17)
+		var breach="未破城" if instant.wall_hp else "%.0f 秒破城"%instant.breached
+		var win=instant.winner
+		txt("快算    %s    ·    破城前攻方损失 %d    ·    %s余 %d 人"%[breach,instant.siege_loss,["攻方胜，","守方胜，"][win],instant.left[win]],615,148,19,GOLD)
+		var control="演武可切换双方军令" if training else "点击切换我方军令"
+		txt(control+"   /   冲车等 10 秒，破坏翻倍   ·   抢修 +40   ·   各耗 20 粮",615,177,16,DIM)
+	elif s.hp:
+		var state="冲车组装中  %d 秒"%ceili(War.Siege.ASSEMBLY-sim.clock) if s.ram and sim.clock<War.Siege.ASSEMBLY else ("冲车撞门" if s.ram else "强攻城门")
+		brief("%s   ·   %s   ·   城下已损失 %d 人   ·   破城后接战"%[state,"已抢修" if s.repaired else ("待抢修" if s.repair else "常规防守"),s.casualties],GOLD)
+
+func siege_report():
+	var r=sim.result
+	var breach="未破城，剩余耐久 %d"%r.wall_hp if r.wall_hp else "%.1f 秒破城"%r.breached
+	var repair="守军抢修 −20 粮" if r.repaired else "守军未抢修"
+	var attack="冲车 −20 粮" if r.ram else "强攻"
+	txt("城防 %d 级    ·    %s    ·    %s"%[sim.siege.level,attack,repair],720,444,20,GOLD,1)
+	txt("%s    /    破城前攻军损失 %d 人（已计入总损失）"%[breach,r.siege_loss],720,492,18,PAPER,1)
+	var retreat=campaign.shelter(sim.clash.sides[1-r.winner],War.Siege.SITE)
+	var follow="胜方驻守当阳，败方已无据点可退" if retreat<0 else "胜方驻守当阳，败方余兵退往"+War.SITES[retreat][0]
+	if training:
+		follow="演武可换边重试，钱粮与兵力不计入战局"
+	elif not r.left[1-r.winner]:
+		follow="胜方驻守当阳，败方无余兵"
+	txt(follow,720,550,17,DIM,1)
+
 func gate_status():
-	var g=sim.gate
+	var g=sim.siege if sim.siege else sim.gate
 	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"历时","retreat":"暂停"}[phase]
 	var seconds=sim.clock if phase=="report" else Battle.LIMIT-sim.clock
-	txt("%s    %02d 秒"%[state,ceili(seconds)],720,58,15,GOLD,1)
+	if sim.siege:
+		state="城防 %d 级   ·   "%g.level+state
+	if sim.siege and phase=="report" and sim.result.reason=="快速结算":
+		txt("城防 %d 级    ·    快速结算"%g.level,720,58,15,GOLD,1)
+	else:
+		txt("%s    %02d 秒"%[state,ceili(seconds)],720,58,15,GOLD,1)
 	if g.hp:
-		txt("关门 %d"%g.hp,575,85,17,PAPER)
+		txt(("城门 %d" if sim.siege else "关门 %d")%g.hp,575,85,17,PAPER)
 		box(Rect2(658,80,206,11),PANEL,EDGE)
-		box(Rect2(659,81,204*g.hp/100.0,9),Color("e9b269") if g.hp>35 else RED)
+		box(Rect2(659,81,204.0*g.hp/(g.maximum if sim.siege else 100),9),Color("e9b269") if g.hp>35 else RED)
 	else:
 		txt("%.1f 秒破门    ·    三路展开"%g.breached,720,86,17,JADE,1)
 
@@ -316,7 +382,7 @@ func controls():
 		btn(Rect2(465+i*119,770,111,51),Battle.ORDERS[i]+"  "+["Q","W","E"][i],command.bind(i),1 if chosen else 0,true,"",18)
 	var cd=ceili(sim.drum_ready-sim.clock)
 	var drum="擂鼓  R" if cd<=0 else ("振奋中" if sim.clock<sim.drum_until else "擂鼓 %d秒"%cd)
-	btn(Rect2(831,770,129,51),drum,sim.drum,2,phase=="running" and cd<=0,"",17)
+	btn(Rect2(831,770,129,51),drum,sim.drum,2,phase=="running" and cd<=0 and not (sim.siege and sim.siege.hp),"",17)
 	btn(Rect2(975,770,98,51),"%d 倍"%rate,change_speed,0,true,"",17)
 	btn(Rect2(1084,770,177,51),{"deploy":"开战","running":"暂停","paused":"继续"}[phase]+"  空格",toggle,1,true,"",19)
 	btn(Rect2(1272,770,144,51),"快速结算" if phase=="deploy" else "撤军",fast if phase=="deploy" else retreat,0,true,"",17)
@@ -327,6 +393,8 @@ func controls():
 	var caption=ability[0] if reason=="" else reason
 	btn(Rect2(25,837,204,47),caption+"   T",use_skill,2,available,"",18)
 	var hint=Battle.WINGS[lane]+"  ·  "+ability[1]
+	if sim.siege and sim.siege.hp:
+		hint="阵令在破城后执行，届时可擂鼓、施放将技"
 	if sim.gate and sim.gate.hp and lane==1:
 		hint="中军突击破门，齐射压制守军" if sim.player==0 else "中军坚守减缓破门，铁壁阻挡突阵"
 	var chosen_rank=sim.ranks[3*sim.player+lane]
@@ -341,6 +409,8 @@ func controls():
 		hint="擂鼓    ·    恢复 19 点士气，提升全军伤害 6 秒"
 	elif phase=="deploy" and Rect2(1272,770,144,51).has_point(pointer):
 		hint="按默认阵型推演攻关，含关门与自动补位。" if sim.gate else "快速结算按出战战力判定，战力相同则守方获胜。"
+		if sim.siege:
+			hint="按上方军令扣除城下损失，再比较双方战力"
 	elif stage.tracking:
 		hint="%s · %s    G 远近    Z 细看    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
 	elif stage.near:
@@ -365,8 +435,11 @@ func controls():
 	if phase=="deploy":
 		var tip="演武  ·  关羽 180 对 程普 140    /    空格开战    Esc 返回" if training else "1 / 2 / 3  选择一路    ·    T  施放将技    ·    空格开战"
 		if sim.gate:
-			tip=("演武  ·  " if training else "")+"三路限员 36 / 48 / 28   ·   "+("中军突击破门" if sim.player==0 else "中军坚守护门")+"   ·   V 轮换   ·   空格开战"
-		brief(tip,GOLD)
+			tip="三路限员 36 / 48 / 28   ·   "+("中军突击破门" if sim.player==0 else "中军坚守护门")+"   ·   V 轮换   ·   空格开战"
+			if training:
+				tip=("像素演武" if stage.pixel_mode() else "立体演武")+"   ·   X 切换画风   ·   "+tip
+		if not sim.siege:
+			brief(tip,GOLD)
 	elif not sim.events.is_empty() and sim.clock-sim.events.back().time<2.75:
 		var e=sim.events.back()
 		brief(e.text,JADE if e.side==sim.player else Color("ffab7b"))
@@ -409,7 +482,9 @@ func report():
 				var r=sim.ranks[3*(sim.player if j==0 else 1-sim.player)+lane]
 				txt(r.start-r.men,x,330+j*39,17,JADE if j==0 else Color("ffab7b"),1)
 	rule(358,394,724)
-	if manual:
+	if sim.siege:
+		siege_report()
+	elif manual:
 		txt(sim.first_break if sim.first_break else "尚无一路溃退",365,427,18,GOLD)
 		var note="各翼仅计交战损失，撤离损失计入总数" if sim.result.reason=="主动撤军" else "最近将技与反制"
 		if sim.gate:
@@ -449,9 +524,10 @@ func _draw():
 	line(0,110,1440,110,GOLD,2)
 	army_header(sim.player)
 	army_header(1-sim.player)
-	label(sim.clash.title,720,26 if sim.gate else 37,25 if sim.gate else 27,PAPER,1)
+	var fort=sim.gate or sim.siege
+	label(sim.clash.title,720,26 if fort else 37,25 if fort else 27,PAPER,1)
 	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"战报","retreat":"暂停"}[phase]
-	if sim.gate:
+	if fort:
 		gate_status()
 	else:
 		txt("%s   ·   %s   %02d 秒"%[KIND[sim.clash.kind],state,ceili(Battle.LIMIT-sim.clock)],720,80,16,GOLD,1)
@@ -467,3 +543,5 @@ func _draw():
 	else:
 		badges()
 		controls()
+		if sim.siege:
+			siege_orders()

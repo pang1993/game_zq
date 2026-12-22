@@ -84,6 +84,20 @@ func shade(at,width,depth):
 	shadows.set_instance_transform(shadow_count,Transform3D(Basis.from_scale(Vector3(width,1,depth)),ground))
 	shadow_count+=1
 
+# Front and hind contacts in the eight-frame gallop. Reconstruct the last
+# contact point from stride distance so pausing never adds extra puffs.
+func hooves(rider):
+	for front in [true,false]:
+		var phase=fposmod(rider.stride-(.16 if front else .64),1.)
+		var age=phase/.86
+		if age>=1.0:
+			continue
+		var offset=(1.29 if front else -1.57)-phase*rider.STRIDE_LENGTH
+		for i in 3:
+			var side=(i-1)*(.08+.28*age)
+			var at=Vector3(side,.085+age*(.18+.07*i),offset-.16*i-.26*age)
+			puff(rider.transform*at,.43+.85*age,age,.31*i,.46)
+
 func begin(t):
 	n=0
 	k=0

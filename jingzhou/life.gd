@@ -12,6 +12,7 @@ var smoke=ShaderMaterial.new()
 var merchants=[]
 var carts=[]
 var farmers=[]
+var quay=preload("res://jingzhou/jiangling/quay.gd").new()
 var lamps=[]
 var units={}
 var arms=[]
@@ -52,6 +53,12 @@ func setup(host,panorama):
 	for end in [5,6,7]:
 		carts.append(cart(end))
 	place_villages()
+	quay.setup(view)
+	for local in [Vector3(3.86,2.41,2.47),Vector3(-3.28,2.48,-.36),Vector3(-1.36,2.48,2.86)]:
+		var plume=mesh_node(QuadMesh.new(),quay,smoke)
+		plume.mesh.size=Vector2(1.52,2.33)
+		plume.position=local
+		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	update(0,9.0,[])
 
 func mesh_node(mesh,parent,material=null):
@@ -143,9 +150,12 @@ func place_villages():
 			var h=view.region.ground(q)
 			if h<0.4 or h>1.55 or view.region.water_distance(q)<3.72:
 				continue
+			var angle=rng.randf()*TAU
+			if i==quay.SITE:
+				continue
 			var actor=walker(civilian,0.785)
 			actor.position=Vector3(q.x,h,q.y)
-			actor.rotation.y=rng.randf()*TAU
+			actor.rotation.y=angle
 			var tool=Geo.new()
 			tool.box(Vector3(0.12,0.305,0.192),Vector3(0.037,0.55,0.036),Color("735235"))
 			tool.box(Vector3(0.12,0.059,0.255),Vector3(0.14,0.038,0.173),Color("6a6251"))
@@ -156,6 +166,7 @@ func sun(hour):
 	var dawn=smoothstep(4.5,8.0,hour)
 	var evening=1.0-smoothstep(16.8,20.0,hour)
 	daylight=dawn*evening
+	view.region.masonry.set_shader_parameter("night",1.-daylight)
 	var amber=maxf(0,1.0-minf(absf(hour-6.31),absf(hour-18.19))/2.7)
 	layer.material.set_shader_parameter("daylight",daylight)
 	layer.material.set_shader_parameter("sunset",amber)
@@ -170,7 +181,7 @@ func sun(hour):
 	smoke.set_shader_parameter("visibility",0.23+daylight*0.46+amber*0.29)
 
 func lights(canvas):
-	if daylight>0.92 or view.distance>115:
+	if daylight>0.92 or view.distance>115 or quay.blend>=1.:
 		return
 	for lamp in lamps:
 		if view.lens.is_position_behind(lamp):
@@ -178,7 +189,7 @@ func lights(canvas):
 		var p=view.lens.unproject_position(lamp)
 		if not Rect2(0,0,1440,900).has_point(p):
 			continue
-		var strength=(1.0-daylight)*(0.82+0.118*sin(clock*2.4+lamp.x))
+		var strength=(1.0-quay.blend)*(1.0-daylight)*(0.82+0.118*sin(clock*2.4+lamp.x))
 		var r=clampf(62.0/view.distance,0.65,2.25)
 		canvas.draw_circle(p,r*3.3,Color(1.0,0.55,0.19,0.13*strength))
 		canvas.draw_circle(p,r,Color(1.0,0.775,0.38,strength))
@@ -358,6 +369,8 @@ func wakes():
 func update(seconds,hour,orders,partial=0.0):
 	clock+=seconds
 	sun(hour)
+	quay.update(view,clock,daylight,hour)
+	layer.material.set_shader_parameter("windows",quay.blend)
 	troops(orders,partial)
 	for i in merchants.size():
 		var t=fposmod(clock*(0.97+0.09*i)+i*8.1+11.7,routes.lengths[Vector2i(i,i+1)])

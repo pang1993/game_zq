@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Battle=preload("res://skirmish/battle.gd")
+const Siege=Battle.Siege
+const Harbour=preload("res://jingzhou/harbour.gd")
+const GatePlan=preload("res://jingzhou/gate_plan.gd")
 const Plans=preload("res://jingzhou/plans.gd")
 const Rations=preload("res://jingzhou/rations.gd")
 const Logistics=preload("res://jingzhou/logistics.gd")
@@ -21,6 +24,7 @@ var routes
 var s
 var carry=0.0
 var pending={}
+var gate_plan=GatePlan.new()
 var interactive=false
 
 func _init(network,side=2):
@@ -233,10 +237,10 @@ func capacity(at):
 	return maxi(0,int((s.men[at]-10)/10)*10)
 
 # Limit a suggested order by both the garrison reserve and grain on hand.
-func affordable(path,urgent=false):
+func affordable(path,urgent=false,reinforcements=0):
 	var at=path[0]
 	var low=0
-	var high=capacity(at)/10
+	var high=(capacity(at)+reinforcements)/10
 	while low<high:
 		var mid=(low+high+1)/2
 		if supply(path,mid*10,urgent)<=s.grain[at]:
@@ -247,18 +251,20 @@ func affordable(path,urgent=false):
 
 # An intermediate post can fall while the column is on the move.
 # Forecast the first actual contact, even on a former friendly route.
-func threats():
+func threats(side=-1):
+	if side<0:
+		side=s.player
 	var result=[]
 	for order in s.armies:
-		if order.side==s.player or order.men==0 or order.has("task"):
+		if order.side==side or order.men==0 or order.has("task"):
 			continue
 		var eta=-order.elapsed
 		for k in range(order.leg+1,order.path.size()):
 			var at=order.path[k]
-			eta+=routes.duration(order.path[k-1],at,order.get("urgent",false))
+			eta+=routes.leg_duration(order) if k==order.leg+1 else routes.duration(order.path[k-1],at,order.get("urgent",false))
 			if s.owners[at]==order.side:
 				continue
-			if s.owners[at]==s.player:
+			if s.owners[at]==side:
 				result.append({"order":order,"at":at,"eta":eta,"path":order.path.slice(order.leg,k+1)})
 			break
 	result.sort_custom(func(a,b):return a.eta<b.eta if a.eta!=b.eta else a.order.id<b.order.id)
@@ -291,13 +297,32 @@ func intercept_target(alert):
 func attack(h,men):
 	return roundi(men*(0.82+HERO[h].force*0.0046))
 
-func defense(at,extra_wall=0):
-	var bonus=0.0
+func stronger_guard(h,current):
+	if h<0:
+		return current
+	if current<0 or HERO[h].guard>HERO[current].guard:
+		return h
+	# Stationed officers are read in roster order when guard ratings tie.
+	if HERO[h].guard==HERO[current].guard:
+		return mini(h,current)
+	return current
+
+func guard_at(at):
+	var guard=-1
 	for h in officers(at):
-		bonus=maxf(bonus,HERO[h].guard*0.001)
+		guard=stronger_guard(h,guard)
+	return guard
+
+func defense(at,extra_wall=0):
+	return defense_for(at,s.men[at],guard_at(at),extra_wall)
+
+func defense_for(at,men,guard,extra_wall=0,hungry=null):
+	if hungry==null:
+		hungry=s.unfed[at]>0
+	var bonus=HERO[guard].guard*.001 if guard>=0 else 0.
 	var wall=building_bonus(at,Works.WALL)+extra_wall*Works.TYPES[Works.WALL].gain
-	var readiness=Rations.DEFENSE_FACTOR if s.unfed[at] else 1.0
-	return roundi(readiness*s.men[at]*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
+	var readiness=Rations.DEFENSE_FACTOR if hungry else 1.0
+	return roundi(readiness*men*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
 
 func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	if pending or s.outcome!=0 or a<0 or a>=9 or s.owners[a]!=side or h not in officers(a):
@@ -321,16 +346,21 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false):
 	s.station[h]=-1
 	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
 		"hero":h,"men":men,"cargo":cargo,"urgent":urgent})
+	if urgent and routes.reception(path):
+		s.armies.back().relay=true
 	var action="率 %d 人"%men if men else "奉调"
 	log_event("%s%s从%s%s%s。"%[HERO[h].name,action,SITES[a][0],"驰援" if urgent else "前往",SITES[b][0]])
 	return true
 
 func travel_time(order,start=0):
+	if order.get("escort",false):
+		var outbound=routes.express(order.path.slice(0,2)) if start==0 else 0
+		return outbound+(routes.duration(order.path[1],order.path[0]) if order.leg==1 else 0)
 	if order.get("task")=="convoy":
 		return routes.convoy_time(order.path.slice(start))
 	if order.get("task")=="raid":
 		return (order.approach if start==0 else 0)+routes.duration(order.path[1],order.path[2],true)
-	return routes.travel(order.path.slice(start),order.get("urgent",false))
+	return routes.travel(order.path.slice(start),order.get("urgent",false),order.get("relay",false))
 
 func remaining(order):
 	return travel_time(order,order.leg)-order.elapsed
@@ -374,15 +404,22 @@ func retreat_order(order,b,men):
 		s.men[at]+=men
 	s.armies.erase(order)
 
+func auto_repair():
+	var b=Siege.SITE
+	return s.cities[b].levels[Works.WALL]>0 and not s.unfed[b] and s.grain[b]>=Siege.REPAIR_COST+Rations.upkeep(s.men[b])
+
+# Use current defenders and stores for the march estimate. Reassess at contact.
+func siege_estimate(h,men,cargo):
+	var b=Siege.SITE
+	var model=Siege.new({"wall":s.cities[b].levels[Works.WALL],"order":{"cargo":cargo},
+		"stock":s.grain[b],"hungry":s.unfed[b]>0,"men":[men,s.men[b]],
+		"ram":cargo>=Siege.RAM_COST,"repair":auto_repair()})
+	var power=attack(h,model.project(men))
+	return {"loss":model.casualties,"power":power,"ram":model.ram,"repair":model.repaired}
+
 func meet(order,b,other=null):
 	var opposite=s.owners[b] if other==null else other.side
-	var guard=-1
-	if other!=null:
-		guard=other.hero
-	else:
-		for h in officers(b):
-			if guard<0 or HERO[h].guard>HERO[guard].guard:
-				guard=h
+	var guard=guard_at(b) if other==null else other.hero
 	var here=order.path[order.leg]
 	var site=SITES[b][0]
 	var title=site+"之战" if other==null else SITES[here][0]+" · "+site
@@ -393,27 +430,45 @@ func meet(order,b,other=null):
 		"men":[order.men,s.men[b] if other==null else other.men],
 		"power":[attack(order.hero,order.men),defense(b) if other==null else attack(guard,other.men)],
 		"player":0 if order.side==s.player else 1}
+	if other==null and b==Siege.SITE:
+		pending.wall=s.cities[b].levels[Works.WALL]
+		pending.stock=s.grain[b]
+		pending.ram=order.cargo>=Siege.RAM_COST and (not interactive or s.player!=order.side)
+		pending.repair=auto_repair() and (not interactive or s.player!=opposite)
 	if interactive and s.player in pending.sides:
 		return
 	apply_battle(fast_result())
 
-func fast_result():
+static func gate_result(clash):
+	# Same default assault for player preview, AI planning and quick resolution.
+	var data=clash.duplicate()
+	data.player=0
+	var fight=Battle.new(data)
+	fight.advance(Battle.LIMIT)
+	return fight.result
+
+func fast_result(plan=null):
 	if Battle.Pass.applies(pending):
-		# Resolve the same default assault regardless of which lord is human.
-		var data=pending.duplicate()
-		data.player=0
-		var fight=Battle.new(data)
-		fight.advance(Battle.LIMIT)
-		return fight.result
-	var army=pending.men
-	var power=pending.power
+		return gate_result(pending)
+	var army=pending.men.duplicate()
+	var power=pending.power.duplicate()
+	var siege
+	if pending.has("wall"):
+		siege=Siege.new(pending)
+		if plan:
+			siege.select(plan.ram,plan.repair)
+		army[0]=siege.project(army[0])
+		power[0]=attack(pending.heroes[0],army[0])
 	var win=0 if power[0]>power[1] else 1
 	var loss=1-win
 	var left=army.duplicate()
 	var ratio=0.68 if win==0 else 0.67
 	left[win]=maxi(1,army[win]-roundi(ratio*power[loss]*army[win]/power[win]))
 	left[loss]=0 if loss==1 and pending.other==null else floori(army[loss]*0.25)
-	return {"winner":win,"left":left}
+	var result={"winner":win,"left":left}
+	if siege:
+		siege.record(result)
+	return result
 
 func apply_battle(result):
 	var clash=pending
@@ -424,6 +479,13 @@ func apply_battle(result):
 	var h=order.hero
 	var place=SITES[b][0]
 	var victor=result.winner
+	if clash.has("wall"):
+		if result.get("ram",false):
+			order.cargo-=Siege.RAM_COST
+		if result.get("repaired",false):
+			s.grain[b]-=Siege.REPAIR_COST
+		var breach="%.1f 秒破城"%result.breached if result.get("breached",-1)>=0 else "城门未破"
+		log_event("当阳%s%s，%s，城下损失 %d 人。"%["冲车攻城" if result.get("ram",false) else "强攻","，守军抢修" if result.get("repaired",false) else "",breach,result.get("siege_loss",0)])
 	if clash.other!=null:
 		var victor_order=order if victor==0 else clash.other
 		var loser=clash.other if victor==0 else order
@@ -465,6 +527,11 @@ func apply_battle(result):
 func complete_battle(result):
 	if not pending or result.get("winner") not in [0,1] or result.get("left",[]).size()!=2:
 		return false
+	if pending.has("wall"):
+		if result.get("ram",false) and pending.order.cargo<Siege.RAM_COST:
+			return false
+		if result.get("repaired",false) and (pending.hungry or s.grain[pending.at]<Siege.REPAIR_COST):
+			return false
 	for i in 2:
 		var count=result.left[i]
 		if typeof(count)!=TYPE_INT or count<int(result.winner==i) or count>pending.men[i]:
@@ -527,8 +594,17 @@ func daily():
 		s.money[i]+=yields[1]
 		s.people[i]+=Rations.growth(yields[0])
 
+func committed(side,at):
+	return s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==at)
+
+func exposed(side,at):
+	return s.armies.any(func(o):return not o.has("task") and o.side!=side and o.men>0 and o.path.slice(o.leg+1).has(at))
+
+# Return true if this council already used its logistics action on a raid.
 func computer(side):
-	var best=[]
+	if Harbour.computer(self,side):
+		return false
+	var best={}
 	var score=-INF
 	for i in 9:
 		if s.owners[i]!=side:
@@ -544,12 +620,31 @@ func computer(side):
 			continue
 		var h=available[1] if available.size()>1 and available[0]==governor(i) else available[0]
 		var count=floori(s.men[i]*0.70/10)*10
+		if i in [GatePlan.SITE,Harbour.SITE] and exposed(side,i):
+			continue
 		for j in routes.links[i]:
-			if s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==j):
+			if committed(side,j):
+				continue
+			if j in [GatePlan.SITE,Harbour.SITE] and s.owners[j]==side and exposed(side,j):
+				# Use the timed relief checks for threatened gates and ports.
+				continue
+			if j==GatePlan.SITE and s.owners[j]!=side:
+				var plan=gate_plan.assault(self,side,i,h)
+				if plan and plan.score>score:
+					score=plan.score
+					best=plan
 				continue
 			var value=0.0
+			var cargo=0
 			if s.owners[j]!=side:
 				value=attack(h,count)-defense(j)
+				if j==Siege.SITE:
+					value=siege_estimate(h,count,0).power-defense(j)
+					if value<=0 and s.grain[i]>=supply([i,j],count)+Siege.RAM_COST:
+						cargo=Siege.RAM_COST
+						value=siege_estimate(h,count,cargo).power-defense(j)
+					if value<=0:
+						continue
 				if value<0:
 					continue
 				value+=120
@@ -559,23 +654,33 @@ func computer(side):
 				continue
 			if value>score and supply([i,j],count)<=s.grain[i]:
 				score=value
-				best=[i,j,h,count]
+				best={"from":i,"to":j,"hero":h,"men":count,"cargo":cargo,"kind":"march"}
+	# An immediate winning offensive takes precedence over reserve movements.
+	if score<120 and s.owners[GatePlan.SITE]==side and gate_plan.relieve(self,side):
+		return false
 	if best:
-		dispatch(side,best[0],best[1],best[2],best[3])
-		return
+		if best.kind=="raid":
+			return Logistics.raid(self,side,best.from,best.id)
+		if dispatch(side,best.from,best.to,best.hero,best.men,best.get("cargo",0)):
+			if best.kind=="muster":
+				log_event("%s军在%s集结，准备攻打南津关。"%[SEAL[side],SITES[best.to][0]])
+			elif best.kind=="attack":
+				log_event("%s军进攻南津关，中军将先破门。"%SEAL[side])
+		return false
 	# Move a reserve officer to an unattended garrison, including after a
 	# successful attack has left all commanders on the same front.
 	for j in 9:
 		if s.owners[j]!=side or officers(j) or s.men[j]<120:
 			continue
-		if s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==j):
+		if committed(side,j) or (j in [GatePlan.SITE,Harbour.SITE] and exposed(side,j)):
 			continue
 		for i in 9:
 			if s.owners[i]!=side or not officers(i):
 				continue
 			if officers(i).size()>1 or s.men[i]<40:
 				if dispatch(side,i,j,officers(i)[-1],0):
-					return
+					return false
+	return false
 
 func step():
 	if pending or s.outcome!=0:
@@ -594,10 +699,11 @@ func finish_tick():
 	if pending or s.outcome!=0:
 		return
 	for side in 3:
-		if side!=s.player and s.tick>=246+side*32 and (s.tick-246-side*32)%144==0:
-			computer(side)
+		if side!=s.player and s.tick>=246+side*32 and (s.tick-246-side*32)%GatePlan.CADENCE==0:
+			var raiding=computer(side)
 			computer_staff(side)
-			Logistics.computer(self,side)
+			if not raiding:
+				Logistics.computer(self,side)
 	Plans.update(self)
 
 func advance(seconds,watch=false):
@@ -711,6 +817,10 @@ func valid_save(data):
 			if k>0 and at not in routes.links[o.path[k-1]]:
 				return false
 		if typeof(o.get("urgent",false))!=TYPE_BOOL or (o.get("urgent",false) and o.men==0):
+			return false
+		if o.has("relay") and (typeof(o.relay)!=TYPE_BOOL or not o.relay or o.has("task") or not o.get("urgent",false) or not routes.reception(o.path)):
+			return false
+		if o.has("escort") and (o.get("task")!="convoy" or typeof(o.escort)!=TYPE_BOOL or not o.escort):
 			return false
 		if o.has("task"):
 			if not Logistics.valid(o,routes,previous):

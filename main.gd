@@ -58,6 +58,12 @@ func open_port_trial():
 		select_front(War.Harbour.SITE)
 		port_plans=true
 
+func _exit_tree():
+	# Shared across battles, released before the rendering server shuts down.
+	var art=preload("res://skirmish/armour.gd")
+	art.finish=null
+	art.Patterns.textures.clear()
+
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if panel in ["lords","tour","end"]:

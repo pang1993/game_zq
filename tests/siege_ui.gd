@@ -60,5 +60,8 @@ func run():
 	check(board.panel=="" and board.paused,"campaign resumes after siege")
 	board.queue_free()
 	await process_frame
+	await process_frame
+	var art=preload("res://skirmish/armour.gd")
+	check(art.finish==null and art.Patterns.textures.is_empty(),"release shared textures on exit")
 	print("Siege UI ",count," failed ",errors)
 	quit(errors)

@@ -17,9 +17,13 @@ func check(ok,message):
 static func play_day_step(w,use_talent=false):
 	var side=w.s.player
 	# Hold the western gate while developing the river ports.
+	if side==0 and w.s.tick==80:
+		w.dispatch(0,2,3,2,120)
+		w.dispatch(0,1,3,3,80)
 	if side==1 and w.s.tick==80:
 		w.dispatch(1,5,4,5,280)
 	use_talent=use_talent or side==0
+	if w.s.tick%60==0:w.Careers.council(w,side)
 	if use_talent:
 		if (w.s.tick-80)%120==0:
 			w.Logistics.computer(w,side)
@@ -63,7 +67,7 @@ static func play_day_step(w,use_talent=false):
 			if w.threats().any(func(a):return a.at==i):
 				continue
 			for n in w.officers(i):
-				if w.HERO[n].force>w.HERO[h].force:
+				if w.attack(n,100)>w.attack(h,100):
 					h=n
 		for j in 9:
 			if w.s.owners[j]==side or w.s.armies.any(func(o): return o.side==side and o.path[-1]==j):
@@ -71,7 +75,7 @@ static func play_day_step(w,use_talent=false):
 			var path=w.routes.find(i,j,w.s.owners)
 			if not path:
 				continue
-			var troops=men
+			var troops=mini(men,w.Careers.limit(w,h))
 			while troops>0 and w.supply(path,troops)>w.s.grain[i]:
 				troops-=10
 			var advantage=w.attack(h,troops)-w.defense(j)
@@ -81,7 +85,8 @@ static func play_day_step(w,use_talent=false):
 	if choices:
 		choices.sort_custom(func(a,b):return a[4]>b[4])
 		var m=choices.front()
-		var team=w.Strategy.formation(w,m[0],m[2],m[3]) if side==1 else []
+		var team=w.Strategy.formation(w,m[0],m[2],m[3]) if side==0 else []
+		if not team and use_talent:team=[w.Corps.unit(m[2],m[3],w.Careers.APT[m[2]])]
 		w.dispatch(side,m[0],m[1],m[2],m[3],0,false,team)
 	w.step()
 

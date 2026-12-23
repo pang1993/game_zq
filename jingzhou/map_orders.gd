@@ -88,6 +88,9 @@ func dismiss():
 	until=0.
 
 func back():
+	if panel=="ledger":
+		ledger.back(self)
+		return
 	if panel=="city" and council.previous=="" and opened:
 		var changed=council.at!=chosen_site
 		super()
@@ -108,7 +111,7 @@ func back():
 		super()
 
 func _gui_input(event):
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -132,6 +135,11 @@ func start_levy():
 	page="levy"
 
 func _input(event):
+	if panel in ["","ledger"] and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Y:
+		if panel=="ledger":panel=""
+		else:ledger.open(self,officer_id if opened and page=="officer" else -1)
+		get_viewport().set_input_as_handled()
+		return
 	if panel=="" and pins and opened and chosen_site in marker_rects and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_I,KEY_R,KEY_L] and war.s.owners[chosen_site]!=war.s.player:
 			notice("请选择己方据点")
@@ -208,6 +216,8 @@ func draw_hud():
 	btn(Rect2(243,28,88,42),"继续" if paused else "暂停",toggle_clock,2,true,"",17)
 	for k in 3:
 		btn(Rect2(341+k*62,28,56,42),str(RATE[k])+"×",set_rate.bind(RATE[k]),1 if not paused and speed==RATE[k] else 0,true,"",16)
+	var prisoners=ledger.roster(war,true).size()
+	btn(Rect2(732,26,93,44),"俘将 %d"%prisoners if prisoners else "将册  Y",ledger.open.bind(self),1 if prisoners else 0,true,"",17)
 	var count=formation.columns(war).size()
 	var names=["全景  F","军团 %d"%count,"军情 %d"%alerts.size(),"粮道","整备  K","军帐"]
 	var actions=[reset_view,formation.inspect_armies.bind(self),open_intel,grain_board.open.bind(self),command.open.bind(self),func():panel="menu"]
@@ -315,7 +325,9 @@ func draw_commands():
 			box(area,Color(GOLD,.09),GOLD)
 		bind_hit(area,show_roster)
 	label(SITES[i][0],x+91,y+34,28,PAPER)
-	if own:
+	if own and page=="officer":
+		btn(Rect2(x+200,y+16,94,35),"将册  Y",ledger.open.bind(self,officer_id),2,true,"",16)
+	elif own:
 		btn(Rect2(x+200,y+16,94,35),"近观  C" if compact else "全景  F",zoom_to.bind(i) if compact else reset_view,0,true,"",15)
 	else:
 		txt(KIND_FULL[SITES[i][1]],x+197,y+35,16,GOLD)
@@ -444,6 +456,7 @@ func prepare(i):
 	if panel=="order" and preferred_id in war.officers(chosen_site):
 		hero=preferred_id
 		order_page=war.officers(chosen_site).find(hero)/4
+		clamp_march()
 	preferred_id=-1
 
 func draw_officer(x,y,i,list):
@@ -451,8 +464,8 @@ func draw_officer(x,y,i,list):
 	var n=list.find(officer_id)
 	btn(Rect2(x+20,y+177,45,40),"‹",func():officer_id=list[n-1],0,list.size()>1)
 	btn(Rect2(x+298,y+177,45,40),"›",func():officer_id=list[(n+1)%list.size()],0,list.size()>1)
-	label("%s   %d / %d"%[h.name,n+1,list.size()],x+182,y+196,21,PAPER,1)
-	txt("武力 %d      守备 %d      内政 %d"%[h.force,h.guard,h.politics],x+182,y+243,18,GOLD,1)
+	label("%s   %d级    %d / %d"%[h.name,War.Careers.level(war.s.careers[officer_id]),n+1,list.size()],x+182,y+196,21,PAPER,1)
+	txt("武力 %d      守备 %d      内政 %d"%[War.Careers.stat(war,officer_id,"force"),War.Careers.stat(war,officer_id,"guard"),War.Careers.stat(war,officer_id,"politics")],x+182,y+243,18,GOLD,1)
 	var skill=War.Battle.SKILLS.get(officer_id,War.Battle.SKILLS[War.Battle.RALLY])
 	txt("%s   ·   %s   ·   疲劳 %d"%[h.trait,skill[0],war.s.campaign.fatigue[officer_id]],x+182,y+278,17,JADE,1)
 	txt(skill[1],x+182,y+309,15,DIM,1)
@@ -477,7 +490,9 @@ func draw_origins(x,y,dest):
 			continue
 		var path=life.routes.find(j,dest,war.s.owners)
 		if path:
-			var limit=war.affordable(path)
+			var available=war.officers(j)
+			var cap=available.map(func(id):return War.Careers.limit(war,id,mini(3,available.size()))).max()
+			var limit=mini(war.affordable(path),cap)
 			if limit:sources.append([j,life.routes.travel(path),limit])
 	sources.sort_custom(func(a,b):return a[1]<b[1])
 	var last=maxi(0,(sources.size()-1)/3)

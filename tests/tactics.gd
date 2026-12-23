@@ -58,16 +58,16 @@ func _initialize():
 	check(f.ranks[4].burn>0 and f.ranks[3].burn>0,"fire spreads to nearby formation")
 	f=scenario(1,-1)
 	f.ranks[1].morale=43
-	check(f.cast(0,-1) and f.ranks[1].morale==69,"rally")
+	check(f.cast(0,-1) and f.ranks[1].morale==59,"benevolence")
 	f.ranks[2].routed=true
 	f.advance(0.25)
 	check(not f.cast(0,2),"no routed casts")
 	f=scenario()
 	f.advance(0.1)
 	check(f.ranks[2].speed>f.ranks[1].speed and f.ranks[0].speed==0,"horse speed and bow range")
-	for h in range(-1,12):
+	for h in range(-1,20):
 		for player in 2:
-			f=scenario(h,(h+6)%12,player)
+			f=scenario(h,(h+6)%20,player)
 			f.cast(player,1)
 			f.advance(80)
 			check(f.result and f.result.left[0]<=180 and f.result.left[1]<=140 and f.clock<=75.01,"valid end %s/%s"%[h,player])

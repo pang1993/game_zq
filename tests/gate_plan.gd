@@ -97,7 +97,7 @@ func scheduled():
 	w.advance(83*War.TICK)
 	check(w.s.armies.any(func(o):return o.path==[5,4] and o.urgent),"rescue on real council tick")
 	w.advance(29*War.TICK)
-	check(w.s.owners[4]==1 and w.s.men[4]==43,"relief holds under normal schedule")
+	check(w.s.owners[4]==1 and w.s.men[4]==53,"relief holds under normal schedule")
 
 func rescue():
 	for eta in [33,32,25,24]:

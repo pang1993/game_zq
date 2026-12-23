@@ -51,6 +51,7 @@ static func column(w,side,at,freight,share):
 		return {"reason":w.SITES[at][0]+"无驻将"}
 	var h=heroes[1] if heroes.size()>1 and heroes[0]==w.governor(at) else heroes[0]
 	var limit=mini(w.s.men[at]-40,floori(w.s.men[at]*share/10)*10)
+	limit=mini(limit,w.Careers.limit(w,h))
 	var men=mini(w.affordable(path,true),floori(limit/10.)*10)
 	if men<10:
 		return {"reason":w.SITES[at][0]+"兵粮不足，须留守 40 人"}

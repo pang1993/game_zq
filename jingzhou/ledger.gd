@@ -1,0 +1,192 @@
+extends RefCounted
+
+const C=preload("res://canvas.gd")
+const Book=preload("res://jingzhou/careers.gd")
+const ROWS=6
+var h=-1
+var page=0
+var captive=false
+var detail=""
+var offset=0
+var message=""
+
+func roster(w,prison):
+	var list=[]
+	for id in w.HERO.size():
+		var include=Book.held_by(w,id,w.s.player) if prison else w.s.factions[id]==w.s.player
+		if include:
+			list.append(id)
+	return list
+
+func select(id):
+	h=id
+	message=""
+	show_detail("")
+
+func show_detail(view):
+	detail=view
+	offset=0
+
+func tab(w,prison,id=-1):
+	captive=prison
+	var list=roster(w,captive)
+	select(id if id in list else (list[0] if list else -1))
+	page=maxi(0,list.find(h)/ROWS)
+
+func open(ui,id=-1):
+	ui.panel="ledger"
+	ui.pins=true
+	tab(ui.war,id<0 and not roster(ui.war,true).is_empty(),id)
+
+func back(ui):
+	if detail:show_detail("")
+	else:ui.panel=""
+
+func station(w,id):
+	var at=w.s.station[id]
+	if at==Book.CAPTIVE:return "囚于"+w.SITES[w.s.careers[id].jail][0]
+	if at<0:return "行军中" if at==-1 else "流离"
+	return w.SITES[at][0]+("太守" if w.governor(at)==id else "驻将")
+
+func act(w,what,k=0):
+	if h<0:return
+	var ok=false
+	var side=w.s.player
+	var name=w.HERO[h].name
+	match what:
+		"赏赐":ok=Book.reward(w,h,side)
+		"晋任":ok=Book.promote(w,h,side)
+		"研习":ok=Book.train(w,h,k,side)
+		"换防":ok=Book.rotate(w,h,k,side)
+		"招降","释放":
+			ok=Book.dispose(w,h,side,what=="招降")
+			if ok:tab(w,what=="释放",h)
+	message=(name+" · "+what+"完成") if ok else "当前无法执行该命令"
+	show_detail("")
+
+func draw(u):
+	var w=u.war
+	u.curtain(Rect2(82,52,1276,796))
+	u.label("武 将 册",126,111,34)
+	for k in 2:
+		var text=["本军","俘虏营"][k]+"   "+str(roster(w,k==1).size())
+		u.btn(Rect2(361+168*k,88,154,47),text,tab.bind(w,k==1),2 if k==int(captive) else 0)
+	u.txt(w.date_text(),1113,111,18,C.DIM,2)
+	u.btn(Rect2(1150,88,164,47),"返回   Esc",u.back)
+	u.rule(126,157,1188)
+	var list=roster(w,captive)
+	if h<0:
+		u.label("营中暂无俘将" if captive else "暂无武将",720,442,28,C.PAPER,1)
+		if message:u.txt(message,720,495,19,C.JADE,1)
+		return
+	for k in mini(ROWS,list.size()-page*ROWS):
+		var id=list[page*ROWS+k]
+		var c=w.s.careers[id]
+		var y=185+92*k
+		var rect=Rect2(126,y,318,84)
+		u.box(rect,Color("304b40") if id==h else (C.PANEL if rect.has_point(u.pointer) else C.DEEP),C.GOLD if id==h else Color(C.EDGE,.5))
+		u.bind_hit(rect,select.bind(id))
+		u.portrait(w.HERO[id].portrait,136,y+9,66)
+		u.label(w.HERO[id].name,218,y+26,21,C.PAPER)
+		u.txt(station(w,id),218,y+59,16,C.DIM)
+		var hint="忠 %d"%c.loyalty if captive else "%d 级"%Book.level(c)
+		if not captive:
+			if w.s.station[id]==Book.CAPTIVE:hint="被俘"
+			elif c.wound:hint="负伤"
+			elif Book.points(c):hint="可研习"
+			elif c.rank<3 and c.merit>=Book.MERIT[c.rank+1]:hint="可晋任"
+		u.txt(hint,426,y+27,16,u.DANGER if c.wound else C.JADE,2)
+	var last=(list.size()-1)/ROWS
+	u.btn(Rect2(126,757,94,44),"上页",func():page-=1;select(list[page*ROWS]),0,page>0)
+	u.txt("%d / %d"%[page+1,last+1],285,779,18,C.DIM,1)
+	u.btn(Rect2(350,757,94,44),"下页",func():page+=1;select(list[page*ROWS]),0,page<last)
+	u.line(476,185,476,800)
+	profile(u)
+	u.rule(509,423,805)
+	if detail:records(u)
+	elif captive:prison(u)
+	else:training(u)
+
+func profile(u):
+	var w=u.war
+	var c=w.s.careers[h]
+	var hero=w.HERO[h]
+	u.portrait(hero.portrait,510,187,208)
+	u.label(hero.name,750,212,35,C.PAPER)
+	u.txt(w.LORD[w.s.factions[h]]+"军   /   "+Book.RANKS[c.rank]+"   /   "+station(w,h),885,215,18,C.GOLD)
+	u.txt("等级  %d"%Book.level(c),750,269,19,C.PAPER)
+	u.box(Rect2(850,265,255,8),C.PANEL)
+	u.box(Rect2(850,265,255*(1. if Book.level(c)==10 else c.xp%100/100.),8),C.JADE)
+	u.txt("满级" if Book.level(c)==10 else "经验  %d / 100"%(c.xp%100),1314,269,17,C.DIM,2)
+	for k in 3:
+		var x=750+196*k
+		u.txt(["武力","守备","内政"][k],x,323,18,C.DIM)
+		u.label(Book.stat(w,h,["force","guard","politics"][k]),x+60,323,28,C.PAPER)
+	u.txt("战功  %d      参战  %d      胜  %d"%[c.merit,c.battles,c.wins],750,378,18,C.JADE)
+	u.btn(Rect2(1149,355,165,45),"返回详情" if detail else "个人履历",show_detail.bind("" if detail else "history"),0)
+
+func training(u):
+	var w=u.war
+	var s=w.s
+	var c=s.careers[h]
+	var here=Book.local(w,h,s.player)
+	var skill=w.Battle.SKILLS[h]
+	var kind=Book.TALENT[h]
+	var status="负伤  %.1f 时后恢复"%((c.wound-s.tick)/10.) if c.wound else "健康"
+	u.txt("%s   ·   %s     %s"%[w.HERO[h].trait,Book.PASSIVES[kind],Book.PERKS[kind]],510,463,17,C.GOLD)
+	u.txt("擅长"+w.Battle.TROOPS[Book.APT[h]]+"   编队战力 +4%",1314,463,17,C.JADE,2)
+	u.txt(skill[0]+"    "+skill[1]+"    /    冷却 %d 秒"%skill[2],510,505,17,C.PAPER)
+	u.box(Rect2(509,539,805,76),C.DEEP)
+	u.txt("研习点   %d"%Book.points(c),529,577,19,C.GOLD)
+	for k in 3:
+		u.btn(Rect2(685+208*k,552,193,50),Book.PATHS[k]+" +3   ·   %d 次"%c.study[k],act.bind(w,"研习",k),2,here and Book.points(c)>0,"",17)
+	var next=c.rank+1
+	var rank="最高官职" if next>=Book.RANKS.size() else "%s需 %d 战功"%[Book.RANKS[next],Book.MERIT[next]]
+	u.txt("领兵 %d    /    %s"%[Book.limit(w,h),rank],510,654,17,C.PAPER)
+	u.txt("忠诚 %d    疲劳 %d    %s"%[c.loyalty,s.campaign.fatigue[h],status],1314,654,17,u.DANGER if c.wound or c.loyalty<60 else C.PAPER,2)
+	var award=here and c.loyalty<100 and c.rewarded!=s.tick/w.DAY and s.money[s.station[h]]>=20
+	u.btn(Rect2(510,695,255,55),"晋任"+("  "+Book.RANKS[next] if next<4 else ""),act.bind(w,"晋任"),1,here and next<4 and c.merit>=Book.MERIT[next])
+	u.btn(Rect2(783,695,255,55),"今日已赏" if c.rewarded==s.tick/w.DAY else "赏赐  20 钱   忠 +12",act.bind(w,"赏赐"),0,award)
+	var partners=Book.partners(w,h,s.player)
+	u.btn(Rect2(1057,695,257,55),"两地换防",show_detail.bind("rotate"),2,not partners.is_empty())
+	var hint="换防时两将轻装赴任，不调动驻军。"
+	if not partners:hint="太守须先卸任才可换防" if here and w.governor(s.station[h])==h else "换防需两地有可互通的驻将"
+	if Book.points(c)>0:hint="每点研习可使武力、守备或内政其中一项提高 3。"
+	if c.jail>=0:hint="夺回%s可解救此将。敌方可在忠诚降至 65 后招降。"%w.SITES[c.jail][0]
+	elif not here:hint="武将回到己方据点后方可下令"
+	elif c.loyalty<60:hint="忠诚不足 60，战力降低一成"
+	elif c.wound:hint="负伤降低 15% 战力，驻营休整可提前痊愈"
+	u.txt(message if message else hint,510,790,17,C.JADE if message else C.DIM)
+	if here:u.txt("驻地府钱  %d"%s.money[s.station[h]],1314,790,17,C.GOLD,2)
+
+func prison(u):
+	var w=u.war
+	var c=w.s.careers[h]
+	var money=w.s.money[c.jail]
+	u.label("忠诚  %d"%c.loyalty,510,478,25)
+	u.txt("羁押地  "+w.SITES[c.jail][0]+"    府钱  %d"%money,1314,478,19,C.PAPER,2)
+	u.txt("每满一日忠诚下降 12，降至 65 或以下可招降。",510,543,19,C.PAPER)
+	u.txt("招降后在当地归队，保留成长与战功，忠诚为 55，从部曲将起任。",510,586,18,C.DIM)
+	u.txt("再过 %.1f 小时自动释放。羁押地失守也会放归。"%((c.held+4*w.DAY-w.s.tick)/10.),510,637,18,C.GOLD)
+	u.btn(Rect2(510,695,388,55),"招降    40 钱",act.bind(w,"招降"),1,c.loyalty<=65 and money>=40)
+	u.btn(Rect2(918,695,396,55),"释放归还原军",act.bind(w,"释放"))
+	u.txt(message if message else "归降后可在本军将册中晋任、赏赐。",510,790,17,C.JADE)
+
+func records(u):
+	var w=u.war
+	var history=detail=="history"
+	var list=w.s.careers[h].history if history else Book.partners(w,h,w.s.player)
+	var rows=6 if history else 4
+	u.label("近期履历" if history else "选择换防武将",510,464,22)
+	if not history:u.txt("双方轻装赴任，各增 10 疲劳，原地休整取消。",1314,464,17,C.DIM,2)
+	if not list:u.txt("尚无记录",510,529,18,C.DIM)
+	for k in mini(rows,list.size()-offset):
+		var item=list[offset+k]
+		if history:
+			u.txt(item,510,513+41*k,17,C.PAPER)
+		else:
+			var path=w.routes.find(w.s.station[h],w.s.station[item],w.s.owners)
+			var text="%s    %s    疲劳 %d    ·    去程 %.1f 小时    确认换防"%[w.HERO[item].name,station(w,item),w.s.campaign.fatigue[item],w.routes.travel(path)/10.]
+			u.btn(Rect2(510,502+60*k,804,50),text,act.bind(w,"换防",item),0)
+	u.btn(Rect2(510,757,126,44),"上一页",func():offset-=rows,0,offset>0)
+	u.btn(Rect2(1188,757,126,44),"下一页",func():offset+=rows,0,offset+rows<list.size())

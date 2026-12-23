@@ -60,7 +60,7 @@ static func valid(data):
 		var side=data.factions[h]
 		if typeof(side)!=TYPE_INT or side< -1 or side>2:
 			return false
-		if h<RETAINERS and side!=h/4:
+		if h<RETAINERS and side<0:
 			return false
 		if (side==-1)!=(data.station[h]==FREE):
 			return false

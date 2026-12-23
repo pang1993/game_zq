@@ -527,7 +527,11 @@ func report():
 	else:
 		if sim.result.has("casualties"):
 			var loss=sim.result.casualties[sim.player]
-			txt("我军    阵亡 %d    伤兵 %d    溃散 %d"%loss,720,597,17,GOLD,1)
+			var line_text="阵亡 %d   伤兵 %d   溃散 %d"%loss
+			var credit=sim.result.get("credit",["",""])[sim.player]
+			if credit:line_text+="    战功 "+credit
+			if sim.result.has("captured"):line_text+="    "+sim.result.captured+"被俘"
+			txt(line_text,720,597,15,GOLD,1)
 		btn(Rect2(358,626,420,60),"返回大地图    /    空格",toggle,1)
 		btn(Rect2(795,626,286,60),"战后处置",func():regroup.emit(),2,not campaign.pending and not campaign.s.outcome)
 

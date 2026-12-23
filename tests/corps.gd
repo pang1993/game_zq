@@ -52,7 +52,7 @@ func posts():
 	var file=FileAccess.open(path,FileAccess.WRITE)
 	file.store_var(legacy)
 	file.close()
-	check(copy.restore(path) and copy.s.version==8 and copy.facility(4).levels==[0,0,0,0,0],"migrate V0.6")
+	check(copy.restore(path) and copy.s.version==9 and copy.facility(4).levels==[0,0,0,0,0],"migrate V0.6")
 	var invalid=w.s.duplicate(true)
 	invalid.posts[2].type=1
 	check(not w.valid_save(invalid),"reject mismatched type")
@@ -135,6 +135,7 @@ func battle():
 	sim.advance(76)
 	check(w.complete_battle(sim.result) and w.s.armies.is_empty() and w.valid_save(w.s),"manual joint settlement")
 	check(w.s.grain[6]==145 and w.s.station[8]==w.s.station[9] and w.s.campaign.battles[2]==1,"joint cargo and single victory")
+	check(w.s.careers[9].wins==1 and w.s.careers[9].merit==70,"credit arriving reinforcement")
 	check(copy.fast_result()==copy.fast_result(),"repeatable joint resolution")
 	check(copy.complete_battle(copy.fast_result()) and copy.valid_save(copy.s),"quick reinforcement settlement")
 
@@ -160,6 +161,7 @@ func relief():
 	sim=War.Battle.new(w.pending)
 	sim.withdraw()
 	check(w.complete_battle(sim.result) and w.s.armies.size()==1 and w.s.station[1]==-1 and w.s.campaign.fatigue[1]==10,"uncommitted column continues")
+	check(w.s.careers[1].battles==0 and w.s.careers[1].merit==0,"no credit before deployment")
 
 func computer():
 	var w=War.new(routes,0)

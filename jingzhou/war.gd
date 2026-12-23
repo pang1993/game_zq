@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Careers=preload("res://jingzhou/careers.gd")
 const Corps=preload("res://jingzhou/corps.gd")
 const Strategy=preload("res://jingzhou/strategy.gd")
 const Campaign=preload("res://jingzhou/campaign.gd")
@@ -33,7 +34,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":8,"posts":Works.initial(true),"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":9,"careers":Careers.initial(),"posts":Works.initial(true),"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -81,6 +82,7 @@ func hire(i,h,side):
 	s.money[i]-=HERO[h].fee
 	s.factions[h]=side
 	s.station[h]=i
+	Careers.note(self,h,"应聘于"+SITES[i][0])
 	log_event("%s军在%s招募%s，耗钱 %d。"%[SEAL[side],SITES[i][0],HERO[h].name,HERO[h].fee])
 	return true
 
@@ -103,6 +105,7 @@ func appoint(i,h,side):
 	city.governor=h
 	if h>=0:
 		city.appointed=true
+		Careers.note(self,h,"出任"+SITES[i][0]+"太守")
 	if city.kind>=0:
 		city.due=s.tick+People.duration(city.work,h)
 	if side==s.player:
@@ -126,7 +129,7 @@ func computer_staff(side):
 			continue
 		var choice=city.governor
 		for h in officers(i):
-			if choice<0 or HERO[h].politics>HERO[choice].politics:
+			if choice<0 or Careers.stat(self,h,"politics")>Careers.stat(self,choice,"politics"):
 				choice=h
 		if choice!=city.governor:
 			appoint(i,choice,side)
@@ -177,6 +180,7 @@ func finish_works():
 			continue
 		var kind=city.kind
 		city.levels[kind]+=1
+		Careers.earn(self,city.governor,40,30,"督建"+SITES[i][0]+catalog(i)[kind].name)
 		city.kind=-1
 		city.due=0
 		if s.owners[i]==s.player:
@@ -204,7 +208,8 @@ func income(i):
 	var food=6+Rations.harvest(pop)+[10,2,4][kind]+building_bonus(i,Works.FARM)
 	var tax=4+int(pop/240)+[6,0,14][kind]+building_bonus(i,Works.MARKET)
 	var bonus=People.effects(governor(i))
-	return [food+bonus.grain,tax+bonus.money]
+	var growth=Careers.yield_bonus(self,governor(i))
+	return [food+bonus.grain+growth[0],tax+bonus.money+growth[1]]
 
 func levy(i):
 	if SITES[i][1]==Region.CITY:
@@ -310,21 +315,24 @@ func intercept_target(alert):
 	return origin
 
 func attack(h,men):
-	return roundi(men*(0.82+HERO[h].force*0.0046)*readiness(h))
+	return roundi(men*(0.82+Careers.stat(self,h,"force")*0.0046)*readiness(h))
 
 func readiness(h):
 	var march=10 if h>=0 and s.station[h]>=0 else 0
-	return 1.0-Campaign.penalty(self,h,march)/100.0
+	return (1.0-Campaign.penalty(self,h,march)/100.0)*Careers.fitness(self,h)
 
 func stronger_guard(h,current):
 	if h<0:
 		return current
-	if current<0 or HERO[h].guard>HERO[current].guard:
+	if current<0 or guard_score(h)>guard_score(current):
 		return h
 	# Stationed officers are read in roster order when guard ratings tie.
-	if HERO[h].guard==HERO[current].guard:
+	if guard_score(h)==guard_score(current):
 		return mini(h,current)
 	return current
+
+func guard_score(h):
+	return Careers.stat(self,h,"guard")*Careers.fitness(self,h)
 
 func guard_at(at):
 	var guard=-1
@@ -338,7 +346,8 @@ func defense(at,extra_wall=0):
 func defense_for(at,men,guard,extra_wall=0,hungry=null):
 	if hungry==null:
 		hungry=s.unfed[at]>0
-	var bonus=HERO[guard].guard*.001 if guard>=0 else 0.
+	var bonus=Careers.stat(self,guard,"guard")*.001 if guard>=0 else 0.
+	if guard>=0:bonus=(1.+bonus)*Careers.fitness(self,guard)-1.
 	var wall=building_bonus(at,Works.WALL)+extra_wall*catalog(at)[Works.WALL].gain
 	var readiness=Rations.DEFENSE_FACTOR if hungry else 1.0
 	return roundi(readiness*(1.0-Campaign.penalty(self,guard)/100.0)*men*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
@@ -366,6 +375,7 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 		return false
 	if typeof(units)!=TYPE_ARRAY or (units and not Corps.valid(units,h,men,true)):
 		return false
+	if men>Careers.limit(self,h,units.size()):return false
 	var team=units.map(func(u):return u.hero) if units else [h]
 	for id in team:
 		if id not in officers(a) or s.factions[id]!=side:
@@ -377,6 +387,7 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	s.men[a]-=men
 	for id in team:
 		s.station[id]=-1
+		Careers.note(self,id,SITES[a][0]+"出发，赴"+SITES[b][0])
 		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+(22 if urgent else 10))
 	s.campaign.orders[side]+=1
 	s.campaign.rest[a]=0
@@ -680,6 +691,7 @@ func exposed(side,at):
 
 # Return true if this council already used its logistics action on a raid.
 func computer(side):
+	Careers.council(self,side)
 	var goal=Strategy.prepare(self,side)
 	if Harbour.computer(self,side):
 		return false
@@ -703,7 +715,7 @@ func computer(side):
 		var fraction=0.70
 		if s.tick>=2*DAY:
 			fraction=[0.77,0.65,0.72][side]+(s.campaign.level-1)*0.04
-		var count=floori(s.men[i]*fraction/10)*10
+		var count=mini(Careers.limit(self,h),floori(s.men[i]*fraction/10)*10)
 		if (i in [GatePlan.SITE,Harbour.SITE] or s.tick>=DAY*2) and exposed(side,i):
 			continue
 		for j in routes.links[i]:
@@ -783,6 +795,7 @@ func step():
 	finish_works()
 	if s.tick%DAY==0:
 		daily()
+	Careers.advance(self)
 	Campaign.advance(self)
 	for order in s.armies:
 		order.elapsed+=1
@@ -865,6 +878,9 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==7:
 		data.version=8
 		data.posts=Works.initial(true)
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==8:
+		data.version=9
+		data.careers=Careers.initial()
 	if not valid_save(data):
 		return false
 	s=data
@@ -875,7 +891,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=8 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=9 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -891,7 +907,7 @@ func valid_save(data):
 	for i in SITES.size():
 		if data.unfed[i] and data.grain[i]:
 			return false
-	if not Campaign.valid(data,HERO.size()) or not People.valid(data):
+	if not Campaign.valid(data,HERO.size()) or not People.valid(data) or not Careers.valid(data,DAY):
 		return false
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
@@ -942,7 +958,7 @@ func valid_save(data):
 			return false
 	for h in HERO.size():
 		var at=data.station[h]
-		if at<People.FREE or at>=SITES.size() or (at==-1)!=(h in marching):
+		if at<Careers.CAPTIVE or at>=SITES.size() or (at==-1)!=(h in marching):
 			return false
 		if at>=0 and data.owners[at]!=data.factions[h]:
 			return false

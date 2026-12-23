@@ -37,9 +37,8 @@ static func power(w,h,men,units):
 	var bonus=1.0
 	for k in units.size():
 		var u=units[k]
-		var officer=w.HERO[u.hero]
-		var rating=officer.politics if k==2 else officer.force
-		strength+=u.men*(0.82+rating*0.0046)*w.readiness(u.hero)
+		var rating=w.Careers.stat(w,u.hero,"politics" if k==2 else "force")
+		strength+=u.men*(0.82+rating*0.0046)*w.readiness(u.hero)*(1.+w.Careers.affinity(u.hero,u.troop)/100.)
 		if u.men and k>0:
 			bonus+=rating*0.00055
 	return roundi(strength*bonus)
@@ -85,6 +84,8 @@ static func editable(w,o):
 static func can_merge(w,a,b):
 	if not editable(w,a) or not editable(w,b) or a.id==b.id:
 		return false
+	if a.men+b.men>w.Careers.limit(w,a.hero,roster(a).size()+roster(b).size()):
+		return false
 	return a.path.slice(a.leg)==b.path.slice(b.leg) and a.elapsed==b.elapsed and a.get("urgent",false)==b.get("urgent",false) and a.get("relay",false)==b.get("relay",false) and roster(a).size()+roster(b).size()<=3
 
 static func merge(w,a,b):
@@ -98,12 +99,17 @@ static func merge(w,a,b):
 	w.log_event("%s并入%s军，共 %d 人。"%[w.HERO[b.hero].name,w.HERO[a.hero].name,a.men])
 	return true
 
-static func split(w,o,k):
+static func can_split(w,o,k):
 	if not editable(w,o) or k<1 or k>=roster(o).size():
 		return false
 	var u=o.units[k]
 	if u.men==0 or u.men==o.men:
 		return false
+	return u.men<=w.Careers.limit(w,u.hero) and o.men-u.men<=w.Careers.limit(w,o.hero,o.units.size()-1)
+
+static func split(w,o,k):
+	if not can_split(w,o,k):return false
+	var u=o.units[k]
 	var part=o.duplicate(true)
 	w.s.serial+=1
 	part.id=w.s.serial

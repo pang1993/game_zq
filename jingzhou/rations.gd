@@ -23,7 +23,7 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	var pop=s.people[i]-drafted
 	var base=w.income(i)[0]-harvest(s.people[i])
 	if departing:
-		base-=w.People.effects(w.governor(i)).grain
+		base-=w.People.effects(w.governor(i)).grain+w.Careers.yield_bonus(w,w.governor(i))[0]
 	var farm=0
 	if w.facility(i).kind==w.Works.FARM:
 		farm=s.tick+w.People.duration(w.facility(i).work,-1) if departing else w.facility(i).due

@@ -70,7 +70,7 @@ static func rest(w,at,side):
 	var s=w.s
 	if w.pending or s.outcome or at<0 or at>=s.owners.size() or s.owners[at]!=side or s.campaign.rest[at] or s.grain[at]<8 or s.unfed[at]:
 		return false
-	if not s.campaign.wounded[at] and not w.officers(at).any(func(h):return s.campaign.fatigue[h]>0):
+	if not s.campaign.wounded[at] and not w.officers(at).any(func(h):return s.campaign.fatigue[h]>0 or s.careers[h].wound>0):
 		return false
 	s.grain[at]-=8
 	s.campaign.rest[at]=s.tick+REST
@@ -172,5 +172,6 @@ static func record(w,b,r):
 				c.fatigue[h]=mini(100,c.fatigue[h]+26+(8 if i!=r.winner else 0))
 		r.casualties.append([lost-hurt-routed,hurt,routed])
 	var place=w.SITES[at][0]+("驿道" if b.other!=null else "")
+	w.Careers.battle(w,b,r)
 	c.history.push_front("%s    %s    %s %d → %d    %s %d → %d    %s胜"%[w.date_text(),place,w.SEAL[b.sides[0]],b.men[0],r.left[0],w.SEAL[b.sides[1]],b.men[1],r.left[1],w.SEAL[b.sides[r.winner]]])
 	c.history.resize(mini(50,c.history.size()))

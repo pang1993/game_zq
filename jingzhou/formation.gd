@@ -64,6 +64,7 @@ func confirm(ui,mixed=false):
 	ui.hero=draft[0].hero
 	ui.order_page=ui.war.officers(ui.chosen_site).find(ui.hero)/4
 	ui.panel="order"
+	ui.clamp_march()
 
 func draw(ui):
 	var w=ui.war
@@ -72,7 +73,9 @@ func draw(ui):
 	ui.txt("%s   →   %s     /     共 %d 人"%[War.SITES[ui.chosen_site][0],War.SITES[ui.destination][0],ui.size_order],389,123,19,C.GOLD)
 	ui.btn(Rect2(1081,98,210,46),"取消修改   Esc",ui.back,0,true,"",17)
 	ui.rule(150,166,1140)
-	ui.txt("点选军职，再从下方驻将中任命。副将与军师从主将处分兵，每将至少 10 人。",150,199,18,C.DIM)
+	var cap=War.Careers.limit(w,draft[0].hero,draft.size())
+	ui.txt("点军职再选驻将，每将至少 10 人。切换兵种可发挥适性。",150,199,18,C.DIM)
+	ui.txt("领兵上限  %d"%cap+("  ·  确认后减员" if cap<ui.size_order else ""),1290,199,18,C.GOLD,2)
 	for k in 3:
 		var x=150+386*k
 		var rect=Rect2(x,232,368,232)
@@ -92,7 +95,9 @@ func draw(ui):
 		ui.label(officer.name,x+126,316,24,C.PAPER)
 		if k:
 			ui.btn(Rect2(x+265,294,83,36),"卸下",remove.bind(k),0,true,"",16)
-		ui.txt("武 %d    政 %d    疲劳 %d"%[officer.force,officer.politics,w.s.campaign.fatigue[u.hero]],x+126,358,16,C.DIM)
+		ui.txt("武 %d    政 %d    疲劳 %d"%[War.Careers.stat(w,u.hero,"force"),War.Careers.stat(w,u.hero,"politics"),w.s.campaign.fatigue[u.hero]],x+126,349,16,C.DIM)
+		var boost=War.Careers.affinity(u.hero,u.troop)
+		ui.txt("擅长"+TROOPS[War.Careers.APT[u.hero]]+("   战力 +%d%%"%boost if boost else ""),x+126,378,16,C.JADE)
 		ui.btn(Rect2(x+19,398,134,45),TROOPS[u.troop]+"   切换",func():u.troop=(u.troop+1)%3,2,true,"",17)
 		if k:
 			ui.btn(Rect2(x+179,398,44,45),"−",transfer.bind(k,-10),0,u.men>10)
@@ -216,9 +221,9 @@ func draw_armies(ui):
 		ui.txt(Corps.ROLES[k]+"   "+War.HERO[u.hero].name,722,y+41,20,C.PAPER)
 		ui.txt("%s   %d 人    疲劳 %d"%[TROOPS[u.troop] if o.has("units") else "混编",u.men,w.s.campaign.fatigue[u.hero]],898,y+41,17,C.GOLD)
 		if k:
-			ui.btn(Rect2(1150,y+20,112,43),"分兵",Corps.split.bind(w,o,k),0,u.men>0 and u.men<o.men,"",17)
+			ui.btn(Rect2(1150,y+20,112,43),"分兵",Corps.split.bind(w,o,k),0,Corps.can_split(w,o,k),"分兵后两军均须符合领兵上限",17)
 	var other=all.filter(func(b):return Corps.can_merge(w,o,b))
-	ui.txt("分兵沿用原路线，按兵力分粮。同路、同步、行军方式相同的军团可合兵。",630,612,16,C.DIM)
+	ui.txt("分合兵均受领兵上限约束。合兵需同路、同步、行军方式相同。",630,612,16,C.DIM)
 	ui.txt("攻同一据点时，最后一段路程相差不超过 2 小时的部队可入场增援。",630,650,16,C.DIM)
 	ui.btn(Rect2(633,705,242,58),"合入"+War.HERO[other[0].hero].name+"军" if other else "暂无可合并军团",combine.bind(ui,o,other.front() if other else null),2,not other.is_empty())
 	ui.btn(Rect2(890,705,187,58),"撤回途中" if o.get("returning",false) else "改令 / 撤回",func():changing=true,0,not choices.is_empty() or not recall.is_empty())

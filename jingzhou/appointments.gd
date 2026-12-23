@@ -15,7 +15,7 @@ func reset(w,i):
 	selected=w.governor(i)
 	if selected<0:
 		for h in list:
-			if selected<0 or War.HERO[h].politics>War.HERO[selected].politics:
+			if selected<0 or War.Careers.stat(w,h,"politics")>War.Careers.stat(w,selected,"politics"):
 				selected=h
 	page=maxi(0,list.find(selected)/PAGE)
 	if selected<0 and w.candidates(i):
@@ -96,12 +96,12 @@ func officer_card(ui,h,j,compact,governor):
 	if compact:
 		ui.portrait(hero.portrait,x+11,y+16,88)
 		ui.label(hero.name,x+112,y+30,20,C.PAPER)
-		ui.txt("内政 %d"%hero.politics,x+112,y+62,16,C.GOLD)
+		ui.txt("内政 %d"%War.Careers.stat(ui.war,h,"politics"),x+112,y+62,16,C.GOLD)
 		ui.txt("太守" if governor else hero.trait,x+112,y+93,16,C.JADE)
 	else:
 		ui.portrait(hero.portrait,x+26,y+15,157)
 		ui.label(hero.name,x+104,y+199,23,C.PAPER,1)
-		ui.txt("内政 %d    ·    %s"%[hero.politics,hero.trait],x+104,y+232,16,C.GOLD,1)
+		ui.txt("内政 %d    ·    %s"%[War.Careers.stat(ui.war,h,"politics"),hero.trait],x+104,y+232,16,C.GOLD,1)
 		if governor:
 			ui.box(Rect2(x+111,y+15,72,33),C.RED,C.GOLD)
 			ui.txt("太守",x+147,y+31,16,C.PAPER,1)
@@ -118,11 +118,11 @@ func profile(ui,w):
 	ui.label(hero.name,311,267,29,C.PAPER)
 	ui.txt("太守" if incumbent else ("驻将" if hired else "在野"),586,268,17,C.GOLD,2)
 	for j in 3:
-		var value=[hero.politics,hero.force,hero.guard][j]
+		var value=War.Careers.stat(w,h,["politics","force","guard"][j])
 		var y=315+37*j
 		ui.txt(["内政","武力","守备"][j],311,y,16,C.DIM)
 		ui.box(Rect2(370,y-3,161,6),C.PANEL)
-		ui.box(Rect2(370,y-3,value*1.61,6),[C.JADE,ui.DANGER,C.GOLD][j])
+		ui.box(Rect2(370,y-3,mini(value,100)*1.61,6),[C.JADE,ui.DANGER,C.GOLD][j])
 		ui.txt(value,586,y,17,C.PAPER,2)
 	ui.txt("%s    /    %s"%[hero.trait,SKILLS[hero.trait]],120,447,18,C.GOLD)
 	ui.rule(120,480,467)
@@ -132,6 +132,12 @@ func profile(ui,w):
 	var next=-1 if incumbent else h
 	var a=People.effects(current)
 	var b=People.effects(next)
+	var before=War.Careers.yield_bonus(w,current)
+	var after=War.Careers.yield_bonus(w,next)
+	a.grain+=before[0]
+	a.money+=before[1]
+	b.grain+=after[0]
+	b.money+=after[1]
 	var yields=w.income(at)
 	var base=[yields[0],yields[1],w.levy(at)[0],a.speed]
 	var proposed=[yields[0]-a.grain+b.grain,yields[1]-a.money+b.money,base[2]-a.troops+b.troops,b.speed]

@@ -48,7 +48,7 @@ func assault(w,side,at,hero):
 	var s=w.s
 	var path=[at,SITE]
 	var eta=w.routes.travel(path)
-	var cap=w.affordable(path)
+	var cap=mini(w.affordable(path),w.Careers.limit(w,hero))
 	var men=mini(cap,floori(s.men[at]*.7/10)*10)
 	if men<10 or w.exposed(side,at):
 		return {}
@@ -77,8 +77,11 @@ func assault(w,side,at,hero):
 		var officers=w.officers(rear)
 		if not officers:
 			continue
+		var officer=officers[1] if officers.size()>1 and officers[0]==w.governor(rear) else officers[0]
 		var support=mini(w.affordable([rear,at]),floori(s.men[rear]*.6/10)*10)
+		support=mini(support,w.Careers.limit(w,officer))
 		var combined=mini(floori((s.men[at]+support)*.7/10)*10,w.affordable(path,false,support))
+		combined=mini(combined,w.Careers.limit(w,hero))
 		if support<10 or combined<=men:
 			continue
 		var wait=ceili(float(w.routes.duration(rear,at))/CADENCE)*CADENCE
@@ -86,7 +89,6 @@ func assault(w,side,at,hero):
 		if viable(w,later):
 			var score=clampi(later.left-later.loss/5,45,95)
 			if best.is_empty() or best.score<score:
-				var officer=officers[1] if officers.size()>1 and officers[0]==w.governor(rear) else officers[0]
 				best={"kind":"muster","from":rear,"to":at,"hero":officer,"men":support,"score":score}
 	return best
 
@@ -113,6 +115,7 @@ func relieve(w,side):
 			continue
 		var h=w.guard_at(at)
 		var cap=mini(w.affordable(path,urgent),floori(w.s.men[at]*.5/10)*10)
+		cap=mini(cap,w.Careers.limit(w,h))
 		if cap<10:
 			continue
 		# Try one quarter before emptying half the garrison.

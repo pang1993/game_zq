@@ -38,9 +38,9 @@ static func commander(w,at,side):
 	var best=-1
 	var top=-INF
 	for h in w.officers(at):
-		var score=w.attack(h,100)-int(h==w.governor(at))*40
+		var score=w.attack(h,100)-int(h==w.governor(at))*40-w.s.campaign.fatigue[h]/5+w.s.careers[h].rank*3
 		if side==0:
-			score+=w.HERO[h].force/2
+			score+=w.Careers.stat(w,h,"force")/2
 		if score>top:
 			best=h
 			top=score
@@ -55,7 +55,7 @@ static func prepare(w,side):
 	for at in s.owners.size():
 		if s.owners[at]!=side or w.exposed(side,at) or c.rest[at]:
 			continue
-		if c.wounded[at]>=30 and s.grain[at]>w.Rations.upkeep(s.men[at])+16:
+		if (c.wounded[at]>=30 or w.officers(at).any(func(h):return s.careers[h].wound>0)) and s.grain[at]>w.Rations.upkeep(s.men[at])+16:
 			w.Campaign.rest(w,at,side)
 	return choose(w,side)
 
@@ -112,6 +112,7 @@ static func flank(w,side,primary):
 		var n=s.men[at]*6/100*10
 		if h<0 or n<100:
 			continue
+		n=mini(n,w.Careers.limit(w,h))
 		for j in w.routes.links[at]:
 			if j in [primary.to,w.GatePlan.SITE] or s.owners[j]!=s.owners[primary.to] or w.committed(side,j):
 				continue
@@ -131,17 +132,17 @@ static func flank(w,side,primary):
 static func formation(w,origin,h,men):
 	if men<100 or w.s.tick<2*w.DAY:
 		return []
-	var free=w.officers(origin).filter(func(n):return n!=h and n!=w.governor(origin) and w.s.campaign.fatigue[n]<65)
+	var free=w.officers(origin).filter(func(n):return n!=h and n!=w.governor(origin) and w.s.campaign.fatigue[n]<65 and not w.s.careers[n].wound)
 	if free.is_empty():
 		return []
-	free.sort_custom(func(a,b):return w.HERO[a].force>w.HERO[b].force)
+	free.sort_custom(func(a,b):return w.attack(a,100)>w.attack(b,100))
 	var deputy=free.pop_front()
 	var flank=men*3/100*10
-	var team=[w.Corps.unit(h,men-flank,1),w.Corps.unit(deputy,flank,2)]
+	var team=[w.Corps.unit(h,men-flank,w.Careers.APT[h]),w.Corps.unit(deputy,flank,w.Careers.APT[deputy])]
 	if free and men>=150:
-		free.sort_custom(func(a,b):return w.HERO[a].politics>w.HERO[b].politics)
+		free.sort_custom(func(a,b):return w.Careers.stat(w,a,"politics")>w.Careers.stat(w,b,"politics"))
 		team[0].men-=flank
-		team.append(w.Corps.unit(free[0],flank,0))
+		team.append(w.Corps.unit(free[0],flank,w.Careers.APT[free[0]]))
 	return team
 
 # Where neither approach can carry the objective alone, compare the actual
@@ -157,8 +158,10 @@ static func converge(w,side,goal):
 			continue
 		var h=commander(w,at,side)
 		var path=w.routes.find(at,goal,s.owners)
+		if h<0:continue
 		var count=mini(w.affordable(path),s.men[at]*6/100*10)
-		if h<0 or count<80 or s.grain[at]<w.supply(path,count)+w.Rations.upkeep(s.men[at]-count):
+		count=mini(count,w.Careers.limit(w,h))
+		if count<80 or s.grain[at]<w.supply(path,count)+w.Rations.upkeep(s.men[at]-count):
 			continue
 		var team=formation(w,at,h,count)
 		var strength=w.Corps.power(w,h,count,team)

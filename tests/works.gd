@@ -99,6 +99,8 @@ func persistence(routes):
 	old.dispatch(2,7,8,8,100,10,true)
 	var legacy=old.s.duplicate(true)
 	legacy.version=1
+	legacy.erase("careers")
+	old.s.careers=War.Careers.initial()
 	legacy.station.resize(12)
 	legacy.erase("factions")
 	legacy.erase("cities")

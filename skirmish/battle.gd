@@ -36,8 +36,25 @@ const ZHANG=2
 const ZHAO=3
 const ZHOU=4
 const CHENG=6
-const RALLY=12
+const RALLY=20
+# The data after the cooldown is morale, attack multiplier, damage taken,
+# duration and whether nearby friendly wings receive the morale boost.
 const SKILLS={
+	1:["仁德聚众","全军士气 +16，本阵减伤两成",20.,16,1.,.80,4.,true],
+	5:["苦战","士气 +12，短时强攻，伤害 +48%",18.,12,1.48,1.,4.,false],
+	7:["横江","稳住侧翼，士气 +18，减伤三成",18.,18,1.,.70,4.,false],
+	8:["坚城","本阵减伤四成，士气 +20",21.,20,1.,.60,4.5,false],
+	9:["号令三军","全军士气 +12，本阵伤害 +30%",20.,12,1.30,1.,4.,true],
+	10:["拔矢奋战","本阵士气 +18，伤害 +35%",19.,18,1.35,1.,4.,false],
+	11:["恶来护阵","士气 +10，短时减伤五成",20.,10,1.,.50,3.5,false],
+	12:["安军","全军士气 +20",21.,20,1.,1.,3.,true],
+	13:["镇江","士气 +18，减伤 35%",19.,18,1.,.65,4.,false],
+	14:["连营","全军士气 +10，本阵攻守兼备",19.,10,1.2,.82,5.,true],
+	15:["突营","本阵伤害 +60%，持续三秒",17.,0,1.6,1.,3.,false],
+	16:["济军","全军士气 +14，本阵减伤 15%",18.,14,1.,.85,5.,true],
+	17:["长驱","士气 +15，持续五秒强攻",19.,15,1.3,1.,5.,false],
+	18:["奇策","全军士气 +8，本阵伤害 +40%",20.,8,1.4,1.,4.,true],
+	19:["破围","本阵士气 +25，伤害 +25%",19.,25,1.25,1.,4.,false],
 	GUAN:["青龙破阵","蓄力后突击，破齐射，避开坚守",17.0],
 	CHENG:["铁壁坚守","锁定坚守 3.5 秒，反制突阵，惧齐射",18.0],
 	ZHANG:["怒喝震军","震慑近敌，削减士气并延迟攻击",16.0],
@@ -136,6 +153,12 @@ func cast(side,choice):
 			r.ready=clock+0.61
 		RALLY:
 			r.morale=minf(100,r.morale+26)
+		_:
+			var spec=SKILLS[id]
+			r.until=clock+spec[6]
+			for ally in ranks:
+				if ally.side==side and not ally.routed and (ally==r or spec[7]):
+					ally.morale=minf(100,ally.morale+spec[3])
 	return true
 
 func observe():
@@ -170,7 +193,7 @@ func observe():
 				if gap<=7.5: score=110-foe.morale
 			ZHOU:
 				if gap<21 and gap>5: score=foe.men
-			RALLY:
+			_:
 				if r.morale<64: score=100-r.morale
 		if score>priority:
 			priority=score
@@ -343,6 +366,7 @@ func strike(r,target,distance):
 	var foe=ranks[target]
 	var ratio=float(clash.power[r.side])/clash.men[r.side]
 	var damage=pow(deployed(r),0.88)*0.135*ratio
+	if active(r) and SKILLS[r.skill].size()>3:damage*=SKILLS[r.skill][4]
 	if r.side==player and clock<drum_until:
 		damage*=1.38
 	if r.mode==(foe.mode+1)%3:
@@ -383,6 +407,8 @@ func hurt(r,amount,melee=false):
 		amount*=0.34
 	elif active(r) and r.skill==RALLY:
 		amount*=0.74
+	elif active(r) and SKILLS[r.skill].size()>3:
+		amount*=SKILLS[r.skill][5]
 	if r.troop==GUARD and r.mode==BRACE and melee:
 		amount*=0.79
 	r.hit=clock

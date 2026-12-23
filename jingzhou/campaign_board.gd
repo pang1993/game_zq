@@ -145,14 +145,14 @@ func muster(u):
 	var tired=false
 	var officers=[]
 	for h in w.officers(at):
-		officers.append("%s %d"%[War.HERO[h].name,c.fatigue[h]])
-		tired=tired or c.fatigue[h]>0
+		officers.append("%s %d"%[War.HERO[h].name,c.fatigue[h]]+("伤" if s.careers[h].wound else ""))
+		tired=tired or c.fatigue[h]>0 or s.careers[h].wound>0
 	u.txt("疲劳    "+("    ".join(officers.slice(0,4)) if officers else "无驻将"),201,443,17,u.PAPER)
-	u.txt("驻营每两小时恢复 2 点，疲劳超过 30 后降低战力与士气。",201,481,16,u.DIM)
+	u.txt("驻营每两小时减 2 疲劳。休整完成时，在营武将伤愈。",201,481,16,u.DIM)
 	var resting=c.rest[at]>0
 	var status="休整中    "+w.date_text(c.rest[at]-s.tick)+" 结束" if resting else "休整半日    ·    8 粮"
 	u.btn(Rect2(201,520,480,52),status,action.bind(u,1),2,own and (tired or c.wounded[at]>0) and not resting and s.grain[at]>=8)
-	u.txt("最多恢复 40 伤兵，驻将疲劳 −40。提前发兵中止休整。",201,599,16,u.DIM)
+	u.txt("恢复至多 40 伤兵，驻将伤愈、疲劳 −40。出兵会中断。",201,599,16,u.DIM)
 	u.line(721,293,721,636)
 	u.label("防务与敌情",766,309,26,u.PAPER)
 	var threats=w.threats().filter(func(t):return t.at==at)

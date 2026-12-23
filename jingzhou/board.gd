@@ -6,6 +6,7 @@ const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
 var command=preload("res://jingzhou/campaign_board.gd").new()
+var ledger=preload("res://jingzhou/ledger.gd").new()
 var grain_board=preload("res://jingzhou/grain_board.gd").new()
 var war
 var council=preload("res://jingzhou/council.gd").new()
@@ -87,6 +88,14 @@ func corps_start():
 	formation.open(self)
 	formation.choose(self,9)
 	formation.choose(self,16)
+
+# Use regular quick battle results to reach the first promotion and recruitment.
+func careers_start():
+	war=War.new(life.routes,2)
+	war.dispatch(2,7,6,8,410)
+	war.advance(350*War.TICK)
+	resume_map(War.Harbour.SITE)
+	ledger.open(self,8)
 
 func guided_start():
 	begin(0)
@@ -403,6 +412,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_Y:
+		careers_start()
 	elif panel=="lords" and event.keycode==KEY_U:
 		corps_start()
 	elif panel=="lords" and event.keycode==KEY_N:
@@ -474,11 +485,15 @@ func prepare(i):
 	formation.reset()
 	order_page=0
 	cargo=0
-	set_fraction(0.75)
 	panel="order"
+	set_fraction(0.75)
 	expires=0
 
+func clamp_march():
+	if size_order>max_size():set_fraction(1.)
+
 func max_size():
+	if panel=="order":return mini(war.capacity(chosen_site),War.Careers.limit(war,hero,formation.units.size()))
 	return war.capacity(chosen_site)
 
 func set_fraction(f):
@@ -636,7 +651,7 @@ func draw_lords():
 	box(Rect2(0,658,1440,242),Color(INK,0.967))
 	line(0,658,1440,658,GOLD,2)
 	label("择 主 开 局",45,692,25)
-	txt("点击势力或按 1 / 2 / 3 开局",245,692,17,DIM)
+	btn(Rect2(272,671,209,43),"用人试开局   Y",careers_start,1,true,"",18)
 	btn(Rect2(495,671,210,43),"军团试开局   U",corps_start,2,true,"",18)
 	btn(Rect2(719,671,214,43),"新手引导   N",guided_start,0,true,"",18)
 	btn(Rect2(947,671,214,43),"当阳演武   D",practice.bind(0,true),2,true,"",18)
@@ -715,7 +730,7 @@ func orders():
 		portrait(War.HERO[id].portrait,x+7,278,82)
 		label(War.HERO[id].name,x+101,301,22,PAPER)
 		var position_in_team=team.map(func(u):return u.hero).find(id)
-		txt("%s %d"%[War.Corps.ROLES[position_in_team],team[position_in_team].men] if position_in_team>=0 else "武力 %d"%War.HERO[id].force,x+101,339,16,GOLD)
+		txt("%s %d"%[War.Corps.ROLES[position_in_team],team[position_in_team].men] if position_in_team>=0 else ("负伤" if war.s.careers[id].wound else "武力 %d"%War.Careers.stat(war,id,"force")),x+101,339,16,GOLD)
 		if id==war.governor(chosen_site):
 			box(Rect2(x+7,333,82,27),Color(INK,0.92))
 			txt("太守",x+48,347,15,GOLD,1)
@@ -737,6 +752,7 @@ func orders():
 	rule(290,540,860)
 	var power=War.Corps.power(war,hero,size_order,team)
 	var fatigue=war.s.campaign.fatigue[hero]
+	txt("领兵上限  %d     ·     每增加一名随将可多带 200 人"%War.Careers.limit(war,hero,team.size()),290,523,15,JADE)
 	txt("主将疲劳 %d → %d"%[fatigue,mini(100,fatigue+(22 if urgent else 10))],1148,523,15,GOLD,2)
 	var guard=war.defense(destination)
 	txt("出发后留守 %d 人     ·     粮余 %d"%[war.s.men[chosen_site]-size_order,grain-cargo-cost],290,584,19,PAPER)
@@ -808,6 +824,7 @@ func select_hero(id):
 				u.hero=hero
 		formation.units[0].hero=id
 	hero=id
+	clamp_march()
 
 func march_status():
 	var order=current_order(following)
@@ -868,7 +885,7 @@ func dialog_panel():
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
 		label("荆州用兵",x,197,31)
-		var lines=["点据点下令，点头像查看驻将，右键或 Esc 返回。占领九地并清退敌军获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
+		var lines=["点据点下令，点头像查看驻将，按 Y 打开将册。占领九地并清退敌军获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("城池按 R 招募人才或任命太守。太守离城将卸任。")
 		lines.append("按 L 调粮、截粮或设补给计划。断粮时守军战力降低 25%。")
 		for i in lines.size():
@@ -909,6 +926,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="ledger":
+		ledger.draw(self)
+		return
 	if panel=="formation":
 		formation.draw(self)
 		return

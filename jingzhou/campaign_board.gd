@@ -116,6 +116,7 @@ func action(u,kind):
 		3:
 			u.panel=""
 			u.open_intel()
+			u.select_front(at)
 		4:
 			u.panel=""
 			u.choose(at)
@@ -123,6 +124,7 @@ func action(u,kind):
 		5:
 			u.panel=""
 			u.grain_board.open(u)
+			u.grain_board.destination(w,at)
 
 func muster(u):
 	var w=u.war
@@ -139,7 +141,7 @@ func muster(u):
 	var scattered=0
 	for g in c.displaced:
 		if g[0]==at and g[1]==s.player:scattered+=g[2]
-	u.txt("待收拢 %d    /    午夜伤兵归队上限 %d，断粮暂停"%[scattered,24 if at in s.cities else 12],201,400,17,u.DIM)
+	u.txt("待收拢 %d    /    午夜伤兵归队上限 %d，断粮暂停"%[scattered,24 if at in s.cities else (12+w.building_bonus(at,War.Works.SPECIAL) if War.SITES[at][1]==War.Region.PASS else 12)],201,400,17,u.DIM)
 	var tired=false
 	var officers=[]
 	for h in w.officers(at):
@@ -196,7 +198,7 @@ func objectives(u):
 	var f=s.player
 	u.label(War.LORD[f]+"军    /    "+C.NAMES[f],202,242,28,u.PAPER)
 	u.txt("当前目标    "+mission(s),202,298,21,u.GOLD)
-	var steps=["选己方据点，点「选择进军目标」，选择相邻地点、主将与兵力，按回车发令。",
+	var steps=["点己方据点，选「出征」后点目的地。也可先点驻将头像，再选「率军出征」。",
 		"交战后按空格开战。Q 突击、W 坚守、E 齐射，T 施放将技。也可在布阵时快速结算。",
 		"按 J 查看来敌和增援时间。按 L 调运粮草，在 K 整备页安排休整和当阳修门。",
 		"占领全部九处据点并击败残军。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
@@ -206,7 +208,7 @@ func objectives(u):
 		u.txt("达成" if done[i] else "第 %d 步"%(i+1),202,y,18,u.JADE if done[i] else u.GOLD)
 		u.txt(steps[i],313,y,18,u.PAPER)
 	u.rule(199,612,1040)
-	u.txt("开局建议    "+u.GUIDE[f]+"。   空格控制行军时间，Esc 打开军帐保存。",203,660,18,u.GOLD)
+	u.txt("开局建议    "+u.GUIDE[f]+"。   空格控制时间，右键返回，点军帐保存。",203,660,18,u.GOLD)
 	u.btn(Rect2(202,722,340,54),"关闭地图引导" if c.tutorial else "打开地图引导",func():c.tutorial=not c.tutorial)
 	if not c.orders[f] and not s.outcome and s.owners[War.HOME[f]]==f and u.war.officers(War.HOME[f]) and u.war.capacity(War.HOME[f])>0:
 		u.btn(Rect2(555,722,305,54),"试拟首令  ·  "+War.SITES[[4,8,6][f]][0],guide_order.bind(u),1)

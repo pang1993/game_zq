@@ -125,12 +125,12 @@ func draw(ui):
 func columns(w):
 	return w.s.armies.filter(func(o):return not o.has("task") and o.side==w.s.player and o.men>0)
 
-func inspect_armies(ui):
+func inspect_armies(ui,id=-1):
 	ui.panel="armies"
 	ui.pins=true
 	ui.dragging=0
-	page=0
-	selected=0
+	selected=maxi(0,columns(ui.war).find_custom(func(o):return o.id==id))
+	page=selected/5
 	changing=false
 
 func track(ui,id):
@@ -140,6 +140,7 @@ func track(ui,id):
 
 func combine(ui,a,b):
 	if Corps.merge(ui.war,a,b):
+		if ui.following==b.id:ui.following=a.id
 		selected=columns(ui.war).find(a)
 		page=selected/5
 
@@ -148,6 +149,15 @@ func change_route(ui,o,to):
 		changing=false
 		if ui.following==o.id:
 			ui.follow_target=to
+
+func withdraw(ui,o):
+	if not Corps.withdraw(ui.war,o):return
+	if ui.following==o.id:
+		if o in ui.war.s.armies:ui.follow_target=o.path[-1]
+		else:ui.reset_view()
+	selected=maxi(0,mini(selected,columns(ui.war).size()-1))
+	page=selected/5
+	changing=false
 
 func draw_armies(ui):
 	var w=ui.war
@@ -159,7 +169,7 @@ func draw_armies(ui):
 	ui.rule(160,193,1120)
 	if not all:
 		ui.label("暂无军团在途",720,406,29,C.PAPER,1)
-		ui.txt("在己方据点选择进军目标，进入「编队」后可任命副将和军师。",720,469,19,C.DIM,1)
+		ui.txt("点击己方据点的「出征」，选择目的地后进入「编队」，可任命副将和军师。",720,469,19,C.DIM,1)
 		ui.txt("选择「连续发令」可暂停时间，继续派出另一支军团。",720,511,19,C.DIM,1)
 		return
 	var o=all[selected]
@@ -173,21 +183,28 @@ func draw_armies(ui):
 		ui.bind_hit(rect,func():selected=pos;changing=false)
 		ui.txt("%s军   ·   %d 人"%[War.HERO[army.hero].name,army.men],178,y+22,19,C.PAPER)
 		ui.txt("余 %.1f 时"%(w.remaining(army)/10.0),559,y+22,16,C.GOLD,2)
-		ui.txt("%s  →  %s"%[War.SITES[army.path[army.leg]][0],War.SITES[army.path[-1]][0]],178,y+53,16,C.DIM)
+		var dest=War.SITES[army.path[-1]][0]
+		ui.txt("撤回  "+dest if army.get("returning",false) else "%s  →  %s"%[War.SITES[army.path[army.leg]][0],dest],178,y+53,16,C.DIM)
 	if all.size()>5:
 		ui.btn(Rect2(160,673,120,40),"上页",func():page-=1,0,page>0)
 		ui.btn(Rect2(460,673,120,40),"下页",func():page+=1,0,all.size()>(page+1)*5)
 	ui.label(War.HERO[o.hero].name+"军",633,254,26,C.PAPER)
 	ui.txt("兵 %d     粮 %d     战力 %d"%[o.men,o.cargo,w.column_power(o)],1281,254,18,C.JADE,2)
 	var choices=Corps.alternatives(w,o)
+	var recall=Corps.withdrawal(w,o)
 	if changing:
-		ui.txt("选新目标，已耗行粮不退。行军途中只能提前驻扎在沿线己方据点。",632,329,17,C.DIM)
+		ui.txt("可撤回上一处己方据点，途中可提前驻扎。已耗行粮不退。",632,329,17,C.DIM)
 		for k in choices.size():
 			var item=choices[k]
 			var to=item.path[-1]
 			var extra=item.extra
 			var text=War.SITES[to][0]+("    补 %d 粮"%extra if extra else "    无需补粮")
 			ui.btn(Rect2(633+k%2*334,375+k/2*70,312,54),text,change_route.bind(ui,o,to),2 if w.s.owners[to]==o.side else 1,w.s.grain[o.path[0]]>=extra,"",18)
+		if choices.is_empty():
+			draw_return_route(ui,o,recall)
+		if recall:
+			var when="%.1f 时"%(recall.ticks/10.) if recall.ticks else "立即驻扎"
+			ui.btn(Rect2(633,705,312,58),"撤回%s    %s"%[War.SITES[recall.at][0],when],withdraw.bind(ui,o),1)
 		ui.btn(Rect2(978,705,302,58),"保留原军令",func():changing=false,0)
 		return
 	var team=Corps.roster(o)
@@ -204,5 +221,25 @@ func draw_armies(ui):
 	ui.txt("分兵沿用原路线，按兵力分粮。同路、同步、行军方式相同的军团可合兵。",630,612,16,C.DIM)
 	ui.txt("攻同一据点时，最后一段路程相差不超过 2 小时的部队可入场增援。",630,650,16,C.DIM)
 	ui.btn(Rect2(633,705,242,58),"合入"+War.HERO[other[0].hero].name+"军" if other else "暂无可合并军团",combine.bind(ui,o,other.front() if other else null),2,not other.is_empty())
-	ui.btn(Rect2(890,705,187,58),"改令",func():changing=true,0,not choices.is_empty())
+	ui.btn(Rect2(890,705,187,58),"撤回途中" if o.get("returning",false) else "改令 / 撤回",func():changing=true,0,not choices.is_empty() or not recall.is_empty())
 	ui.btn(Rect2(1092,705,188,58),"随军查看",track.bind(ui,o.id),1)
+
+func draw_return_route(ui,o,recall):
+	var w=ui.war
+	var start=o.path[o.leg]
+	var end=o.path[o.leg+1]
+	var ratio=float(o.elapsed)/w.routes.leg_duration(o)
+	var x=681+550*ratio
+	ui.box(Rect2(634,377,646,221),C.DEEP,C.EDGE)
+	ui.txt("当前路段   /   "+w.routes.mode([start,end]),660,410,17,C.DIM)
+	ui.txt("已行 %.1f 时"%(o.elapsed/10.),1253,410,17,C.GOLD,2)
+	ui.line(681,470,1231,470,C.EDGE,3)
+	ui.line(681,470,x,470,C.JADE,4)
+	ui.diamond(681,470,7)
+	ui.diamond(1231,470,7)
+	ui.portrait(War.HERO[o.hero].portrait,x-25,445,50)
+	ui.label(War.SITES[start][0],661,517,19,C.PAPER)
+	ui.label(War.SITES[end][0],1253,517,19,C.PAPER,2)
+	ui.txt("继续前进    "+w.date_text(w.remaining(o))+" 抵达"+War.SITES[o.path[-1]][0],661,564,17,C.PAPER)
+	if recall:
+		ui.txt("撤回后    "+w.date_text(recall.ticks)+" 进驻"+War.SITES[start][0]+"，带回 %d 人、%d 粮。"%[o.men,o.cargo],634,640,17,C.JADE)

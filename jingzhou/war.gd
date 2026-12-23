@@ -920,6 +920,8 @@ func valid_save(data):
 				return false
 		if typeof(o.get("urgent",false))!=TYPE_BOOL or (o.get("urgent",false) and o.men==0):
 			return false
+		if o.has("returning") and (typeof(o.returning)!=TYPE_BOOL or not o.returning or o.has("task") or o.path.size()!=2 or not o.men or o.get("urgent",false)):
+			return false
 		if o.has("relay") and (typeof(o.relay)!=TYPE_BOOL or not o.relay or o.has("task") or not o.get("urgent",false) or not routes.reception(o.path)):
 			return false
 		if o.has("escort") and (o.get("task")!="convoy" or typeof(o.escort)!=TYPE_BOOL or not o.escort):

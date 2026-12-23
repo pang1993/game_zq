@@ -27,8 +27,8 @@ func run():
 	check(w.hire(7,16,2),"recruit third officer")
 	await process_frame
 	await process_frame
-	await click(1231,790)
-	await click(board.choice_rects[6].get_center().x,840)
+	await start_march()
+	await tap(6)
 	check(board.panel=="order","choose port")
 	await click(610,150)
 	check(board.panel=="formation","formation screen")
@@ -73,11 +73,11 @@ func run():
 	board.begin(1)
 	await process_frame
 	await process_frame
-	await click(1200,790)
-	await click(board.choice_rects[4].get_center().x,840)
+	await start_march()
+	await tap(4)
 	await click(614,720)
 	check(board.panel=="target" and board.paused and board.chosen_site==5,"continuous targeting")
-	await click(board.choice_rects[6].get_center().x,840)
+	await tap(6)
 	await click(614,720)
 	check(board.war.s.tick==80 and board.war.s.armies.size()==2,"two independent commands")
 	await key(KEY_U)

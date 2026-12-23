@@ -9,7 +9,8 @@ func run():
 	var w=board.war
 	var office=board.council
 	var people=office.appointments
-	await click(836,858)
+	await tap(7)
+	await action(255,240)
 	check(board.panel=="city" and office.managing and people.at==7,"open roster from map")
 	await snap("talent")
 	await click(797,671)
@@ -35,7 +36,7 @@ func run():
 	await key(KEY_R)
 	await snap("personnel-map")
 	check(board.panel=="" and w.s.tick==80 and board.view.distance==286,"back to map")
-	await click(1222,794)
+	await start_march()
 	var p=board.marker_rects[6].get_center()
 	await click(p.x,p.y)
 	await click(787,314)
@@ -69,7 +70,7 @@ func run():
 	await click(309,769)
 	check(w.governor(7)==18,"appoint on page two")
 	await key(KEY_ESCAPE)
-	await click(1216,802)
+	await start_march()
 	p=board.marker_rects[8].get_center()
 	await click(p.x,p.y)
 	await click(1107,212)

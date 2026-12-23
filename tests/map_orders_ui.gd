@@ -1,0 +1,138 @@
+extends "res://tests/jingzhou_ui.gd"
+
+func right_click():
+	for down in [true,false]:
+		var event=InputEventMouseButton.new()
+		event.position=Vector2(635,369)
+		event.button_index=MOUSE_BUTTON_RIGHT
+		event.pressed=down
+		root.push_input(event,true)
+	await process_frame
+	await process_frame
+
+func run():
+	board=load("res://main.tscn").instantiate()
+	board.save_path=OS.get_temp_dir().path_join("site-ui-%d.dat"%Time.get_ticks_usec())
+	root.add_child(board)
+	await process_frame
+	await key(KEY_3)
+	await tap(7)
+	await tap(7)
+	await process_frame
+	await board.view.fly.finished
+	await snap("ui-jiangling")
+	check(board.opened and board.chosen_site==7 and board.war.s.player==2,"real campaign")
+	await action(49,45)
+	check(board.page=="officer" and board.officer_id==8,"open Cao Ren")
+	await action(321,195)
+	check(board.officer_id==9,"cycle roster")
+	await snap("ui-officer")
+	await action(85,360)
+	check(board.council.appointments.selected==9,"appointment preserves chosen officer")
+	await key(KEY_ESCAPE)
+	await action(260,360)
+	await tap(6)
+	check(board.panel=="order" and board.hero==9,"lead with selected officer")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	await action(260,241)
+	check(board.panel=="city" and board.council.managing and board.council.at==7,"people")
+	await key(KEY_ESCAPE)
+	await action(260,294)
+	check(board.panel=="grain" and board.grain_board.at==7,"supply chosen site even when Dangyang is low")
+	await key(KEY_ESCAPE)
+	await action(95,350)
+	check(board.panel=="campaign" and board.command.at==7,"local recovery")
+	await click(1031,540)
+	check(board.panel=="grain" and board.grain_board.at==7,"recovery supplies correct post")
+	await key(KEY_ESCAPE)
+	await tap(7)
+	await board.view.fly.finished
+	await action(100,294)
+	check(board.page=="levy" and board.war.s.men[7]==490,"preview before levy")
+	await snap("ui-levy")
+	await action(230,361)
+	check(board.war.s.men[7]==540,"confirm")
+	await action(90,241)
+	await action(137,196)
+	check(board.project_id==1 and board.page=="works","market choice")
+	await snap("ui-build")
+	await action(236,361)
+	check(board.war.facility(7).kind==1 and board.page=="","market started")
+	await key(KEY_F)
+	await tap(7)
+	await snap("ui-wide")
+	check(not board.marker_rects.values().any(func(r):return board.card.intersects(r)),"wide menu clears names")
+	await action(260,352)
+	check(board.panel=="target","choose destination on map")
+	await tap(5)
+	check(board.panel=="order" and board.destination==5 and board.chosen_site==7,"prepare dispatch")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	check(board.panel=="" and not board.opened,"dismiss")
+	await tap(6)
+	check(board.chosen_site==6 and board.opened,"enemy site")
+	await action(271,205)
+	check(board.page=="attack","choose source")
+	await snap("ui-attack")
+	await action(163,245)
+	check(board.panel=="order" and board.destination==6 and board.chosen_site==8,"attack from fastest friendly origin")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	await click(450,837)
+	check(not board.opened,"blank click")
+	board.begin(1)
+	await process_frame
+	await process_frame
+	for i in [4,6]:
+		await tap(i)
+		await action(85,240)
+		await action(311,198)
+		check(board.project_id==4 and board.page=="works","special facility")
+		await snap("ui-post-"+str(i))
+		await action(232,359)
+		check(board.war.facility(i).kind==4,"start local project")
+		await key(KEY_ESCAPE)
+	for i in board.SITES.size():
+		board.begin(board.war.s.owners[i])
+		await process_frame
+		await process_frame
+		await tap(i)
+		check(board.opened and board.chosen_site==i and not board.marker_rects.values().any(func(r):return board.card.intersects(r)),"name overlap at "+board.SITES[i][0])
+	board.begin(2)
+	var w=board.war
+	w.dispatch(2,7,6,8,130)
+	w.dispatch(2,8,5,10,110)
+	await process_frame
+	await process_frame
+	await tap(-2)
+	check(board.panel=="armies" and board.formation.selected==1,"exact army selected")
+	await snap("ui-column")
+	await click(1172,736)
+	check(board.following==2 and board.panel=="","track selected army")
+	w.advance(25*w.TICK)
+	await click(122,840)
+	await click(986,730)
+	check(board.formation.changing,"open withdrawal")
+	await snap("ui-withdraw")
+	await click(758,731)
+	check(w.s.armies[1].get("returning",false) and board.follow_target==8,"reverse tracked army")
+	await key(KEY_ESCAPE)
+	await key(KEY_F)
+	await tap(8)
+	await action(87,350)
+	check(board.panel=="campaign" and board.command.at==8,"recovery for second city")
+	await right_click()
+	check(board.panel=="" and board.opened,"right click restores local controls")
+	await right_click()
+	check(not board.opened and board.panel=="","dismiss to map")
+	board.begin(2)
+	w=board.war
+	check(w.Logistics.send(w,2,7,8,40),"send convoy")
+	await process_frame
+	await process_frame
+	await tap(-1)
+	check(board.panel=="grain" and board.grain_board.watching and board.grain_board.selected==1,"inspect exact convoy")
+	print("Map commands ",count," checks, ",errors," errors")
+	quit(errors)

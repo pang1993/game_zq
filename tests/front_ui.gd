@@ -6,8 +6,8 @@ func run():
 	root.add_child(board)
 	await create_timer(0.35).timeout
 	await key(KEY_3)
-	await click(1290,860)
-	check(board.panel=="intel" and board.intel_site==7,"open from footer")
+	await click(1073,48)
+	check(board.panel=="intel" and board.intel_site==7,"open from map")
 	await click(150,291)
 	check(board.intel_site==8,"pick garrison")
 	await snap("calm")

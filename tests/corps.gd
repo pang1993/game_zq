@@ -11,6 +11,7 @@ func run():
 	routes=preload("res://jingzhou/routes.gd").new(view.region)
 	posts()
 	commands()
+	withdrawals()
 	collision()
 	battle()
 	relief()
@@ -170,3 +171,30 @@ func computer():
 	check(w.s.armies.all(func(o):return o.units.size()==2 and o.path[-1]==6),"AI forms deputy columns")
 	w.advance(95*w.TICK)
 	check(w.valid_save(w.s) and w.s.campaign.battles[2]==1,"AI joint fight")
+
+func withdrawals():
+	var w=War.new(routes,2)
+	var initial=w.s.grain[7]
+	w.dispatch(2,7,6,8,100,10)
+	var army=w.s.armies.front()
+	check(Corps.withdraw(w,army) and not w.s.armies and w.s.men[7]==490 and w.s.grain[7]==initial-w.supply([7,6],100),"cancel retains march cost")
+	var team=[Corps.unit(8,80,1),Corps.unit(9,20,2)]
+	w.dispatch(2,7,6,8,100,10,false,team)
+	army=w.s.armies.front()
+	w.advance(31*w.TICK)
+	var outbound=w.progress(army)
+	w.s.owners[7]=1
+	check(not Corps.withdraw(w,army),"no withdrawal to lost post")
+	w.s.owners[7]=2
+	check(Corps.withdraw(w,army) and army.path==[6,7] and not Corps.withdraw(w,army),"reverse once")
+	check(absf(1.-outbound-w.progress(army))<=1./routes.leg_duration(army),"retain river position within one tick")
+	var copy=War.new(routes)
+	check(w.save(path) and copy.restore(path) and copy.s==w.s,"load returning army")
+	var ticks=w.remaining(army)
+	copy.advance((ticks+0.1)*w.TICK)
+	check(copy.s.men[7]==490 and copy.officers(7)==[8,9] and copy.s.grain[7]==initial-2*w.supply([7,6],100),"return all troops officers and cargo once")
+	w=War.new(routes,1)
+	w.dispatch(1,5,6,4,160,0,true)
+	army=w.s.armies.front()
+	w.advance(20*w.TICK)
+	check(army.get("relay",false) and Corps.withdraw(w,army) and not army.has("relay") and w.valid_save(w.s),"relay ends on return")

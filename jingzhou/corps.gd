@@ -90,6 +90,7 @@ static func can_merge(w,a,b):
 static func merge(w,a,b):
 	if not can_merge(w,a,b):
 		return false
+	if b.get("returning",false):a.returning=true
 	a.units=roster(a)+roster(b)
 	a.men+=b.men
 	a.cargo+=b.cargo
@@ -139,7 +140,7 @@ static func waves(w,first,at):
 # it can only shorten its march at a friendly stop. Never refund spent stores.
 static func alternatives(w,o):
 	var choices=[]
-	if not editable(w,o):
+	if not editable(w,o) or o.get("returning",false):
 		return choices
 	if o.elapsed or o.leg:
 		for k in range(o.leg+1,o.path.size()-1):
@@ -171,3 +172,32 @@ static func redirect(w,o,dest):
 		w.log_event("%s改赴%s，追加行粮 %d。"%[w.HERO[o.hero].name,w.SITES[dest][0],item.extra])
 		return true
 	return false
+
+# A withdrawal reverses the current leg. River speeds and port relays can
+# differ by direction, so convert distance covered, not elapsed hours.
+static func withdrawal(w,o):
+	if not editable(w,o) or o.get("returning",false):
+		return {}
+	var at=o.path[o.leg]
+	if w.s.owners[at]!=o.side:
+		return {}
+	var toward=o.path[o.leg+1]
+	var duration=w.routes.duration(toward,at)
+	var ticks=ceili(float(o.elapsed*duration)/w.routes.leg_duration(o))
+	return {"at":at,"path":[toward,at],"ticks":ticks,"elapsed":duration-ticks}
+
+static func withdraw(w,o):
+	var move=withdrawal(w,o)
+	if not move:return false
+	if not move.ticks:
+		w.settle(o,move.at)
+		w.s.armies.erase(o)
+	else:
+		o.path=move.path
+		o.leg=0
+		o.elapsed=move.elapsed
+		o.urgent=false
+		o.erase("relay")
+		o.returning=true
+	w.log_event("%s军撤回%s，已付行粮不退。"%[w.HERO[o.hero].name,w.SITES[move.at][0]])
+	return true

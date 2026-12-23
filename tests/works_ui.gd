@@ -25,8 +25,10 @@ func run():
 	board.begin(2)
 	check(town.levels==[0,0,0,0],"clear upgrades for new game")
 	await process_frame
-	await click(1067,861)
-	check(board.panel=="city" and board.council.at==7,"city footer")
+	await tap(7)
+	await action(104,242)
+	await action(70,360)
+	check(board.panel=="city" and board.council.at==7,"detailed construction")
 	await snap("council")
 	await click(905,470)
 	check(board.council.selected==2,"select barracks")

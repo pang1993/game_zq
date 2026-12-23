@@ -31,7 +31,6 @@ var following=-1
 var save_path=War.SLOT
 var note=""
 var expires=0.0
-var choice_rects={}
 var follow_target=-1
 var combat
 var drilling=false
@@ -452,13 +451,6 @@ func _gui_input(event):
 		following=-1
 	super(event)
 
-func recruit():
-	var terms=war.levy(chosen_site)
-	if war.recruit(chosen_site,war.s.player):
-		notice("新募 %d 人，消耗 %d 钱、%d 粮"%terms)
-	else:
-		notice(war.recruit_reason(chosen_site))
-
 func target():
 	if war.s.owners[chosen_site]!=war.s.player or war.officers(chosen_site).is_empty():
 		return
@@ -544,7 +536,11 @@ func draw_pin(i):
 	var active=chosen_site==i and panel!="lords"
 	var available=panel!="target" or active or not reachable(i).is_empty()
 	var ink=Color("ebd9b0") if active else Color(INK,0.93 if available else 0.68)
-	var edge=GOLD if active or (available and rect.has_point(pointer)) else EDGE
+	var hovered=panel in ["","target"] and (rect.has_point(pointer) or p.distance_to(pointer)<clampf(5800/view.distance,18,67))
+	if hovered and available and not active:
+		ink=PANEL.lightened(.1)
+		draw_arc(p,14+sin(time*4),0,TAU,32,GOLD,1.6,true)
+	var edge=GOLD if active or (available and hovered) else EDGE
 	if not close:
 		var anchor=p-Vector2(0,clampf(2400/view.distance,6,40))
 		var base=Vector2(center.x,center.y+signf(p.y-center.y)*22)
@@ -620,7 +616,7 @@ func army_labels():
 			caption="%s  %s"%[War.HERO[order.hero].name,str(order.men) if order.men else "赴任"]
 		txt(War.SEAL[order.side]+"  "+caption,c.x,c.y,16,PAPER,1)
 		marker_rects[-order.id]=rect
-		bind_hit(rect,follow.bind(order.id))
+		bind_hit(rect,inspect_column.bind(order.id))
 
 func draw_lords():
 	box(Rect2(0,0,1440,85),Color(INK,0.97))
@@ -658,25 +654,6 @@ func draw_lords():
 		txt("主城  %s     /     驻军 %d"%( [SITES[War.HOME[f]][0],war.s.men[War.HOME[f]]] ),x+109,835,16,DIM)
 		bind_hit(rect,begin.bind(f))
 
-func header():
-	var s=war.s
-	box(Rect2(0,0,1440,82),Color(INK,0.97))
-	line(0,81,1440,81,GOLD,2)
-	box(Rect2(25,17,46,47),War.COLOR[s.player],GOLD)
-	label(War.SEAL[s.player],48,40,28,PAPER,1)
-	label("荆州风云",89,39,28,PAPER)
-	txt("据点  %d / 9"%s.owners.count(s.player),230,41,17,GOLD)
-	line(347,17,347,63)
-	txt(war.date_text(),370,41,19,PAPER)
-	btn(Rect2(557,18,122,45),"暂停  空格" if not paused else "继续  空格",toggle_clock,2 if paused else 0,panel=="","",16)
-	for j in 3:
-		btn(Rect2(689+j*59,18,52,45),"%d×"%RATE[j],set_rate.bind(RATE[j]),1 if speed==RATE[j] else 0,panel=="","",16)
-	btn(Rect2(879,18,88,45),"全景  F",reset_view,0,true,"",16)
-	btn(Rect2(977,18,84,45),"隐去  H",toggle_labels,0,true,"",16)
-	btn(Rect2(1071,18,105,45),"粮道  L",grain_board.open.bind(self),1 if L.low_posts(war) else 0,panel=="","",16)
-	btn(Rect2(1186,18,73,45),"军报",func():panel="log",0,panel=="","",17)
-	btn(Rect2(1270,18,143,45),"军帐  Esc" if panel=="" else "取消  Esc",back,0,true,"",17)
-
 func stationed_names(at,limit):
 	var list=war.officers(at)
 	if not list:
@@ -686,48 +663,6 @@ func stationed_names(at,limit):
 		names.append(War.HERO[h].name)
 	return "  ".join(names)+(" 等%d人"%list.size() if list.size()>limit else "")
 
-func footer():
-	var i=chosen_site
-	var s=war.s
-	var side=s.owners[i]
-	var own=side==s.player
-	var list=war.officers(i)
-	var yields=war.income(i)
-	box(Rect2(0,746,1440,154),Color(INK,0.98))
-	line(0,746,1440,746,GOLD,2)
-	box(Rect2(26,771,49,49),War.COLOR[side],GOLD)
-	label(War.SEAL[side],51,795,29,PAPER,1)
-	label(SITES[i][0],94,794,32,PAPER)
-	txt("%s   /   驻军 %d"%( [KIND_FULL[SITES[i][1]],s.men[i]] ),27,851,18,GOLD)
-	line(258,770,258,875)
-	txt("人口  %d      钱  %d     粮  %d"%[s.people[i],s.money[i],s.grain[i]],285,780,19,PAPER)
-	var plan=R.forecast(war,i)
-	txt("日产 %d   耗 %d   净粮 %+d   钱 +%d    防守 %d"%[yields[0],R.upkeep(s.men[i]),plan.net,yields[1],war.defense(i)],285,813,16,DANGER if plan.debt else GOLD)
-	var outlook=R.summary(plan)
-	if own and not war.recruit_reason(i):
-		var levy=war.levy(i)
-		outlook="征兵后  "+R.summary(R.after_levy(war,i,levy))
-	if plan.debt:
-		outlook="今日缺 %d 粮    守军战力降低 25%%    补足即恢复"%plan.debt
-	txt(outlook,285,842,16,DANGER if plan.debt else DIM)
-	txt("驻将    "+stationed_names(i,4),285,872,16,DIM)
-	line(709,770,709,875)
-	btn(Rect2(734,771,139,52),"近观  C",zoom_to.bind(i))
-	var reason=war.recruit_reason(i)
-	var terms=war.levy(i)
-	btn(Rect2(884,771,224,52),"征兵 +%d   钱%d 粮%d"%terms if not reason else reason,recruit,2,own and not reason,"",16)
-	btn(Rect2(1119,771,287,52),("选择进军目标" if max_size()>0 else "调将回防") if own else "返回己方据点",target if own else home,1,not own or (not list.is_empty() and (max_size()>0 or s.owners.count(side)>1)),"",19)
-	var has_city=s.cities.keys().any(func(n):return s.owners[n]==s.player)
-	var gov=war.governor(i) if own else -1
-	var text="太守  "+War.HERO[gov].name if gov>=0 else "人才任用"
-	btn(Rect2(734,839,211,43),text+"   R",council.open.bind(self,true),0,has_city,"",17)
-	var hint=KIND_FULL[SITES[i][1]]+"内政" if own else "据点内政"
-	if own and war.facility(i).kind>=0:
-		var city=war.facility(i)
-		hint="%s在建  余 %.1f 时"%[war.catalog(i)[city.kind].name,(city.due-s.tick)/10.0]
-	btn(Rect2(959,839,216,43),hint+"   I",council.open.bind(self),0,s.player in s.owners,"",17)
-	btn(Rect2(1190,839,216,43),"前线军情   J",open_intel,1 if alerts else 0,true,"",17)
-
 func home():
 	var i=War.HOME[war.s.player]
 	if war.s.owners[i]!=war.s.player:
@@ -735,20 +670,6 @@ func home():
 	if i>=0:
 		reset_view()
 		choose(i)
-
-func targets():
-	box(Rect2(0,746,1440,154),Color(INK,0.97))
-	line(0,746,1440,746,GOLD,2)
-	label("从%s出发"%SITES[chosen_site][0],34,783,25)
-	txt("选择地图上的据点或下方目的地     /     绿色增援，朱色攻取。途中须经过己方据点。",259,784,17,PAPER)
-	choice_rects.clear()
-	for i in SITES.size():
-		var path=reachable(i)
-		if path.is_empty():
-			continue
-		var rect=Rect2(34+choice_rects.size()*172,817,161,54)
-		choice_rects[i]=rect
-		btn(rect,"%s  %.1f时"%[SITES[i][0],life.routes.travel(path)/10.0],prepare.bind(i),2 if war.s.owners[i]==war.s.player else 1,true,"",17)
 
 func curtain(rect):
 	box(MAP,Color(0.025,0.047,0.046,0.58))
@@ -937,7 +858,8 @@ func dialog_panel():
 	elif panel=="menu":
 		label("荆州军帐",x,200,32,PAPER)
 		txt("%s军    /    %s    /    据点 %d 处"%[War.LORD[war.s.player],war.date_text(),war.s.owners.count(war.s.player)],x,260,18,DIM)
-		btn(Rect2(x,310,685,57),"继续战局",back,1)
+		btn(Rect2(x,310,330,57),"继续战局",back,1)
+		btn(Rect2(x+355,310,330,57),"前线军报",func():panel="log")
 		btn(Rect2(x,384,330,57),"保存进度",save_game,2)
 		btn(Rect2(x+355,384,330,57),"玩法说明",func():panel="help")
 		btn(Rect2(x,458,685,57),"保存并返回主界面",save_game.bind(true))
@@ -946,7 +868,7 @@ func dialog_panel():
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
 		label("荆州用兵",x,197,31)
-		var lines=["占领全部九处据点，等在途敌军全部退场即可获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
+		var lines=["点据点下令，点头像查看驻将，右键或 Esc 返回。占领九地并清退敌军获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("城池按 R 招募人才或任命太守。太守离城将卸任。")
 		lines.append("按 L 调粮、截粮或设补给计划。断粮时守军战力降低 25%。")
 		for i in lines.size():
@@ -999,58 +921,31 @@ func _draw():
 	if panel=="grain":
 		grain_board.draw(self)
 		return
-	if view.distance>80 and panel=="target":
-		for i in SITES.size():
-			if reachable(i) and i in life.routes.links[chosen_site]:
-				route_line([chosen_site,i],Color("ffda86"))
-	if panel=="" and view.distance>60:
-		for order in war.s.armies:
-			if order.side==war.s.player:
-				route_line(order.path.slice(order.leg),JADE if order.get("task")=="convoy" else Color("fae59b"))
-		for alert in alerts:
-			route_line(alert.path,Color("ff7356"))
+	if panel in ["","target"]:
+		draw_map()
+		return
 	draw_sites()
 	if panel=="lords" or (panel=="confirm" and previous_panel=="lords"):
 		hits.clear()
 		draw_lords()
-	else:
-		army_labels()
-		header()
-		if panel=="target":
-			targets()
-		else:
-			footer()
-			if panel=="":
-				march_status()
-				var count=formation.columns(war).size()
-				btn(Rect2(27,622,225,45),"军团  ·  在途 %d   U"%count,formation.inspect_armies.bind(self),2 if count else 0,true,"",17)
-				var camp=war.s.campaign
-				var tag="战后整备   K"
-				if chosen_site==War.Siege.SITE and camp.damage:
-					tag="城门 %d / %d   K"%[War.Campaign.hp(war),War.Campaign.maximum(war)]
-				elif camp.wounded[chosen_site]:
-					tag="伤兵 %d   ·   整备 K"%camp.wounded[chosen_site]
-				btn(Rect2(27,679,225,47),tag,command.open.bind(self),2,true,"",17)
-				btn(Rect2(1080,679,325,47),command.mission(war.s) if camp.tutorial else "征战史册",command.open.bind(self,1 if camp.tutorial else 2),0,true,"",16)
-				if alerts:
-					var a=alerts.front()
-					btn(Rect2(947,99,458,50),"%s告急    %s %d 人    %.1f 小时后抵达    J"%[SITES[a.at][0],War.HERO[a.order.hero].name,a.order.men,a.eta/10.0],open_intel,1,true,"",17)
-				grain_warning()
-				var msg=war.s.events.front()
-				var width=body.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+44
-				box(Rect2(720-width/2.0,688,width,39),Color(INK,0.9),Color(EDGE,0.6))
-				txt(msg,720,708,16,PAPER,1)
-			elif panel=="intel":
-				intel()
-			elif panel=="order":
-				orders()
-			elif panel!="confirm":
-				dialog_panel()
+	elif panel=="intel":
+		intel()
+	elif panel=="order":
+		orders()
+	elif panel!="confirm":
+		dialog_panel()
 	if panel=="confirm":
 		confirmation()
 	if time<expires:
 		box(Rect2(431,95,578,43),INK,GOLD)
 		txt(note,720,117,17,PAPER,1)
+
+# Map controls are provided by map_orders.gd.
+func draw_map():
+	draw_sites()
+
+func inspect_column(id):
+	follow(id)
 
 func open_plans():
 	grain_board.open(self)

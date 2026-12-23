@@ -42,6 +42,21 @@ func key(k):
 	await process_frame
 	await process_frame
 
+func action(x,y):
+	if board.compact and y>162:
+		x+=350
+		y-=165
+	await click(board.card.position.x+x,board.card.position.y+y)
+
+func tap(i):
+	var pos=board.marker_rects[i].get_center()
+	await click(pos.x,pos.y)
+
+func start_march():
+	if not board.opened:
+		await tap(board.chosen_site)
+	await action(260,352)
+
 func reselect():
 	await click(657,562)
 	check(board.panel=="confirm" and not board.quitting,"check before discarding progress")
@@ -63,9 +78,11 @@ func run():
 	for i in 9:
 		for j in range(i+1,9):
 			check(not board.marker_rects[i].intersects(board.marker_rects[j]),"name overlap")
-	await click(951,794)
+	await tap(7)
+	await action(104,295)
+	await action(220,356)
 	check(board.war.s.men[7]==540,"recruit")
-	await click(1211,790)
+	await start_march()
 	check(board.panel=="target","choose target")
 	await snap("target")
 	var p=board.marker_rects[5].get_center()
@@ -94,7 +111,7 @@ func run():
 	await create_timer(1.89).timeout
 	await key(KEY_SPACE)
 	await snap("march")
-	check(board.life.units.has(1),"3D army")
+	check(board.life.units.has(1),"marching army")
 	await key(KEY_F)
 	await snap("roads")
 	await key(KEY_ESCAPE)
@@ -119,7 +136,7 @@ func run():
 	await reselect()
 	await click(162,791)
 	check(board.war.s.player==0 and board.chosen_site==3,"choose Liu")
-	await click(1222,794)
+	await start_march()
 	p=board.marker_rects[4].get_center()
 	await click(p.x,p.y)
 	await click(795,418)
@@ -189,7 +206,7 @@ func run():
 	await reselect()
 	await click(680,797)
 	check(board.war.s.player==1 and board.chosen_site==5,"choose Sun")
-	await click(1222,794)
+	await start_march()
 	p=board.marker_rects[6].get_center()
 	await click(p.x,p.y)
 	await click(1090,480)

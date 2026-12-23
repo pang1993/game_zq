@@ -1,4 +1,4 @@
-extends "res://jingzhou/board.gd"
+extends "res://jingzhou/map_orders.gd"
 
 func _ready():
 	super()

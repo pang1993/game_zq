@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Region=preload("res://gorge/region.gd")
-const SITES=Region.SITES
+const SITES=Region.CATALOG
 const HORSE=30
 const ESCORT=40
 const RAID_COST=8
@@ -21,7 +21,7 @@ static func shortage(w,i):
 
 static func low_posts(w):
 	var posts=[]
-	for i in SITES.size():
+	for i in w.s.owners.size():
 		if w.s.owners[i]==w.s.player and shortage(w,i)>0:
 			posts.append(i)
 	posts.sort_custom(func(a,b):return priority(w,a)>priority(w,b))
@@ -39,7 +39,7 @@ static func incoming(w,at):
 	return total
 
 static func route(w,a,b):
-	if a<0 or b<0 or a>=SITES.size() or b>=SITES.size() or w.s.owners[a]!=w.s.owners[b]:
+	if a<0 or b<0 or a>=w.s.owners.size() or b>=w.s.owners.size() or w.s.owners[a]!=w.s.owners[b]:
 		return []
 	return w.routes.find(a,b,w.s.owners)
 
@@ -221,13 +221,13 @@ static func computer(w,side):
 			if s.men[choice.at]>=120 and s.grain[choice.at]>=reserve(w,choice.at)+RAID_COST:
 				if raid(w,side,choice.at,o.id):
 					return
-	var posts=range(SITES.size()).filter(func(i):return s.owners[i]==side and (frontier(w,i) or w.Rations.urgent(w,i)))
+	var posts=range(w.s.owners.size()).filter(func(i):return s.owners[i]==side and (frontier(w,i) or w.Rations.urgent(w,i)))
 	posts.sort_custom(func(a,b):return priority(w,a)>priority(w,b))
 	for b in posts:
 		var need=shortage(w,b)-incoming(w,b)
 		if need<=0:
 			continue
-		for a in SITES.size():
+		for a in w.s.owners.size():
 			if s.owners[a]!=side or a==b or s.money[a]<20:
 				continue
 			var keep=maxi(reserve(w,a),-2*w.Rations.net(w,a))

@@ -1,0 +1,294 @@
+extends RefCounted
+
+# Territorial shading is an influence diagram, clipped to the neighbourhood
+# of each stronghold. The road graph alone decides where troops can march.
+const War=preload("res://jingzhou/war.gd")
+const C=preload("res://canvas.gd")
+const SKY=Color("8de3ea")
+const ROAD=Color("ebcc8a")
+var borders=true
+var flows=true
+var cells=[]
+var anchors=[]
+var owner_key=[]
+var lookup=LineEdit.new()
+var tab=0
+var page=0
+
+func install(u):
+	u.add_child(lookup)
+	lookup.position=Vector2(312,166)
+	lookup.size=Vector2(800,52)
+	lookup.placeholder_text="输入地名或武将姓名，例如 襄阳、关羽"
+	lookup.add_theme_font_override("font",u.body)
+	lookup.add_theme_font_size_override("font_size",21)
+	lookup.clear_button_enabled=true
+	lookup.max_length=18
+	lookup.hide()
+	lookup.text_changed.connect(func(_text):page=0)
+	lookup.text_submitted.connect(func(_text):
+		var list=results(u)
+		if list:locate(u,list[mini(page*12,list.size()-1)]))
+
+func open(u):
+	u.panel="finder"
+	u.dragging=0
+	u.following=-1
+	u.pins=true
+	tab=0
+	page=0
+	lookup.clear()
+	lookup.show()
+	lookup.grab_focus()
+
+func close(u):
+	lookup.release_focus()
+	lookup.hide()
+	u.panel=""
+	u.hits.clear()
+
+func results(u):
+	var q=lookup.text.strip_edges()
+	var list=[]
+	var w=u.war
+	for i in w.count_sites:
+		var name=u.SITES[i][0]
+		if tab==2 or (tab==1 and w.s.owners[i]!=w.s.player) or (q and not q in name):continue
+		var kind=War.Region.Scenarios.ROLES.get(i,u.KIND_FULL[u.SITES[i][1]])
+		list.append({"name":name,"site":i,"side":w.s.owners[i],"info":"%s    %d 兵"%[kind,w.s.men[i]]})
+	if tab==1:return list
+	for h in War.HERO.size():
+		var name=War.HERO[h].name
+		if q and not q in name:continue
+		var i=w.s.station[h]
+		var info=""
+		var order=-1
+		if i==War.People.FREE:
+			i=w.scenario.talent[h-War.People.RETAINERS]
+			info="在野 · "+u.SITES[i][0]
+		elif i==War.Careers.CAPTIVE:
+			i=w.s.careers[h].jail
+			info="被俘 · "+u.SITES[i][0]
+		elif i==-1:
+			for o in w.s.armies:
+				if not o.has("task") and h in w.Corps.heroes(o):
+					info="往 "+u.SITES[o.path[-1]][0]
+					order=o.id
+					break
+		elif i>=0: info="驻 "+u.SITES[i][0]
+		if i>=0 or order>=0:list.append({"name":name,"site":i,"side":w.s.factions[h],"info":info,"order":order})
+	return list
+
+func locate(u,item):
+	close(u)
+	if item.get("order",-1)>=0:u.follow(item.order)
+	else:region(u,item.site,true)
+
+func region(u,i,open_card=false):
+	u.view.stop()
+	u.following=-1
+	u.view.eye=u.view.region.centers[i]
+	u.view.distance=132
+	u.view.pitch=deg_to_rad(55)
+	u.view.yaw=0
+	u.view.update_lens()
+	if u.panel=="":
+		u.choose(i)
+		if open_card:u.open_site(i)
+		else:u.opened=false
+
+func filter_list(index):
+	tab=index
+	page=0
+
+func finder(u):
+	u.curtain(Rect2(249,84,942,719))
+	u.label("舆 图 索 引",311,130,29,C.PAPER)
+	u.txt("定位据点、在野人才、驻将和行军部队",555,133,17,C.DIM)
+	u.btn(Rect2(994,108,120,44),"返回 Esc",close.bind(u),0,true,"",17)
+	for i in 3:
+		u.btn(Rect2(312+170*i,240,158,42),["全境","我方据点","武将"][i],filter_list.bind(i),2 if i==tab else 0,true,"",17)
+	var list=results(u)
+	u.txt("共 %d 项"%list.size(),1111,260,17,C.DIM,2)
+	var pages=maxi(1,ceili(list.size()/12.0))
+	page=mini(page,pages-1)
+	for k in mini(12,list.size()-12*page):
+		var item=list[12*page+k]
+		var box=Rect2(312+k%2*406,305+k/2*67,394,58)
+		var p=box.position
+		u.box(box,C.PANEL if not box.has_point(u.pointer) else Color("35574b"),C.GOLD if box.has_point(u.pointer) else C.EDGE)
+		u.box(Rect2(p+Vector2(9,9),Vector2(41,40)),War.COLOR[item.side] if item.side>=0 else C.EDGE)
+		u.label(War.SEAL[item.side] if item.side>=0 else "野",p.x+30,p.y+29,21,C.PAPER,1)
+		u.label(item.name,p.x+67,p.y+29,21,C.PAPER)
+		u.txt(item.info+"    ›",p.x+373,p.y+29,17,C.GOLD,2)
+		u.bind_hit(box,locate.bind(u,item))
+	if not list:u.txt("没有匹配的据点或武将",720,465,22,C.DIM,1)
+	u.btn(Rect2(511,723,128,43),"上一页",func():page-=1,0,page>0)
+	u.txt("%d / %d"%[page+1,pages],720,745,19,C.GOLD,1)
+	u.btn(Rect2(802,723,128,43),"下一页",func():page+=1,0,page+1<pages)
+
+func partition(points,owners):
+	cells.clear()
+	owner_key=owners.duplicate()
+	for i in points.size():
+		var site=points[i]
+		var polygon=[]
+		for j in 32:polygon.append(site+Vector2.from_angle(j*TAU/32)*72)
+		for other in points:
+			if site==other or site.distance_to(other)>144:continue
+			var axis=other-site
+			var mid=(site+other)*.5
+			var clipped=[]
+			for j in polygon.size():
+				var a=polygon[j-1]
+				var b=polygon[j]
+				var f=axis.dot(a-mid)
+				var g=axis.dot(b-mid)
+				if (f<0)!=(g<0):clipped.append(a.lerp(b,f/(f-g)))
+				if g<0:clipped.append(b)
+			polygon=clipped
+		var edges=[]
+		for j in polygon.size():
+			var mid=(polygon[j-1]+polygon[j])*.5
+			for k in points.size():
+				if owners[i]!=owners[k] and absf(mid.distance_to(site)-mid.distance_to(points[k]))<.02:
+					edges.append(j)
+					break
+		cells.append({"polygon":polygon,"edges":edges})
+
+func landscape(u):
+	var v=u.view
+	if v.distance<115:return
+	var points=v.region.centers
+	var owners=u.war.s.owners
+	if owner_key!=owners:partition(points,owners)
+	if borders and v.distance>=200:
+		for i in cells.size():
+			var poly=PackedVector2Array()
+			for p in cells[i].polygon:
+				var pos=Vector3(p.x,v.region.ground(p),p.y)
+				if v.lens.is_position_behind(pos):
+					poly.clear()
+					break
+				poly.append(v.lens.unproject_position(pos))
+			if poly.size()<3:continue
+			var col=War.COLOR[owners[i]]
+			if Geometry2D.triangulate_polygon(poly).size():u.draw_colored_polygon(poly,Color(col,.19))
+			for j in cells[i].edges:
+				u.draw_line(poly[j-1],poly[j],Color(C.INK,.68),4,true)
+				u.draw_line(poly[j-1],poly[j],Color(C.GOLD,.9),1.7,true)
+	if flows:
+		for a in points.size():
+			for b in u.life.routes.links[a]:
+				if a<b:
+					var water=u.life.routes.afloat(a,b)
+					var line=PackedVector2Array()
+					for k in 24:
+						var p=u.life.routes.sample(a,b,k/23.)
+						if not v.lens.is_position_behind(p):line.append(v.lens.unproject_position(p))
+					if line.size()>1:
+						u.draw_polyline(line,Color(C.INK,.35),3.6,true)
+						u.draw_polyline(line,Color(SKY if water else ROAD,.88),1.7,true)
+		for a in u.war.s.plans:
+			var plan=u.war.s.plans[a]
+			if u.war.s.owners[a]==u.war.s.player:u.route_line(plan.path,C.JADE if not plan.hold else u.DANGER)
+	for warning in u.alerts:
+		var p=v.screen(warning.at)
+		u.draw_circle(p,29,Color(C.RED,.24))
+		u.draw_arc(p,25+3*sin(u.time*3),0,TAU,36,u.DANGER,3,true)
+
+func mini_point(u,p,rect):
+	var start=Vector2(-151,-276) if u.view.region.north else Vector2(-151,-87)
+	var extent=Vector2(392,339) if u.view.region.north else Vector2(308,172)
+	return rect.position+(p-start)/extent*rect.size
+
+func miniature(u,rect,interactive):
+	u.box(rect,C.DEEP,C.EDGE)
+	var dots=[]
+	for c in u.view.region.centers:dots.append(mini_point(u,c,rect))
+	for a in dots.size():
+		for b in u.life.routes.links[a]:
+			if a<b:u.draw_line(dots[a],dots[b],SKY if u.life.routes.afloat(a,b) else C.EDGE,1.6,true)
+	for i in dots.size():
+		var p=dots[i]
+		var danger=u.alerts.any(func(a):return a.at==i)
+		var active=i==(u.chosen_site if interactive else u.intel_site)
+		u.draw_circle(p,7 if active else 5,u.DANGER if danger else (C.GOLD if active else C.PAPER))
+		u.draw_circle(p,5 if active else 4,War.COLOR[u.war.s.owners[i]])
+		if danger:u.draw_arc(p,10,0,TAU,20,C.RED,2,true)
+		if not interactive and u.war.s.owners[i]==u.war.s.player:
+			u.bind_hit(Rect2(p-Vector2(8,8),Vector2(16,16)),u.select_front.bind(i))
+	if interactive:
+		var center=mini_point(u,u.view.eye,rect)
+		var r=Vector2(0.52,0.36)*u.view.distance
+		var box=Rect2(mini_point(u,u.view.eye-r,rect),2*(center-mini_point(u,u.view.eye-r,rect))).intersection(rect)
+		if box.has_area():u.draw_rect(box,Color(C.GOLD,.83),false,1.5)
+		u.bind_hit(rect,jump.bind(u,dots))
+
+func jump(u,dots):
+	var best=0
+	for i in dots.size():
+		if dots[i].distance_to(u.pointer)<dots[best].distance_to(u.pointer):best=i
+	region(u,best)
+
+func controls(u):
+	u.btn(Rect2(542,26,81,44),"查找 G",open.bind(u),0,true,"",16)
+	if u.opened or u.following>=0 or not u.view.region.north:return
+	u.frame(Rect2(20,563,232,242))
+	u.label("荆襄形势",35,592,19,C.GOLD)
+	u.txt("%d / %d"%[u.war.s.owners.count(u.war.s.player),u.SITES.size()],230,592,16,C.PAPER,2)
+	miniature(u,Rect2(33,616,206,132),true)
+	u.btn(Rect2(33,756,98,35),"势力",func():borders=not borders,2 if borders else 0,true,"",15)
+	u.btn(Rect2(141,756,98,35),"水陆线路",func():flows=not flows,2 if flows else 0,true,"",15)
+
+func pin(u,i,p):
+	var title=u.panel=="lords"
+	if u.marker_rects.is_empty():
+		anchors.clear()
+		for site in u.SITES.size():anchors.append(u.view.screen(site))
+	if p.y<89 or p.y>797 or p.x<0 or p.x>1440:return
+	var name=u.SITES[i][0]
+	var side=u.war.s.owners[i]
+	var selected=u.chosen_site==i and not title
+	var reachable=u.panel!="target" or selected or not u.reachable(i).is_empty()
+	var w=74+name.length()*16 if not title else 37+name.length()*16
+	var max_y=562 if title else 789
+	var offset=u.SITES[i][3]*.65
+	var center=(p+offset).clamp(Vector2(w/2+12,112),Vector2(1428-w/2,max_y))
+	var rect=Rect2(center-Vector2(w*.5,17),Vector2(w,34))
+	var best=INF
+	var preferred=rect
+	for x in [0,-67,67,-131,131]:
+		for y in [0,-41,41,-82,82,-123,123,-164,164]:
+			var r=Rect2(preferred.position+Vector2(x,y),rect.size)
+			if r.position.x<10 or r.end.x>1430 or r.position.y<94 or r.end.y>max_y+17:continue
+			if not title and (r.intersects(Rect2(12,555,250,255)) or r.intersects(Rect2(1033,90,397,62))):continue
+			if u.marker_rects.values().any(func(other):return r.grow(4).intersects(other)):continue
+			var penalty=r.get_center().distance_to(p)+Vector2(x,y).length()*.45
+			if anchors.any(func(point):return r.grow(8).has_point(point)):penalty+=250
+			if penalty<best:
+				best=penalty
+				rect=r
+	u.marker_rects[i]=rect
+	var tint=War.COLOR[side]
+	var hover=rect.has_point(u.pointer)
+	var base=p.clamp(rect.position,rect.end)
+	u.draw_line(p,base,Color(C.DEEP,.78),3,true)
+	u.draw_line(p,base,C.GOLD,1,true)
+	u.draw_circle(p,6,C.INK)
+	u.diamond(p.x,p.y,4,C.GOLD)
+	var threat=u.alerts.any(func(a):return a.at==i)
+	var active=selected or hover
+	u.box(rect,Color(C.PANEL if active else C.INK,.94 if reachable else .62),u.DANGER if threat else (C.GOLD if active else C.EDGE),2 if active else 1)
+	var x=rect.position.x
+	var cy=rect.get_center().y
+	u.box(Rect2(x+3,cy-14,26,28),tint)
+	u.label(War.SEAL[side],x+16,cy,16,C.PAPER,1)
+	u.txt(name,x+34,cy,16,C.PAPER if reachable else C.DIM)
+	if not title:u.txt(u.war.s.men[i],rect.end.x-5,cy,14,C.GOLD if reachable else C.DIM,2)
+	if u.panel=="target" and reachable and not selected:
+		u.line(x,cy+16,rect.end.x,cy+16,C.JADE if side==u.war.s.player else u.DANGER,3)
+	var site=u.war.facility(i)
+	if site.kind>=0 and side==u.war.s.player:
+		u.line(x,cy-17,x+War.Works.progress(site)*w,cy-17,C.JADE,3)
+	u.bind_hit(rect,u.pick.bind(i))

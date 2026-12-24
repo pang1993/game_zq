@@ -15,15 +15,15 @@ const AID=20
 const FOOD=10
 const DRAFT=6
 
-static func initial():
+static func initial(n=Region.Scenarios.BASE.owners.size()):
 	var entries=[]
-	for i in Region.SITES.size():
+	for i in n:
 		entries.append({"trust":START,"sector":0,"changed":-1,"aided":-1,"mode":0,
 			"budget":80,"cash":40,"stock":40,"report":[]})
 	return entries
 
 static func valid(s,day):
-	if s.economy.size()!=Region.SITES.size():return false
+	if s.economy.size()!=s.owners.size():return false
 	var template=initial()[0]
 	for i in s.economy.size():
 		var d=s.economy[i]
@@ -39,7 +39,7 @@ static func valid(s,day):
 	return true
 
 static func kind(i):
-	return Region.SITES[i][1]
+	return Region.CATALOG[i][1]
 
 static func name_at(i,sector):
 	return NAMES[kind(i)][sector]
@@ -138,7 +138,7 @@ static func pause_reason(w,i):
 
 static func capture(w,i):
 	var old=w.s.economy[i]
-	var fresh=initial()[i]
+	var fresh=initial(1)[0]
 	fresh.trust=maxi(0,old.trust-15)
 	fresh.sector=old.sector
 	fresh.changed=old.changed

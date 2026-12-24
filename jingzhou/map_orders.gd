@@ -114,6 +114,9 @@ func back():
 		super()
 
 func _gui_input(event):
+	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+		overview.close(self)
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
@@ -193,6 +196,7 @@ func flash(message):
 	until=time+3.
 
 func draw_map():
+	if view.region.north:overview.landscape(self)
 	if panel=="target" and view.distance>80:
 		for i in life.routes.links[chosen_site]:
 			if reachable(i):
@@ -216,6 +220,7 @@ func draw_map():
 		txt(note,682,112,16,PAPER,1)
 
 func draw_hud():
+	overview.controls(self)
 	var s=war.s
 	box(Rect2(22,20,510,58),Color(INK,.96),EDGE)
 	box(Rect2(31,29,40,40),War.COLOR[s.player],GOLD)
@@ -339,7 +344,7 @@ func draw_commands():
 	elif own:
 		btn(Rect2(x+200,y+16,94,35),"近观  C" if compact else "全景  F",zoom_to.bind(i) if compact else reset_view,0,true,"",15)
 	else:
-		txt(KIND_FULL[SITES[i][1]],x+197,y+35,16,GOLD)
+		txt(Scenarios.ROLES.get(i,KIND_FULL[SITES[i][1]]),x+197,y+35,16,GOLD)
 	var role="太守" if chief>=0 and chief==war.governor(i) else "驻将"
 	var title_text=role+"  "+(War.HERO[chief].name if chief>=0 else "无")
 	if own and officers:title_text+="    %d 将  ›"%officers.size()

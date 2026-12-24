@@ -3,9 +3,9 @@ extends SubViewport
 const Geo=preload("res://gorge/geometry.gd")
 const Jiangling=preload("res://jingzhou/jiangling/town.gd")
 const Region=preload("res://gorge/region.gd")
-const SITES=Region.SITES
+var SITES
 const SHADES=[Color("a13423"),Color("af7a33"),Color("276468")]
-var region=Region.new()
+var region
 var battle_sky:Sky
 var woods=preload("res://gorge/woods.gd").new()
 var light=DirectionalLight3D.new()
@@ -32,7 +32,9 @@ var show_routes=false:
 		region.earth.set_shader_parameter("show_routes",value)
 var fly:Tween
 
-func setup():
+func setup(id=Region.Scenarios.CLASSIC):
+	region=Region.new(id)
+	SITES=region.SITES
 	size=Vector2i(1440,900)
 	own_world_3d=true
 	msaa_3d=Viewport.MSAA_4X
@@ -102,7 +104,7 @@ func create_sites():
 		var pole=Vector3(1.63,2.057,-0.422)
 		if kind==Region.CITY:
 			g.town(i)
-			if i==7:
+			if i in [7,12,15]:
 				size_factor=2.54
 				pole.x=1.9
 		elif kind==Region.PASS:
@@ -116,6 +118,8 @@ func create_sites():
 			if i==6:
 				sailing_ship(g,Vector3(2.285,-0.297,1.243),0.379,PI/2)
 			pole=Vector3(0.155,1.728,0.298)
+		if i==21: size_factor=1.43
+		if i==10: size_factor=1.28
 		add_pole(g,pole)
 		var model=g.build(world,region.masonry)
 		sites.append(model)
@@ -211,14 +215,14 @@ func create_boat():
 
 func reset():
 	stop()
-	eye=Vector2.ZERO
-	distance=286
+	eye=Vector2(50,-87) if region.north else Vector2.ZERO
+	distance=528 if region.north else 286
 	yaw=0
-	pitch=deg_to_rad(51)
+	pitch=deg_to_rad(72 if region.north else 51)
 	update_lens()
 
 func update_lens():
-	eye=eye.clamp(Vector2(-140,-79),Vector2(145,79))
+	eye=eye.clamp(Vector2(-140,-279),Vector2(234,79)) if region.north else eye.clamp(Vector2(-140,-79),Vector2(145,79))
 	var target=Vector3(eye.x,focus_height(),eye.y)
 	var dir=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	lens.position=target+dir*distance
@@ -252,7 +256,7 @@ func zoom(factor,cursor):
 	stop()
 	var point=plane_pos(cursor)
 	var minimum=9.0 if region.centers.any(func(p):return eye.distance_to(p)<12.0) else 20.0
-	distance=clampf(distance*factor,minimum,330.0)
+	distance=clampf(distance*factor,minimum,540.0 if region.north else 330.0)
 	update_lens()
 	eye+=point-plane_pos(cursor)
 	update_lens()

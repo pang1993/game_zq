@@ -158,7 +158,7 @@ static func preview(w,a,b,goal,keep,cap,restart):
 
 static func valid(data,routes,day):
 	for a in data.plans:
-		if typeof(a)!=TYPE_INT or a<0 or a>=SITES.size():
+		if typeof(a)!=TYPE_INT or a<0 or a>=routes.links.size():
 			return false
 		var p=data.plans[a]
 		if typeof(p)!=TYPE_DICTIONARY or not p.has_all(["to","goal","keep","cap","next","hold","cart","path"]):
@@ -167,11 +167,11 @@ static func valid(data,routes,day):
 			return false
 		if typeof(p.next)!=TYPE_INT or p.next<80 or p.next>data.tick+day or (not p.hold and p.next<data.tick):
 			return false
-		if typeof(p.path)!=TYPE_ARRAY or p.path.size()<2 or p.path.size()>SITES.size() or p.path[0]!=a or p.path[-1]!=p.to:
+		if typeof(p.path)!=TYPE_ARRAY or p.path.size()<2 or p.path.size()>routes.links.size() or p.path[0]!=a or p.path[-1]!=p.to:
 			return false
 		for j in p.path.size():
 			var i=p.path[j]
-			if typeof(i)!=TYPE_INT or i<0 or i>=SITES.size() or p.path.find(i)!=j or (j and i not in routes.links[p.path[j-1]]):
+			if typeof(i)!=TYPE_INT or i<0 or i>=routes.links.size() or p.path.find(i)!=j or (j and i not in routes.links[p.path[j-1]]):
 				return false
 		if typeof(p.cart)!=TYPE_INT or (p.cart and not data.armies.any(func(o):return o.id==p.cart and o.side==data.player and o.get("task")=="convoy" and not o.get("escort",false) and o.path==p.path)):
 			return false

@@ -38,16 +38,88 @@ var expires=0.0
 var follow_target=-1
 var combat
 var drilling=false
+const Scenarios=Region.Scenarios
+const Routes=preload("res://jingzhou/routes.gd")
+const NORTH_GUIDE=["襄阳控汉水，西联荆山与上庸","江陵支援沙洋，北上争钟祥渡","自宛城南下，守樊城、夺襄阳"]
+var archive_routes={}
+var front_page=0
+var pages={}
+var overview=preload("res://jingzhou/overview.gd").new()
+
+# Page the active faction's actual holdings. Keep the selected item visible
+# when entering from a map card, even when the list is sorted by urgency.
+func segment(rows,key,limit,selected,x,y):
+	if rows.size()<=limit:return rows
+	var last=(rows.size()-1)/limit
+	var datum=pages.get(key,[-1,0])
+	if datum[0]!=selected:datum=[selected,maxi(0,rows.find(selected))/limit]
+	datum[1]=clampi(datum[1],0,last)
+	pages[key]=datum
+	btn(Rect2(x,y,42,35),"‹",func():datum[1]-=1,0,datum[1]>0)
+	txt("%d / %d"%[datum[1]+1,last+1],x+78,y+18,16,GOLD,1)
+	btn(Rect2(x+114,y,42,35),"›",func():datum[1]+=1,0,datum[1]<last)
+	return rows.slice(datum[1]*limit,(datum[1]+1)*limit)
+
+
+func theatre():
+	return "荆襄" if view.region.north else "荆州"
+
+func guide(side):
+	return NORTH_GUIDE[side] if view.region.north else GUIDE[side]
+
+func switch_region(id):
+	if life.routes.scenario.id==id:return
+	archive_routes[life.routes.scenario.id]=life.routes
+	districts.clear()
+	marker_rects.clear()
+	life.layer.hide()
+	life.layer.queue_free()
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	view.queue_free()
+	life=preload("res://jingzhou/life.gd").new()
+	view=Panorama.new()
+	add_child(view)
+	view.setup(id)
+	SITES=view.SITES
+	life.setup(self,view)
+	archive_routes.erase(id)
+	hits.clear()
+	following=-1
+	front_page=0
+
+func switch_story(id):
+	switch_region(id)
+	choose_lord()
+
+func swap_story():
+	switch_story(Scenarios.CLASSIC if view.region.north else Scenarios.NORTH)
+
+func read_slot(path):
+	var id=War.saved_map(path)
+	if id not in Scenarios.TITLES:return null
+	var network=life.routes
+	if id!=network.scenario.id:
+		if id not in archive_routes:archive_routes[id]=Routes.new(Routes.offline(id))
+		network=archive_routes[id]
+	var game=War.new(network)
+	game.interactive=true
+	return game if game.restore(path) else null
+
+func classic_trial():
+	if view.region.north:switch_story(Scenarios.CLASSIC)
+
 var previous_panel=""
 var quitting=false
 
 func _ready():
 	super()
 	load_portraits()
+	overview.install(self)
 	tour_finished.connect(choose_lord)
 	choose_lord()
 
 func open_tour():
+	classic_trial()
 	if panel!="lords":
 		return
 	panel="tour"
@@ -100,6 +172,7 @@ func choose_lord():
 	reset_view()
 
 func corps_start():
+	classic_trial()
 	begin(2)
 	war.hire(7,16,2)
 	prepare(6)
@@ -109,6 +182,7 @@ func corps_start():
 
 # Use regular quick battle results to reach the first promotion and recruitment.
 func careers_start():
+	classic_trial()
 	war=War.new(life.routes,2)
 	war.dispatch(2,7,6,8,410)
 	war.advance(350*War.TICK)
@@ -116,6 +190,7 @@ func careers_start():
 	ledger.open(self,8)
 
 func economy_start():
+	classic_trial()
 	war=War.new(life.routes,1)
 	war.appoint(5,4,1)
 	war.build(5,War.Works.MARKET,1)
@@ -134,9 +209,10 @@ func guided_start():
 func begin(side):
 	war=War.new(life.routes,side)
 	war.s.campaign.level=command.level
-	resume_map(War.HOME[side])
+	resume_map(war.scenario.home[side])
 
 func resume_map(index):
+	pages.clear()
 	# A different save may reuse the same ID for a cart, riders or an army.
 	life.troops([],0)
 	war.interactive=true
@@ -155,12 +231,13 @@ func resume_map(index):
 		life.update(0,war.s.tick%War.DAY/10.0,war.s.armies)
 
 func restore_game(path=""):
-	var saved=War.new(life.routes)
-	saved.interactive=true
-	if not saved.restore(save_path if path=="" else path):
-		notice("无法读取荆州存档")
+	var saved=read_slot(save_path if path=="" else path)
+	if saved==null:
+		notice("无法读取战役存档")
 		return
+	switch_region(saved.scenario.id)
 	war=saved
+	war.routes=life.routes
 	resume_map(war.s.owners.find(war.s.player) if war.s.player in war.s.owners else 7)
 
 func save_game(return_to_title=false):
@@ -169,9 +246,10 @@ func save_game(return_to_title=false):
 		return
 	if return_to_title:
 		choose_lord()
-	notice("已保存荆州战局")
+	notice("已保存"+theatre()+"战局")
 
 func confirm_leave(exit_game):
+	if panel=="finder":overview.close(self)
 	if drilling:
 		if exit_game: get_tree().quit()
 		else: return_from_combat()
@@ -219,6 +297,7 @@ func tactics_start(side=0,field=0):
 	combat.planning=true
 
 func practice(side=0,city=false):
+	if panel=="lords":classic_trial()
 	if panel!="lords" and not drilling:
 		return
 	if combat!=null:
@@ -402,6 +481,9 @@ func toggle_clock():
 	paused=not paused
 
 func back():
+	if panel=="finder":
+		overview.close(self)
+		return
 	pins=true
 	match panel:
 		"lords": confirm_leave(true)
@@ -429,8 +511,15 @@ func _input(event):
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if panel=="finder":
+		if event.keycode==KEY_ESCAPE:
+			overview.close(self)
+			get_viewport().set_input_as_handled()
+		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel=="" and event.keycode==KEY_G:
+		overview.open(self)
 	elif event.keycode==KEY_U and panel in ["","armies","order","formation"]:
 		if panel=="":
 			formation.inspect_armies(self)
@@ -458,6 +547,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_TAB:
+		swap_story()
 	elif panel=="lords" and event.keycode==KEY_A:
 		tactics_start()
 	elif panel=="lords" and event.keycode==KEY_V:
@@ -578,6 +669,9 @@ func draw_pin(i):
 		super(i)
 		return
 	var p=view.screen(i)
+	if view.region.north and view.distance>=185:
+		overview.pin(self,i,p)
+		return
 	if p.y<102 or p.y>715 or p.x<0 or p.x>1440:
 		return
 	var side=war.s.owners[i]
@@ -686,11 +780,12 @@ func army_labels():
 func draw_lords():
 	box(Rect2(0,0,1440,85),Color(INK,0.97))
 	line(0,84,1440,84,GOLD,2)
-	label("荆 州 风 云",42,42,37,PAPER)
+	label("荆 襄 争 夺" if view.region.north else "荆 州 风 云",42,42,37,PAPER)
 	line(285,18,285,66)
-	txt("荆州战役    /    V"+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
+	txt(("%d 地战役    /    V"%SITES.size())+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
 	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
+	btn(Rect2(676,590,226,48),"切换荆州   Tab" if view.region.north else "荆襄争夺   Tab",swap_story,2 if view.region.north else 1,true,"",18)
 	btn(Rect2(917,590,242,48),"三将演武   A",tactics_start,1,true,"",18)
 	btn(Rect2(1175,590,220,48),"政务试开局   V",economy_start,2,true,"",18)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
@@ -717,8 +812,8 @@ func draw_lords():
 		label(War.SEAL[f],x+51,791,42,PAPER,1)
 		label(War.LORD[f],x+108,761,29,PAPER)
 		txt("%d 处据点"%war.s.owners.count(f),x+409,761,16,GOLD,2)
-		txt(GUIDE[f],x+109,801,17,PAPER)
-		txt("主城  %s     /     驻军 %d"%( [SITES[War.HOME[f]][0],war.s.men[War.HOME[f]]] ),x+109,835,16,DIM)
+		txt(guide(f),x+109,801,17,PAPER)
+		txt("主城  %s     /     驻军 %d"%( [SITES[war.scenario.home[f]][0],war.s.men[war.scenario.home[f]]] ),x+109,835,16,DIM)
 		bind_hit(rect,begin.bind(f))
 
 func stationed_names(at,limit):
@@ -731,7 +826,7 @@ func stationed_names(at,limit):
 	return "  ".join(names)+(" 等%d人"%list.size() if list.size()>limit else "")
 
 func home():
-	var i=War.HOME[war.s.player]
+	var i=war.scenario.home[war.s.player]
 	if war.s.owners[i]!=war.s.player:
 		i=war.s.owners.find(war.s.player)
 	if i>=0:
@@ -925,7 +1020,7 @@ func dialog_panel():
 			txt(war.s.events[k],x,250+39*k,18,PAPER if k==0 else DIM)
 		btn(Rect2(x,664,685,54),"返回战局",back)
 	elif panel=="menu":
-		label("荆州军帐",x,200,32,PAPER)
+		label(theatre()+"军帐",x,200,32,PAPER)
 		txt("%s军    /    %s    /    据点 %d 处"%[War.LORD[war.s.player],war.date_text(),war.s.owners.count(war.s.player)],x,260,18,DIM)
 		btn(Rect2(x,310,330,57),"继续战局",back,1)
 		btn(Rect2(x+355,310,330,57),"前线军报",func():panel="log")
@@ -936,15 +1031,15 @@ func dialog_panel():
 		btn(Rect2(x,637,330,57),"退出游戏",confirm_leave.bind(true),3)
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
-		label("荆州用兵",x,197,31)
-		var lines=["点据点下令，点头像查看驻将，按 Y 打开将册。占领九地并清退敌军获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
+		label(theatre()+"用兵",x,197,31)
+		var lines=["点据点下令，点头像查看驻将，按 Y 打开将册。占领全境并清退敌军获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("城池按 R 招募人才或任命太守。太守离城将卸任。")
 		lines.append("按 L 调粮、截粮或设补给计划。断粮时守军战力降低 25%。")
 		for i in lines.size():
 			txt(lines[i],x,253+i*41,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
 	else:
-		label("一统荆州" if war.s.outcome>0 else "兵败荆州",720,273,48,GOLD,1)
+		label(("一统" if war.s.outcome>0 else "兵败")+theatre(),720,273,48,GOLD,1)
 		txt("%s军    /    %s"%[War.LORD[war.s.player],war.date_text()],720,363,22,PAPER,1)
 		var c=war.s.campaign
 		var f=war.s.player
@@ -978,6 +1073,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="finder":
+		overview.finder(self)
+		return
 	if panel=="prefecture":
 		prefecture.draw(self)
 		return
@@ -1094,7 +1192,10 @@ func mobilize(origin,at,rush):
 func intel():
 	curtain(Rect2(84,78,1272,744))
 	label("前 线 军 情",124,126,32,PAPER)
-	txt("%s    /    %s    ·    战局暂停"%[War.LORD[war.s.player],war.date_text()],350,129,18,GOLD)
+	if war.s.owners.count(war.s.player)>9:
+		txt("战局暂停",350,129,18,GOLD)
+	else:
+		txt("%s    /    %s    ·    战局暂停"%[War.LORD[war.s.player],war.date_text()],350,129,18,GOLD)
 	btn(Rect2(716,105,145,46),"粮道   L",grain_board.open.bind(self),0,true,"",17)
 	btn(Rect2(875,105,235,46),"遇袭自动暂停   "+("开" if auto_pause else "关"),func():auto_pause=not auto_pause,2 if auto_pause else 0,true,"",17)
 	btn(Rect2(1128,105,186,46),"返回地图   J",back,0,true,"",17)
@@ -1124,6 +1225,7 @@ func garrison_table():
 	for i in SITES.size():
 		if war.s.owners[i]==war.s.player and i not in sites:
 			sites.append(i)
+	sites=segment(sites,"reports",9,intel_site,496,109)
 	for j in sites.size():
 		var i=sites[j]
 		var y=250+j*40
@@ -1143,11 +1245,14 @@ func garrison_table():
 		bind_hit(r,select_front.bind(i))
 	var y=266+sites.size()*40
 	rule(125,y,468)
-	txt("荆州水陆形势",126,y+27,17,GOLD)
+	txt("荆襄水陆形势" if view.region.north else "荆州水陆形势",126,y+27,17,GOLD)
 	txt("江运",453,y+27,15,Color("8acacb"))
 	txt("驿道",535,y+27,15,GOLD)
 	line(424,y+27,445,y+27,Color("8acacb"),3)
 	line(506,y+27,527,y+27,GOLD,3)
+	if view.region.north:
+		overview.miniature(self,Rect2(131,y+48,460,731-y),false)
+		return
 	# Schematic positions keep the closely spaced river posts legible.
 	var mid=(y+798)*0.5
 	var scale=minf(2.0,(754-y)/130.0)
@@ -1227,11 +1332,13 @@ func front_detail():
 		txt(status,1314,415,16,GOLD,2)
 	rule(662,444,652)
 	label("调兵驰援",662,480,22,PAPER)
-	txt("按首支敌军抵达时间比较" if incoming else "选择出发地与行军方式",793,481,16,DIM)
+	txt("" if war.relief(at).size()>4 else ("按首支敌军抵达时间比较" if incoming else "选择出发地与行军方式"),793,481,16,DIM)
 	if incoming:
 		btn(Rect2(1134,461,180,39),"仅看可赶到  ✓" if timely_only else "仅看可赶到",func():timely_only=not timely_only,2 if timely_only else 0,true,"",16)
 	var row=0
 	var options=war.relief(at)
+	if timely_only:options=options.filter(func(o):return o.normal<eta or (o.urgent<=eta+War.Corps.WINDOW and o.limit))
+	options=segment(options,"reserves",4,at,866,457)
 	for option in options:
 		var y=536+row*56
 		if timely_only and option.normal>=eta and (option.urgent>eta+War.Corps.WINDOW or not option.limit):

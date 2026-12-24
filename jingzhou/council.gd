@@ -19,7 +19,7 @@ func open(ui,people=false):
 	var i=ui.intel_site if previous=="intel" else ui.chosen_site
 	if i<0 or (people and i not in w.s.cities) or w.s.owners[i]!=w.s.player:
 		i=-1
-		for j in (w.s.cities.keys() if people else range(SITES.size())):
+		for j in (w.s.cities.keys() if people else range(w.s.owners.size())):
 			if w.s.owners[j]==w.s.player:
 				i=j
 				break
@@ -82,8 +82,9 @@ func draw(ui):
 	ui.curtain(Rect2(79,58,1282,784))
 	ui.label("人 才 任 用" if managing else "据 点 内 政",119,109,32,C.PAPER)
 	ui.btn(Rect2(316,87,158,45),"据点内政   I" if managing else ("人才任用   R" if at in s.cities else "人才限城池"),toggle.bind(ui),0,at in s.cities,"",17)
-	var cities=range(SITES.size()).filter(func(i):return s.owners[i]==s.player and (not managing or i in s.cities))
-	var step=mini(114,636/cities.size())
+	var cities=range(w.s.owners.size()).filter(func(i):return s.owners[i]==s.player and (not managing or i in s.cities))
+	cities=ui.segment(cities,"council",7,at,501,92)
+	var step=mini(114,(460 if s.owners.count(s.player)>7 else 636)/maxi(1,cities.size()))
 	if cities.size()<=4:
 		ui.txt(w.date_text(),499,111,17,C.GOLD)
 	for j in cities.size():

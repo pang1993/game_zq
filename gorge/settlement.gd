@@ -164,7 +164,7 @@ func city_lot(at,span,tile,layout,row,used):
 
 func town(i,levels=[0,0,0,0]):
 	const Works=preload("res://jingzhou/works.gd")
-	var grand=i==7
+	var grand=i in [7,12,15]
 	var width=2.14 if grand else 1.88
 	var depth=1.62 if grand else 1.42
 	var rng=RandomNumberGenerator.new()

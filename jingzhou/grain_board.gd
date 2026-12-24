@@ -43,7 +43,7 @@ func open(ui,traffic=false,focus_id=-1):
 
 func sources(w):
 	var list=[]
-	for i in SITES.size():
+	for i in w.s.owners.size():
 		if L.route(w,i,at):
 			list.append(i)
 	list.sort_custom(func(a,b):return w.s.grain[a]-L.reserve(w,a)>w.s.grain[b]-L.reserve(w,b))
@@ -140,9 +140,10 @@ func stocks(ui,w):
 	for j in 6:
 		ui.txt(["据点","存粮","建议","日净粮","在途","预计断粮"][j],[167,249,318,389,460,548][j],271,16,C.GOLD,1)
 	var sites=low.duplicate()
-	for i in SITES.size():
+	for i in w.s.owners.size():
 		if s.owners[i]==s.player and i not in sites:
 			sites.append(i)
+	sites=ui.segment(sites,"stocks",8,at,260,201)
 	for j in sites.size():
 		var i=sites[j]
 		var y=317+39*j
@@ -243,7 +244,7 @@ func shipment(ui,w):
 	var after=R.forecast(w,at,L.ESCORT if escort else 0,amount,ticks)
 	var result="到站仍缺 %d 粮"%after.debt if after.debt else "预计到站存粮 %d"%after.stock
 	ui.txt(result,1314,633,17,ui.DANGER if after.debt else C.JADE,2)
-	var hint="驿道可能遭轻骑截粮。需要护送时可改用随军运粮。" if 8 in path else "水路不受轻骑拦截，沿途据点失守会被缴获。"
+	var hint="驿道可能遭轻骑截粮。需要护送时可改用随军运粮。" if w.routes.mode(path) in ["驿道","水陆联运"] else "水路不受轻骑拦截，沿途据点失守会被缴获。"
 	var danger=ui.alerts.filter(func(a):return a.at==at)
 	if danger:
 		hint="首支敌军 %.1f 小时后抵达，若据点失守粮草将被缴获。"%(danger[0].eta/10.0)
@@ -259,7 +260,7 @@ func shipment(ui,w):
 		hint="到站先补今日口粮 %d，余粮入库。"%mini(amount,before.debt)
 	elif before.day and not before.debt and w.s.tick+ticks>=(before.day-1)*w.DAY:
 		hint="预计到站前断粮，可尝试急行增援并随军带粮。"
-	ui.txt(hint,675,682,16,ui.DANGER if danger or 8 in path or unsafe else C.DIM)
+	ui.txt(hint,675,682,16,ui.DANGER if danger or w.routes.mode(path) in ["驿道","水陆联运"] or unsafe else C.DIM)
 	var reason=L.reason(w,s.player,origin,at,amount,escort)
 	ui.btn(Rect2(675,721,640,56),reason if reason else ("护航并跟随" if escort else "发粮并跟随")+"    /    %d 粮"%amount,send.bind(ui),1,not reason)
 

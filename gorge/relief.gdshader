@@ -5,6 +5,8 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform vec3 sun_dir = vec3(-0.775,0.53,0.345);
 uniform sampler2D roads : repeat_disable, filter_linear_mipmap;
 uniform vec2 road_extent;
+uniform vec2 road_center;
+uniform float north_limit=246.0;
 uniform bool show_routes;
 uniform float dawn=0.0;
 uniform vec4 south_gate;
@@ -95,7 +97,7 @@ void fragment(){
 	color *= (1.0+0.13*detail+0.072*close*(granules-0.5))*COLOR.a;
 	// Large moving pools of light keep individual mountains legible.
 	color *= 0.743+0.216*smoothstep(0.21,0.69,fb(p*0.005+vec2(0.00065*TIME,0.0)));
-	vec2 track = texture(roads,p/road_extent+0.5).rg;
+	vec2 track = texture(roads,(p-road_center)/road_extent+0.5).rg;
 	float lane = smoothstep(0.05,0.49,track.r+detail*0.195);
 	vec3 soil = mix(vec3(0.463,0.36,0.238),vec3(0.791,0.69,0.518),0.67+detail);
 	color = mix(color,soil*(0.76+light*0.24),lane*0.93);
@@ -129,7 +131,7 @@ void fragment(){
 	float valley = smoothstep(0.26,0.72,fb(p*vec2(0.009,0.025)-vec2(TIME*0.0014,0.0)))*exp(-pos.y*0.347);
 	color = mix(color,vec3(0.765,0.744,0.603),valley*(0.031+mist*0.406+0.39*dawn)*smoothstep(1.92,3.5,bank));
 	color = aerial(color,mist);
-	float edge = smoothstep(0.75,0.995,max(abs(pos.x)/320.0,abs(pos.z)/246.0));
+	float edge = smoothstep(0.75,0.995,max(abs(pos.x)/320.0,abs(pos.z)/(pos.z<0.0 ? north_limit : 246.0)));
 	ALBEDO = mix(color,vec3(0.865,0.847,0.764),edge);
 }
 

@@ -2,7 +2,7 @@ extends RefCounted
 
 # Prioritise the home theatre, recently lost strongholds and a persistent
 # objective. This only scores visible frontiers, never future player orders.
-const PRIORITY=[[4,5,8],[6,8,7],[8,6,5]]
+
 
 static func interval(w):
 	return [192,w.GatePlan.CADENCE,112][w.s.campaign.level]
@@ -19,7 +19,7 @@ static func choose(w,side):
 		if s.owners[j]==side or not w.routes.links[j].any(func(i):return s.owners[i]==side):
 			continue
 		var value=-w.defense(j)*0.35
-		var p=PRIORITY[side].find(j)
+		var p=w.scenario.priority[side].find(j)
 		if p>=0:
 			value+=120-25*p
 		if c.last[j]>0 and s.tick-c.last[j]<w.DAY*2:
@@ -101,7 +101,7 @@ static func muster(w,side,goal):
 # of the same opponent. Do not send a duplicate column into the same fight.
 static func flank(w,side,primary):
 	var s=w.s
-	if s.campaign.level!=2 or s.owners[primary.to]==side:
+	if (s.campaign.level!=2 and not (s.campaign.level==1 and w.routes.region.north)) or s.owners[primary.to]==side:
 		return false
 	var best={}
 	var lead=40
@@ -114,7 +114,7 @@ static func flank(w,side,primary):
 			continue
 		n=mini(n,w.Careers.limit(w,h))
 		for j in w.routes.links[at]:
-			if j in [primary.to,w.GatePlan.SITE] or s.owners[j]!=s.owners[primary.to] or w.committed(side,j):
+			if j in [primary.to,w.GatePlan.SITE] or s.owners[j]==side or (not w.routes.region.north and s.owners[j]!=s.owners[primary.to]) or w.committed(side,j):
 				continue
 			if w.supply([at,j],n)+w.Rations.upkeep(s.men[at]-n)>s.grain[at]:
 				continue
@@ -175,5 +175,36 @@ static func converge(w,side,goal):
 			for c in [a,b]:
 				w.dispatch(side,c.at,goal,c.h,c.men,0,false,c.team)
 			w.log_event("%s军自%s、%s合击%s。"%[w.SEAL[side],w.SITES[a.at][0],w.SITES[b.at][0],w.SITES[goal][0]])
+			return true
+	return false
+
+# A council in Jingxiang may issue a second command from a different front.
+# Rescue a threatened post first. Only idle, supplied garrisons can supply it.
+static func regional(w,side):
+	var s=w.s
+	if not w.routes.region.north or s.campaign.level==0:return false
+	for warning in w.threats(side):
+		var at=warning.at
+		if w.committed(side,at) or w.defense(at)>=w.column_power(warning.order):continue
+		var rescue={}
+		var best=-INF
+		for origin in s.owners.size():
+			if s.owners[origin]!=side or origin==at or w.exposed(side,origin) or s.campaign.rest[origin]:continue
+			var h=commander(w,origin,side)
+			if h<0:continue
+			var path=w.routes.find(origin,at,s.owners)
+			if not path:continue
+			var rush=w.routes.travel(path)>=warning.eta
+			var eta=w.routes.travel(path,rush)
+			if eta>=warning.eta and (not rush or eta>warning.eta+w.Corps.WINDOW):continue
+			var reserve=150 if w.Logistics.frontier(w,origin) else 60
+			var n=mini(240,mini(w.affordable(path,rush),(s.men[origin]-reserve)/10*10))
+			if n<50 or w.supply(path,n,rush)+w.Rations.upkeep(s.men[origin]-n)>s.grain[origin]:continue
+			var merit=n-eta*.6-(32 if rush else 0)
+			if merit>best:
+				best=merit
+				rescue={"origin":origin,"hero":h,"men":n,"rush":rush}
+		if rescue and w.dispatch(side,rescue.origin,at,rescue.hero,rescue.men,0,rescue.rush):
+			w.log_event("%s军从%s抽调 %d 人驰援%s。"%[w.SEAL[side],w.SITES[rescue.origin][0],rescue.men,w.SITES[at][0]])
 			return true
 	return false

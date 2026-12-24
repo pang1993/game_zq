@@ -3,7 +3,7 @@ extends "res://canvas.gd"
 signal tour_finished
 const Panorama=preload("res://gorge/panorama.gd")
 const Region=preload("res://gorge/region.gd")
-const SITES=Region.SITES
+var SITES
 const TINT=[Color("a4402c"),Color("89551f"),Color("146568")]
 const KIND=["城","关","港"]
 const KIND_FULL=["城池","关隘","港口"]
@@ -28,6 +28,7 @@ func _ready():
 	view=Panorama.new()
 	add_child(view)
 	view.setup()
+	SITES=view.SITES
 	life.setup(self,view)
 
 func _process(delta):
@@ -110,6 +111,7 @@ func _gui_input(event):
 	if event is InputEventMouseButton:
 		if event.pressed:
 			if event.button_index==MOUSE_BUTTON_LEFT:
+				pointer=event.position
 				for j in range(hits.size()-1,-1,-1):
 					if hits[j][0].has_point(event.position):
 						hits[j][1].call()

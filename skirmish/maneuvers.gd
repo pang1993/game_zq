@@ -34,6 +34,7 @@ func _init(data):
 		1: terrain=[HEIGHT,NARROW,NARROW]
 		2: terrain=[FORD,FORD,WOOD]
 		3: terrain=[HEIGHT,PLAIN,PLAIN]
+	if data.has("terrain"):terrain=data.terrain.duplicate()
 	# Defend a constriction, spread out on open ground, mass to storm a city.
 	var opponent=1-data.player
 	if data.get("kind")==3:

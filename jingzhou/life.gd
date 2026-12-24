@@ -86,7 +86,7 @@ func sprite(mat,size,parent):
 func populate_sites():
 	for i in view.sites.size():
 		var model=view.sites[i]
-		var kind=Region.SITES[i][1]
+		var kind=view.region.SITES[i][1]
 		var group=Node3D.new()
 		model.add_child(group)
 		var guards=[]
@@ -128,7 +128,7 @@ func update_sites():
 		var side=view.site_sides[i]
 		for guard in group.guards:
 			guard.material_override=sentries[side]
-		var watch=Region.SITES[i][1]==Region.PASS
+		var watch=view.region.SITES[i][1]==Region.PASS
 		for j in group.trips.size():
 			var trip=group.trips[j]
 			var actor=trip[0]
@@ -180,14 +180,14 @@ func place_villages():
 		lamps.append(home)
 	var rng=RandomNumberGenerator.new()
 	rng.seed=837
-	for i in Region.SITES.size():
+	for i in view.region.SITES.size():
 		var p=view.region.anchors[i]
 		for j in 5:
 			var off=Vector3((j-2)*0.89,0.77,0.37)
-			if Region.SITES[i][1]==Region.CITY:
+			if view.region.SITES[i][1]==Region.CITY:
 				off=Vector3((j-2)*1.49,0.613,1.829)
 			lamps.append(p+off.rotated(Vector3.UP,view.region.site_rotation(i)))
-		if Region.SITES[i][1]!=Region.CITY:
+		if view.region.SITES[i][1]!=Region.CITY:
 			continue
 		for j in 12:
 			var q=view.region.centers[i]+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(8.4,12.1)
@@ -239,7 +239,7 @@ func pose(node,a,b,t,offset=0.0):
 	var dir=routes.sample(a,b,t+0.009)-routes.sample(a,b,t-0.009)
 	var angle=atan2(dir.x,dir.z)
 	node.rotation.y=angle
-	if routes.afloat(a,b):
+	if routes.on_board(a,b,t):
 		node.position=p+Vector3.UP*0.054
 	else:
 		p+=Vector3(cos(angle),0,-sin(angle))*offset
@@ -353,15 +353,15 @@ func troops(orders,partial):
 		var a=order.path[order.leg]
 		var b=order.path[order.leg+1]
 		var km=routes.lengths[Vector2i(a,b)]
-		var aboard=routes.afloat(a,b)
 		var t=(order.elapsed+partial)/routes.leg_duration(order)
+		var aboard=routes.on_board(a,b,t)
 		if group.has("riders"):
 			ride(group.riders,a,b,t,km)
 			continue
 		for j in group.get("wagons",[]).size():
 			var team=group.wagons[j]
 			var q=t-j*2.05/km
-			team.cart.visible=not aboard and q>=0.0
+			team.cart.visible=q>=0.0 and not routes.on_board(a,b,q)
 			team.puller.visible=team.cart.visible
 			if team.cart.visible:
 				pose(team.cart,a,b,q)
@@ -378,7 +378,7 @@ func troops(orders,partial):
 				var distance=j*2.67 if ship_group else (j/2)*0.688
 				var fraction=t-(distance+tail)/km
 				var node=kind[j]
-				node.visible=aboard==ship_group and fraction>=0.0
+				node.visible=fraction>=0.0 and routes.on_board(a,b,fraction)==ship_group
 				if node.visible:
 					pose(node,a,b,fraction,0.219 if j%2 else -0.219)
 	for id in units.keys():

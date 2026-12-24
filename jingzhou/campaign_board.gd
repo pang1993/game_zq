@@ -48,12 +48,11 @@ func refresh(u):
 		var label="空档"
 		var ok=false
 		if exists:
-			var copy=War.new(u.life.routes)
-			copy.interactive=true
-			ok=copy.restore(source)
+			var copy=u.read_slot(source)
+			ok=copy!=null
 			if ok:
 				var s=copy.s
-				label="%s军    %s    %s    据点 %d / 9"%[War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player)]
+				label="%s  %s军  %s   %s  %d / %d"%[u.Scenarios.TITLES[s.scenario],War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
 				if copy.pending:label+="    交战前"
 			else:label="无法读取"
 		slots.append({"label":label,"ok":ok,"exists":exists})
@@ -71,7 +70,7 @@ func store_slot(u,i):
 
 func draw_slots(u):
 	u.curtain(Rect2(155,91,1130,713))
-	u.label("荆州战局存档",211,155,32)
+	u.label("战役存档",211,155,32)
 	u.btn(Rect2(1030,130,194,48),"返回  Esc",u.back)
 	u.txt("每日零时轮换两个自动档。军帐的快捷保存使用手动档一。",212,215,18,u.DIM)
 	for i in 5:
@@ -132,8 +131,8 @@ func muster(u):
 	var c=s.campaign
 	var own=s.owners[at]==s.player and not s.outcome
 	var x=195
-	for i in s.owners.size():
-		if s.owners[i]!=s.player:continue
+	var owned=range(s.owners.size()).filter(func(i):return s.owners[i]==s.player)
+	for i in u.segment(owned,"muster",7,at,1064,221):
 		u.btn(Rect2(x,218,108,42),War.SITES[i][0],select.bind(u,i),2 if at==i else 0,true,"",16)
 		x+=117
 	u.label(War.SITES[at][0]+"  ·  驻营",201,309,28,u.PAPER)
@@ -180,44 +179,45 @@ func muster(u):
 static func mission(s):
 	var c=s.campaign
 	var f=s.player
-	if s.outcome:return "荆州已定" if s.outcome==1 else "战役结束"
+	if s.outcome:return "全境已定" if s.outcome==1 else "战役结束"
 	if not c.orders[f]:return "初令  ·  调动一支部队"
 	if not c.wins[f]:return "首战  ·  赢得一场战斗"
-	if c.peak[f]<5:return "立足  ·  控制五处据点"
-	return "统一  ·  夺取九地并肃清在途敌军"
+	if c.peak[f]<ceili(s.owners.size()*.5):return "立足  ·  控制 %d 处据点"%ceili(s.owners.size()*.5)
+	return "统一  ·  占领全境并肃清在途敌军"
 
 func guide_order(u):
 	var side=u.war.s.player
 	u.panel=""
-	u.choose(War.HOME[side])
-	u.prepare([4,8,6][side])
+	u.choose(u.war.scenario.home[side])
+	u.prepare(u.war.scenario.first[side])
 
 func objectives(u):
 	var s=u.war.s
 	var c=s.campaign
 	var f=s.player
-	u.label(War.LORD[f]+"军    /    "+C.NAMES[f],202,242,28,u.PAPER)
+	var titles=["据襄守峡","沿汉北上","宛城南征"] if u.view.region.north else C.NAMES
+	u.label(War.LORD[f]+"军    /    "+titles[f],202,242,28,u.PAPER)
 	u.txt("当前目标    "+mission(s),202,298,21,u.GOLD)
 	var steps=["点己方据点，选「出征」后点目的地。也可先点驻将头像，再选「率军出征」。",
 		"按 A 调阵、换位和预演，空格开战。Q 突击、W 坚守、E 齐射，T 将技，I 自主。",
 		"按 J 查看来敌和增援时间。按 L 调运粮草，在 K 整备页安排休整和当阳修门。",
-		"占领全部九处据点并击败残军。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
-	var done=[c.orders[f]>0,c.wins[f]>0,c.peak[f]>=5,s.outcome==1]
+		"占领全部据点并击败残军。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
+	var done=[c.orders[f]>0,c.wins[f]>0,c.peak[f]>=ceili(s.owners.size()*.5),s.outcome==1]
 	for i in 4:
 		var y=358+69*i
 		u.txt("达成" if done[i] else "第 %d 步"%(i+1),202,y,18,u.JADE if done[i] else u.GOLD)
 		u.txt(steps[i],313,y,18,u.PAPER)
 	u.rule(199,612,1040)
-	u.txt("开局建议    "+u.GUIDE[f]+"。   空格控制时间，右键返回，点军帐保存。",203,660,18,u.GOLD)
+	u.txt("开局建议    "+u.guide(f)+"。   空格控制时间，右键返回，点军帐保存。",203,660,18,u.GOLD)
 	u.btn(Rect2(202,722,340,54),"关闭地图引导" if c.tutorial else "打开地图引导",func():c.tutorial=not c.tutorial)
-	if not c.orders[f] and not s.outcome and s.owners[War.HOME[f]]==f and u.war.officers(War.HOME[f]) and u.war.capacity(War.HOME[f])>0:
-		u.btn(Rect2(555,722,305,54),"试拟首令  ·  "+War.SITES[[4,8,6][f]][0],guide_order.bind(u),1)
+	if not c.orders[f] and not s.outcome and s.owners[u.war.scenario.home[f]]==f and u.war.officers(u.war.scenario.home[f]) and u.war.capacity(u.war.scenario.home[f])>0:
+		u.btn(Rect2(555,722,305,54),"试拟首令  ·  "+War.SITES[u.war.scenario.first[f]][0],guide_order.bind(u),1)
 	u.btn(Rect2(873,722,358,54),"返回战局",u.back,2)
 
 func history(u):
 	var s=u.war.s
 	var c=s.campaign
-	u.label("荆州战况    /    "+C.MODES[c.level],201,237,25,u.PAPER)
+	u.label(u.theatre()+"战况    /    "+C.MODES[c.level],201,237,25,u.PAPER)
 	for side in 3:
 		u.txt("%s军    据点 %d    峰值 %d    出战 %d    胜 %d    攻克 %d    战损 %d    伤愈 %d"%[War.LORD[side],s.owners.count(side),c.peak[side],c.battles[side],c.wins[side],c.captures[side],c.losses[side],c.healed[side]],203,285+38*side,18,u.GOLD if side==s.player else u.DIM)
 	u.rule(198,393,1041)

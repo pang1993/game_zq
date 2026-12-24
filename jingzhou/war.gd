@@ -14,11 +14,10 @@ const Rations=preload("res://jingzhou/rations.gd")
 const Logistics=preload("res://jingzhou/logistics.gd")
 const Works=preload("res://jingzhou/works.gd")
 const Region=preload("res://gorge/region.gd")
-const SITES=Region.SITES
+const SITES=Region.CATALOG
 const LORD=["刘备","孙权","曹操"]
 const SEAL=["刘","孙","曹"]
 const COLOR=[Color("25785a"),Color("b34b31"),Color("325d96")]
-const HOME=[3,5,7]
 const People=preload("res://jingzhou/personnel.gd")
 const HERO=People.HERO
 const SLOT="user://jingzhou_050.dat"
@@ -32,20 +31,25 @@ var pending={}
 var gate_plan=GatePlan.new()
 var interactive=false
 
+var scenario
+var count_sites
+
 func _init(network,side=2):
 	routes=network
-	s={
-		"version":10,"economy":Economy.initial(),"careers":Careers.initial(),"posts":Works.initial(true),"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
-		"owners":[0,0,0,0,1,1,1,2,2],
-		"men":[80,90,130,420,140,430,160,490,230],
-		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
-		"grain":[48,82,90,160,64,165,95,175,140],
-		"money":[30,55,50,150,40,145,70,150,100],
-		"station":[3,3,2,1,5,5,4,6,7,7,8,8],
+	scenario=network.scenario
+	count_sites=scenario.sites.size()
+	s={"version":10,"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
+		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
+		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
 		"armies":[],"events":[],"recruited":[]}
+	for key in ["owners","men","people","grain","money","station"]:
+		s[key]=scenario[key].duplicate()
+	for faction in 3:
+		s.campaign.peak[faction]=s.owners.count(faction)
 	for h in range(People.RETAINERS,HERO.size()):
 		s.station.append(People.FREE)
-	log_event("统领%s军，夺取沿江九处据点。"%LORD[side])
+	log_event("统领%s军，夺取全境 %d 处据点。"%[LORD[side],count_sites])
 
 func date_text(offset=0):
 	var tick=s.tick+offset
@@ -68,7 +72,7 @@ func governor(i):
 func candidates(i):
 	var result=[]
 	for h in range(People.RETAINERS,HERO.size()):
-		if s.station[h]==People.FREE and HERO[h].home==i:
+		if s.station[h]==People.FREE and scenario.talent[h-People.RETAINERS]==i:
 			result.append(h)
 	return result
 
@@ -145,7 +149,7 @@ func building_bonus(i,kind):
 	return facility(i).levels[kind]*catalog(i)[kind].gain
 
 func build_reason(i,kind,side):
-	if pending or s.outcome or i<0 or i>=SITES.size() or s.owners[i]!=side or kind<0 or kind>=catalog(i).size():
+	if pending or s.outcome or i<0 or i>=count_sites or s.owners[i]!=side or kind<0 or kind>=catalog(i).size():
 		return "仅可建设己方据点"
 	var city=facility(i)
 	if city.kind>=0:
@@ -172,7 +176,7 @@ func build(i,kind,side):
 	return true
 
 func finish_works():
-	for i in SITES.size():
+	for i in count_sites:
 		var city=facility(i)
 		if city.kind<0:
 			continue
@@ -207,19 +211,22 @@ func income(i):
 	# Grain from surrounding villages, taxes from households and harbour trade.
 	var pop=s.people[i]
 	var food=6+Rations.harvest(pop)+[10,2,4][kind]+building_bonus(i,Works.FARM)
+	var local=scenario.bonuses.get(i,{})
+	food+=local.get("food",0)
 	var tax=4+int(pop/240)+[6,0,14][kind]+building_bonus(i,Works.MARKET)
+	tax+=local.get("tax",0)
 	var bonus=People.effects(governor(i))
 	var growth=Careers.yield_bonus(self,governor(i))
 	return [food+bonus.grain+growth[0]+Economy.bonus(s,i,1),Economy.taxes(tax+Economy.bonus(s,i,2),s.economy[i].trust)+bonus.money+growth[1]]
 
 func levy(i):
 	if SITES[i][1]==Region.CITY:
-		return [RECRUIT+Economy.bonus(s,i,3)+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
+		return [RECRUIT+scenario.bonuses.get(i,{}).get("recruits",0)+Economy.bonus(s,i,3)+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
 	var trained=building_bonus(i,Works.BARRACKS)
 	if trained:
 		return [trained,18,6*facility(i).levels[Works.BARRACKS]]
 	# A faction isolated from every city can still muster a small militia.
-	for j in 9:
+	for j in count_sites:
 		if s.owners[i]==s.owners[j] and SITES[j][1]==Region.CITY:
 			return []
 	return [20,18,6]
@@ -297,7 +304,7 @@ func relief(at):
 	var result=[]
 	if s.owners[at]!=s.player:
 		return result
-	for i in SITES.size():
+	for i in count_sites:
 		if i==at or s.owners[i]!=s.player or capacity(i)==0 or not officers(i):
 			continue
 		var path=routes.find(i,at,s.owners)
@@ -352,6 +359,7 @@ func defense_for(at,men,guard,extra_wall=0,hungry=null):
 	var bonus=Careers.stat(self,guard,"guard")*.001 if guard>=0 else 0.
 	if guard>=0:bonus=(1.+bonus)*Careers.fitness(self,guard)-1.
 	var wall=building_bonus(at,Works.WALL)+extra_wall*catalog(at)[Works.WALL].gain
+	wall+=scenario.bonuses.get(at,{}).get("wall",0)
 	if SITES[at][1]==Region.PASS:wall+=Economy.bonus(s,at,3)
 	var readiness=Rations.DEFENSE_FACTOR if hungry else 1.0
 	return roundi(readiness*(1.0-Campaign.penalty(self,guard)/100.0)*men*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
@@ -364,7 +372,7 @@ func station_column(o,at):
 		s.station[id]=at
 
 func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
-	if pending or s.outcome!=0 or a<0 or a>=9 or s.owners[a]!=side or h not in officers(a):
+	if pending or s.outcome!=0 or a<0 or a>=count_sites or s.owners[a]!=side or h not in officers(a):
 		return false
 	var path=routes.find(a,b,s.owners)
 	if path.is_empty() or cargo<0 or (urgent and (men==0 or s.owners[b]!=side)):
@@ -424,7 +432,7 @@ func progress(order):
 func shelter(side,at):
 	var choice=-2
 	var shortest=INF
-	for i in 9:
+	for i in count_sites:
 		if s.owners[i]!=side:
 			continue
 		var distance=routes.region.centers[i].distance_squared_to(routes.region.centers[at])
@@ -483,6 +491,7 @@ func meet(order,b,other=null):
 	var title=site+"之战" if other==null else SITES[here][0]+" · "+site
 	pending={"order":order,"other":other,"at":b,"title":title,
 		"kind":SITES[b][1] if other==null else 3,
+		"terrain":scenario.terrain[b] if other==null else scenario.field,
 		"hungry":other==null and s.unfed[b]>0,
 		"sides":[order.side,opposite],"heroes":[order.hero,guard],
 		"men":[order.men,s.men[b] if other==null else other.men],
@@ -686,7 +695,7 @@ func resolve():
 		else:
 			settle(order,b)
 			s.armies.erase(order)
-	if s.owners.count(s.player)==9 and not s.armies.any(func(o): return o.side!=s.player and not o.has("task")):
+	if s.owners.count(s.player)==count_sites and not s.armies.any(func(o): return o.side!=s.player and not o.has("task")):
 		s.outcome=1
 	elif s.player not in s.owners and not s.armies.any(func(o): return o.side==s.player and not o.has("task")):
 		s.outcome=-1
@@ -695,7 +704,7 @@ func daily():
 	s.recruited.clear()
 	for i in s.cities:
 		s.cities[i].appointed=false
-	for i in 9:settle_local(i)
+	for i in count_sites:settle_local(i)
 
 func settle_local(i):
 	var yields=income(i)
@@ -727,11 +736,12 @@ func exposed(side,at):
 func computer(side):
 	Careers.council(self,side)
 	var goal=Strategy.prepare(self,side)
+	var reinforced=Strategy.regional(self,side)
 	if Harbour.computer(self,side):
 		return false
 	var best={}
 	var score=-INF
-	for i in 9:
+	for i in count_sites:
 		if s.owners[i]!=side:
 			continue
 		var terms=levy(i)
@@ -797,7 +807,7 @@ func computer(side):
 			return Logistics.raid(self,side,best.from,best.id)
 		var team=Strategy.formation(self,best.from,best.hero,best.men) if best.kind=="march" and s.owners[best.to]!=side else []
 		if dispatch(side,best.from,best.to,best.hero,best.men,best.get("cargo",0),false,team):
-			if best.kind=="march" and s.owners[best.to]!=side and s.tick>=2*DAY and (side==2 or s.campaign.level==2):
+			if best.kind=="march" and s.owners[best.to]!=side and s.tick>=2*DAY and not reinforced and (routes.region.north or side==2 or s.campaign.level==2):
 				if not Strategy.flank(self,side,best):
 					Strategy.support(self,side,best.from,best.to)
 			if best.kind=="muster":
@@ -809,12 +819,12 @@ func computer(side):
 		return false
 	# Move a reserve officer to an unattended garrison, including after a
 	# successful attack has left all commanders on the same front.
-	for j in 9:
+	for j in count_sites:
 		if s.owners[j]!=side or officers(j) or s.men[j]<120:
 			continue
 		if committed(side,j) or (j in [GatePlan.SITE,Harbour.SITE] and exposed(side,j)):
 			continue
-		for i in 9:
+		for i in count_sites:
 			if s.owners[i]!=side or not officers(i):
 				continue
 			if officers(i).size()>1 or s.men[i]<40:
@@ -876,6 +886,12 @@ func save(path=SLOT):
 	file.close()
 	return written and DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
 
+static func saved_map(path):
+	var file=FileAccess.open(path,FileAccess.READ)
+	if not file:return ""
+	var data=file.get_var()
+	return data.get("scenario",Region.Scenarios.CLASSIC) if typeof(data)==TYPE_DICTIONARY and typeof(data.get("scenario",""))==TYPE_STRING else ""
+
 func restore(path=SLOT):
 	var file=FileAccess.open(path,FileAccess.READ)
 	if file==null:
@@ -909,7 +925,7 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==6:
 		data.version=7
 		if not data.has("campaign"):
-			data.campaign=Campaign.initial(SITES.size(),HERO.size())
+			data.campaign=Campaign.initial(count_sites,HERO.size())
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==7:
 		data.version=8
 		data.posts=Works.initial(true)
@@ -919,6 +935,8 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==9:
 		data.version=10
 		data.economy=Economy.initial()
+	if typeof(data)==TYPE_DICTIONARY and not data.has("scenario"):
+		data.scenario=Region.Scenarios.CLASSIC
 	if not valid_save(data):
 		return false
 	s=data
@@ -929,12 +947,12 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=10 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=10 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
 			return false
-	if not Works.valid(data.cities,data.tick) or not Works.valid(data.posts,data.tick,true):
+	if not Works.valid(data.cities,data.tick,false,count_sites) or not Works.valid(data.posts,data.tick,true,count_sites):
 		return false
 	for key in ["owners","men","grain","money","people","station","unfed"]:
 		if data[key].size()!=s[key].size():
@@ -942,7 +960,7 @@ func valid_save(data):
 		for n in data[key]:
 			if typeof(n)!=TYPE_INT or (n<0 and key!="station"):
 				return false
-	for i in SITES.size():
+	for i in count_sites:
 		if data.unfed[i] and data.grain[i]:
 			return false
 	if not Campaign.valid(data,HERO.size()) or not People.valid(data) or not Careers.valid(data,DAY):
@@ -969,7 +987,7 @@ func valid_save(data):
 			return false
 		for k in o.path.size():
 			var at=o.path[k]
-			if typeof(at)!=TYPE_INT or at<0 or at>=SITES.size():
+			if typeof(at)!=TYPE_INT or at<0 or at>=count_sites:
 				return false
 			if k>0 and at not in routes.links[o.path[k-1]]:
 				return false
@@ -997,7 +1015,7 @@ func valid_save(data):
 			return false
 	for h in HERO.size():
 		var at=data.station[h]
-		if at<Careers.CAPTIVE or at>=SITES.size() or (at==-1)!=(h in marching):
+		if at<Careers.CAPTIVE or at>=count_sites or (at==-1)!=(h in marching):
 			return false
 		if at>=0 and data.owners[at]!=data.factions[h]:
 			return false

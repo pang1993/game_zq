@@ -4,7 +4,9 @@ func _ready():
 	super()
 	get_tree().auto_accept_quit=false
 	var args=OS.get_cmdline_user_args()
-	if "--hd2d" in args:
+	if "--jingxiang" in args:
+		switch_story(Scenarios.NORTH)
+	elif "--hd2d" in args:
 		practice()
 		combat.follow_hero()
 		combat.stage.update(1)

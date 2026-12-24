@@ -17,15 +17,15 @@ func check(ok,message):
 static func play_day_step(w,use_talent=false):
 	var side=w.s.player
 	# Hold the western gate while developing the river ports.
-	if side==0 and w.s.tick==80:
+	if side==0 and not w.routes.region.north and w.s.tick==80:
 		w.dispatch(0,2,3,2,120)
 		w.dispatch(0,1,3,3,80)
-	if side==1 and w.s.tick==80:
+	if side==1 and not w.routes.region.north and w.s.tick==80:
 		w.dispatch(1,5,4,5,360)
 	use_talent=use_talent or side==0
 	if w.s.tick%60==0:
 		w.Careers.council(w,side)
-		for i in 9:
+		for i in w.s.owners.size():
 			if not use_talent or w.s.owners[i]!=side:continue
 			if i in w.s.cities and w.governor(i)<0 and w.officers(i):w.appoint(i,w.officers(i)[-1],side)
 			if w.s.economy[i].trust<60:w.Economy.aid(w,i,side)
@@ -49,7 +49,7 @@ static func play_day_step(w,use_talent=false):
 				w.build(i,w.Works.BARRACKS,side)
 			else:
 				w.build(i,w.Works.WALL,side)
-	for i in 9:
+	for i in w.s.owners.size():
 		if w.s.owners[i]==side and (not use_talent or w.Logistics.frontier(w,i) or w.officers(i)):
 			w.recruit(i,side)
 	# A lord fighting on two fronts hires the strongest local candidates,
@@ -66,7 +66,7 @@ static func play_day_step(w,use_talent=false):
 		w.step()
 		return
 	var choices=[]
-	for i in 9:
+	for i in w.s.owners.size():
 		if w.s.owners[i]!=side or w.officers(i).is_empty():
 			continue
 		var men=int((w.s.men[i]-10)/10)*10
@@ -77,7 +77,7 @@ static func play_day_step(w,use_talent=false):
 			for n in w.officers(i):
 				if w.attack(n,100)>w.attack(h,100):
 					h=n
-		for j in 9:
+		for j in w.s.owners.size():
 			if w.s.owners[j]==side or w.s.armies.any(func(o): return o.side==side and o.path[-1]==j):
 				continue
 			var path=w.routes.find(i,j,w.s.owners)
@@ -96,9 +96,9 @@ static func play_day_step(w,use_talent=false):
 		var team=[w.Corps.unit(m[2],m[3],w.Careers.APT[m[2]])] if use_talent else []
 		w.dispatch(side,m[0],m[1],m[2],m[3],0,false,team)
 	elif use_talent and w.s.tick%60==0:
-		for i in 9:
+		for i in w.s.owners.size():
 			if w.s.owners[i]!=side or not w.officers(i) or w.Logistics.frontier(w,i):continue
-			for j in 9:
+			for j in w.s.owners.size():
 				if w.s.owners[j]!=side or not w.Logistics.frontier(w,j):continue
 				path_to_front(w,i,j,side)
 				break

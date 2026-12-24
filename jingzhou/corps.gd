@@ -156,7 +156,7 @@ static func alternatives(w,o):
 		return choices
 	var at=o.path[0]
 	var rush=o.get("urgent",false)
-	for i in w.SITES.size():
+	for i in w.s.owners.size():
 		if i==o.path[-1] or (rush and w.s.owners[i]!=o.side):
 			continue
 		var path=w.routes.find(at,i,w.s.owners)

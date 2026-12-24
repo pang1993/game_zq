@@ -74,7 +74,7 @@ func execute(u,action,k=0):
 func draw(u):
 	var w=u.war
 	var s=w.s
-	var all=range(9).filter(func(i):return s.owners[i]==s.player)
+	var all=range(s.owners.size()).filter(func(i):return s.owners[i]==s.player)
 	u.curtain(Rect2(66,45,1308,810))
 	u.label("州 郡 政 务",106,100,32)
 	u.txt(w.LORD[s.player]+"军     /     "+w.date_text(),360,100,19,C.PAPER)
@@ -88,6 +88,7 @@ func draw(u):
 	u.rule(106,149,1222)
 	for k in 5:
 		u.txt(["辖地","民心","净粮","税收","治策"][k],[160,250,325,405,500][k],188,17,C.DIM,1)
+	all=u.segment(all,"economy",9,at,397,780)
 	for j in all.size():
 		var i=all[j]
 		var d=s.economy[i]

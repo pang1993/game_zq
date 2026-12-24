@@ -3,9 +3,10 @@ extends "res://gorge/settlement.gd"
 # Paint both road layers onto the ground material so they follow every
 # triangle of the relief, even on steep slopes. The texture covers the
 # inhabited strip only. Red holds local lanes and green the optional routes.
-const EXTENT=Vector2(288,128)
-const SCALE=12
-const SIZE=Vector2i(EXTENT*SCALE)
+var EXTENT=Vector2(288,128)
+var SCALE=12
+var midpoint=Vector2.ZERO
+var SIZE=Vector2i(EXTENT*SCALE)
 var roads=PackedByteArray()
 var region
 var reserved={}
@@ -37,7 +38,7 @@ func path(start,finish,width,bend,fade=false,route=false,track=null):
 			track.add_point(surface(p))
 		reserve(p,1)
 		var strength=1.0-smoothstep(0.51,1.0,t) if fade else 1.0
-		var pixel=(p+EXTENT*0.5)*SCALE-Vector2.ONE*0.5
+		var pixel=(p-midpoint+EXTENT*0.5)*SCALE-Vector2.ONE*0.5
 		for z in range(maxi(0,floori(pixel.y-r)),mini(SIZE.y,ceili(pixel.y+r)+1)):
 			for x in range(maxi(0,floori(pixel.x-r)),mini(SIZE.x,ceili(pixel.x+r)+1)):
 				var idx=(z*SIZE.x+x)*2+int(route)
@@ -97,6 +98,11 @@ func hamlet(at):
 
 func place(parent,data):
 	region=data
+	if region.north:
+		midpoint=Vector2(48,-108)
+		EXTENT=Vector2(400,374)
+		SCALE=8
+		SIZE=Vector2i(EXTENT*SCALE)
 	roads.resize(SIZE.x*SIZE.y*2)
 	rng.seed=271
 	var junctions={}
@@ -110,8 +116,8 @@ func place(parent,data):
 			var edge=4.33 if i==7 else 3.37
 			var gate=center+forward*edge
 			var pier=gate+forward*4.72
-			var river=region.river.sample_baked(region.station[i])
-			if i!=8:
+			var river=region.stream(i).sample_baked(region.station[i])
+			if region.SETBACK[i]:
 				var shore=Vector2(river.x,river.z)
 				var aim=gate.direction_to(shore)
 				pier=gate
@@ -121,11 +127,11 @@ func place(parent,data):
 					pier+=aim*0.1
 				landing(pier,aim)
 				region.landings[i]={"at":pier,"dir":aim}
-			path(gate,pier,0.614,0.126,i==8)
+			path(gate,pier,0.614,0.126,not region.SETBACK[i])
 			var rear=center-forward*edge
 			var fork=rear-forward*2.37
 			path(rear,fork,0.574,0.106)
-			junctions[i]=gate if i==8 else fork
+			junctions[i]=fork if region.SETBACK[i] else gate
 			for s in [-1,1]:
 				var farm=fork+right*7.51*s-forward*2.523
 				hamlet(farm)
@@ -133,6 +139,7 @@ func place(parent,data):
 				var market=center+right*(7.43 if i==7 else 6.21)*s+forward*1.154
 				hamlet(market)
 		elif kind==region.PASS:
+			junctions[i]=center
 			path(center,center-forward*12+right*3.64,0.741,1.49,true)
 			path(center,center+forward*4.33,0.651,0.08,true)
 		else:
@@ -141,18 +148,23 @@ func place(parent,data):
 			hamlet(center-forward*3.11+right*1.844)
 	# Record the very same curves used to paint the roads. Armies and
 	# caravans start at a gate and follow the bends in either direction.
-	for i in [5,6,7]:
+	for pair in region.scenario.land:
+		var a=pair[0]
+		var i=pair[1]
 		var track=Curve3D.new()
 		track.bake_interval=0.18
-		path(junctions[8],junctions[i],1.358,3.6,false,true,track)
-		if i!=6:
+		path(junctions[a],junctions[i],1.358,minf(3.6,junctions[a].distance_to(junctions[i])*.13) if i>=9 else 3.6,false,true,track)
+		if a==8 and i in [5,7]:
 			var direction=Vector2(sin(region.site_rotation(i)),cos(region.site_rotation(i)))
 			for j in range(1,9):
 				track.add_point(surface(junctions[i]+direction*2.37*j/8.0))
-		region.roads[i]=track
+		region.tracks[Vector2i(a,i)]=track
+		if a==8: region.roads[i]=track
+	if parent==null:return
 	var mask=Image.create_from_data(SIZE.x,SIZE.y,false,Image.FORMAT_RG8,roads)
 	mask.generate_mipmaps()
 	region.earth.set_shader_parameter("roads",ImageTexture.create_from_image(mask))
 	region.earth.set_shader_parameter("road_extent",EXTENT)
+	region.earth.set_shader_parameter("road_center",midpoint)
 	roads.clear()
 	build(parent,region.masonry)

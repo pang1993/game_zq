@@ -11,6 +11,12 @@
 
 在安装了 NumPy 和 Pillow 的开发环境中，可以在项目根目录执行 `python3 gorge/build_region.py /private/tmp/hs-geo` 重建数据。首次重建需要联网，后续可复用缓存。游玩时无需 Python 和网络。
 
+## 荆襄争夺 · 北部扩展
+
+北部扩展沿用上述 Terrain Tiles 与 Natural Earth 数据、投影和采样间距。高度块使用第 8 级横向 204 至 209、纵向 101 至 103。将北侧 184 行写入 `north.bin`，运行时与原网格拼成 641 × 677 个采样点。汉水航道保存为 `han.csv`。仅加载九地剧本时沿用原网格与长江航道。
+
+在项目根目录执行 `python3 gorge/build_north.py /private/tmp/hs-geo` 可单独重建北部数据。地名采用近似锚点，襄樊两城为适配模型和渡河操作加大了间距。军寨、渡口、驿道、阵营部署及势力边界按玩法设计。底图表现现代山川，无法还原汉末的河道、疆界与城址。
+
 ## 古地名与游戏表现
 
 - [重庆市政府介绍瞿塘峡和夔门](https://admin.cq.gov.cn/zjcq/cycq/zmjd/zqaaaaajjq/202606/t20260604_15729050.html)，[宜昌市史志研究中心介绍西陵峡和南津关](https://ycsq.yichang.gov.cn/content-37448-970441-1.html)。图中的两处关楼用作地理标志，建筑形制和位置经过艺术处理。

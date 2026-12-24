@@ -26,10 +26,10 @@ const PORT=[
 const CATALOG=[TYPES,PASS,PORT]
 const MAX_LEVEL=2
 
-static func initial(posts=false):
+static func initial(posts=false,n=Region.Scenarios.BASE.owners.size()):
 	var cities={}
-	for i in Region.SITES.size():
-		var type=Region.SITES[i][1]
+	for i in n:
+		var type=Region.CATALOG[i][1]
 		if posts and type!=Region.CITY:
 			cities[i]={"type":type,"levels":[0,0,0,0,0],"kind":-1,"due":0,"work":0,"governor":-1,"appointed":false}
 		elif not posts and type==Region.CITY:
@@ -46,15 +46,15 @@ static func progress(city):
 		return 0.0
 	return 1.0-float(city.work)/(quote(city,city.kind).ticks*100)
 
-static func valid(cities,tick,posts=false):
-	var expected=initial(posts)
+static func valid(cities,tick,posts=false,n=Region.Scenarios.BASE.owners.size()):
+	var expected=initial(posts,n)
 	if typeof(cities)!=TYPE_DICTIONARY or cities.size()!=expected.size():
 		return false
 	for i in expected:
 		var c=cities.get(i)
 		if typeof(c)!=TYPE_DICTIONARY or typeof(c.get("levels"))!=TYPE_ARRAY or c.levels.size()!=expected[i].levels.size():
 			return false
-		if typeof(c.get("type",Region.CITY))!=TYPE_INT or c.get("type",Region.CITY)!=Region.SITES[i][1]:
+		if typeof(c.get("type",Region.CITY))!=TYPE_INT or c.get("type",Region.CITY)!=Region.CATALOG[i][1]:
 			return false
 		if posts and (c.get("governor")!=-1 or c.get("appointed")!=false):
 			return false

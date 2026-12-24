@@ -43,7 +43,7 @@ func suggest(w,i):
 func targets(w):
 	var list=[]
 	if source>=0 and w.s.owners[source]==w.s.player:
-		for b in SITES.size():
+		for b in w.s.owners.size():
 			if L.route(w,source,b):
 				list.append(b)
 	return list
@@ -87,11 +87,12 @@ func draw(ui,w):
 	ui.label("发粮据点",120,219,24,C.PAPER)
 	ui.txt("已设 %d 条    /    每地一条"%s.plans.size(),599,219,16,C.GOLD,2)
 	var sites=s.plans.keys()
-	for i in SITES.size():
+	for i in w.s.owners.size():
 		if s.owners[i]==s.player and i not in sites:
 			sites.append(i)
 	for j in 4:
 		ui.txt(["发粮地","存粮","收粮地","计划状态"][j],[180,285,382,524][j],267,16,C.GOLD,1)
+	sites=ui.segment(sites,"plans",6,source,260,201)
 	for j in sites.size():
 		var a=sites[j]
 		var y=309+46*j

@@ -1,20 +1,44 @@
 extends RefCounted
 
-# The seven consecutive river reaches follow the surveyed polyline.
-# Three post roads meet at Dangyang, site 8.
+# Directed entries keep upstream/downstream timing and mirrored geometry
+# independent of the numeric order of the two endpoints.
+var scenario
+var waterways={}
+var ferries={}
+var curves={}
 const ZHIJIANG=6
 var region
 var links=[]
 var lengths={}
 
+static func offline(id):
+	var terrain=preload("res://gorge/region.gd").new(id)
+	terrain.build(null)
+	preload("res://gorge/outskirts.gd").new().place(null,terrain)
+	return terrain
+
 func _init(data):
 	region=data
-	for i in 9:
-		links.append([])
-	for i in 7:
-		connect_sites(i,i+1,region.station[i+1]-region.station[i])
-	for i in region.roads:
-		connect_sites(8,i,region.roads[i].get_baked_length())
+	scenario=data.scenario
+	for i in scenario.sites.size():links.append([])
+	for pair in scenario.water:
+		var a=pair[0]
+		var b=pair[1]
+		waterways[Vector2i(a,b)]=true
+		waterways[Vector2i(b,a)]=false
+		connect_sites(a,b,absf(region.station[b]-region.station[a]))
+	for pair in scenario.ferry:
+		var a=pair[0]
+		var b=pair[1]
+		var mid=region.stream(a).sample_baked((region.station[a]+region.station[b])*.5)
+		ferries[Vector2i(a,b)]=Vector2(mid.x,mid.z)
+		ferries[Vector2i(b,a)]=Vector2(mid.x,mid.z)
+		connect_sites(a,b,region.centers[a].distance_to(region.centers[b]))
+	for key in region.tracks:
+		var curve=region.tracks[key]
+		curves[key]=[curve,false]
+		curves[Vector2i(key.y,key.x)]=[curve,true]
+		connect_sites(key.x,key.y,curve.get_baked_length())
 
 func connect_sites(a,b,km):
 	links[a].append(b)
@@ -23,11 +47,12 @@ func connect_sites(a,b,km):
 	lengths[Vector2i(b,a)]=km
 
 func afloat(a,b):
-	return a!=8 and b!=8
+	return Vector2i(a,b) in waterways or Vector2i(a,b) in ferries
 
 # Campaign clock uses tenths of an hour. Allow time to muster at each stop.
 func duration(a,b,urgent=false):
-	var speed=(6.7 if a<b else 5.1) if afloat(a,b) else 4.7
+	var key=Vector2i(a,b)
+	var speed=(6.7 if waterways[key] else 5.1) if key in waterways else (3.6 if key in ferries else 4.7)
 	var ticks=13+ceili(10.0*lengths[Vector2i(a,b)]/speed)
 	return ceili(ticks*0.75) if urgent else ticks
 
@@ -37,8 +62,8 @@ func cart_ticks(a,b):
 
 func max_cart_ticks():
 	var longest=0
-	for i in links[8]:
-		longest=maxi(longest,cart_ticks(i,8))
+	for key in lengths:
+		longest=maxi(longest,cart_ticks(key.x,key.y))
 	return longest
 
 func convoy_time(path):
@@ -72,12 +97,22 @@ func crossed(first,second):
 	var t2=leg_duration(second)
 	return first.elapsed*t2+second.elapsed*t1>=t1*t2
 
+func on_board(a,b,t):
+	var key=Vector2i(a,b)
+	if key not in ferries:return key in waterways
+	var pos=sample(a,b,t)
+	return region.water_distance(Vector2(pos.x,pos.z))<2.7
+
 func sample(a,b,ratio):
 	var t=clampf(ratio,0,1)
-	if afloat(a,b):
-		return region.river.sample_baked(lerpf(region.station[a],region.station[b],t))
-	var curve=region.roads[b if a==8 else a]
-	var p=curve.sample_baked(curve.get_baked_length()*(t if a==8 else 1.0-t))
+	var key=Vector2i(a,b)
+	if key in ferries:
+		var point=region.centers[a].lerp(ferries[key],2*t) if t<.5 else ferries[key].lerp(region.centers[b],2*t-1)
+		return Vector3(point.x,region.ground(point),point.y)
+	if key in waterways:
+		return region.stream(a).sample_baked(lerpf(region.station[a],region.station[b],t))
+	var curve=curves[key][0]
+	var p=curve.sample_baked(curve.get_baked_length()*(1.0-t if curves[key][1] else t))
 	p.y=region.ground(Vector2(p.x,p.z))
 	return p
 
@@ -117,8 +152,10 @@ func travel(path,urgent=false,allow_reception=true):
 	return total
 
 func mode(path):
-	var land=8 in path
+	var land=false
 	var water=false
 	for j in range(1,path.size()):
+		land=land or not afloat(path[j-1],path[j])
 		water=water or afloat(path[j-1],path[j])
+	if path.size()==2 and Vector2i(path[0],path[1]) in ferries:return "渡河"
 	return ("水陆联运" if water else "驿道") if land else "江运"

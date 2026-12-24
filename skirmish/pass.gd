@@ -21,7 +21,6 @@ func initialize(r):
 	r.exchange=-100.0
 	if r.lane==1:
 		# Both player perspectives have their own army on the left.
-		r.mode=0 if r.side==0 else 1
 		r.position.x=-r.facing.x*(13.3 if r.side==0 else 1.09)
 
 func available(r,clock):

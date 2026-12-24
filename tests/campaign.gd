@@ -25,7 +25,7 @@ func first_battle():
 	w.advance(113*w.TICK)
 	var plan=War.Siege.new(w.pending)
 	plan.select(true,true)
-	var r=w.fast_result(plan)
+	var r=w.strategic_result(plan)
 	check(w.complete_battle(r) and w.s.men[8]==95 and C.hp(w)==0,"persistent breach")
 	check(r.casualties[0].reduce(func(a,b):return a+b)==195 and w.s.campaign.wounded[8]==58,"losses conserved")
 	check(w.s.campaign.history.size()==1 and w.s.campaign.captures[1]==1 and w.s.campaign.fatigue[4]==36,"battle statistics")
@@ -48,7 +48,7 @@ func second_battle(repairs):
 	while not w.pending and w.s.tick<335:w.step()
 	check(w.pending.at==8 and w.s.tick==332,"second engagement")
 	var b=War.Battle.new(w.pending)
-	var fast=w.fast_result()
+	var fast=w.strategic_result()
 	check(b.siege.hp==40*repairs and fast.breached==([0,6,10,14][repairs]),"current wall not maximum")
 	if not repairs:
 		check(not b.siege.select(true,true),"no ram or repair at open gate")

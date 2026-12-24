@@ -9,6 +9,8 @@ func _ready():
 		combat.follow_hero()
 		combat.stage.update(1)
 		combat.hud=false
+	elif "--tactics" in args:
+		tactics_start()
 	elif "--economy" in args:
 		economy_start()
 	elif "--officers" in args:
@@ -43,7 +45,7 @@ func open_counter():
 		return
 	var plan=War.Siege.new(war.pending)
 	plan.select(true,true)
-	war.complete_battle(war.fast_result(plan))
+	war.complete_battle(war.strategic_result(plan))
 	war.dispatch(2,7,8,8,160)
 	resume_map(8)
 	if panel=="":

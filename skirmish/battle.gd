@@ -3,6 +3,8 @@ extends RefCounted
 # Formation coordinates are the front rank's midpoint on the XZ plane.
 const Pass=preload("res://skirmish/pass.gd")
 var gate
+const Maneuvers=preload("res://skirmish/maneuvers.gd")
+var tactics
 const Siege=preload("res://skirmish/siege.gd")
 var siege
 const STEP=0.05
@@ -72,6 +74,18 @@ var next_read=0.35
 var first_break=""
 var special_log=[]
 
+# Fixed armies and power isolate the effects of ground, doors and formation.
+static func exercise(side,field):
+	var data={"exercise":field,"player":side,"kind":[3,1,0][field],"at":[5,4,8][field],
+		"title":["江汉平原","南津关","当阳城下"][field]+" · 三将演武",
+		"men":[290,230],"power":[342,311],"heroes":[4,10],"sides":[1,2],
+		"lines":[[{"hero":6,"men":80,"troop":0,"morale":100},{"hero":4,"men":120,"troop":1,"morale":100},
+			{"hero":5,"men":90,"troop":2,"morale":100}],[]],
+		"order":{"cargo":20},"other":null,"hungry":false}
+	if field==2:
+		data.merge({"wall":1,"stock":100,"ram":false,"repair":false})
+	return data
+
 func commander(side,choice):
 	return ranks[side*3+focus_lane(side,choice)].hero
 
@@ -98,7 +112,7 @@ func locked(r):
 	return active(r) and r.skill in [GUAN,ZHAO,CHENG,ZHOU]
 
 func log_action(r,message):
-	var text="%s%s · %s"%["我方" if r.side==player else "敌方",WINGS[r.lane],message]
+	var text="%s%s · %s"%["我方" if r.side==player else "对方",WINGS[r.lane],message]
 	events.append({"time":clock,"text":text,"side":r.side})
 	special_log.append("%02d秒  %s"%[floori(clock),text])
 
@@ -172,7 +186,7 @@ func observe():
 	for lane in [1,0,2]:
 		var r=ranks[3*side+lane]
 		var idx=pick_target(r)
-		if r.routed or idx<0 or clock<ready_at(side,lane):
+		if r.routed or r.hook in [1,2,3] or idx<0 or clock<ready_at(side,lane):
 			continue
 		var foe=ranks[idx]
 		var gap=r.position.distance_to(foe.position)
@@ -209,8 +223,9 @@ func shake(r,amount):
 		r.routed=true
 		r.morale=0
 		r.speed=0
+		tactics.rout(self,r)
 		if first_break.is_empty():
-			first_break="%02d秒  %s%s率先溃退"%[floori(clock),"我方" if r.side==player else "敌方",WINGS[r.lane]]
+			first_break="%02d秒  %s%s率先溃退"%[floori(clock),"我方" if r.side==player else "对方",WINGS[r.lane]]
 
 func breakthrough(r,foe,damage):
 	r.until=clock
@@ -248,6 +263,7 @@ func _init(data):
 	clash.power=data.power.duplicate()
 	waves=data.get("waves",[])
 	player=data.player
+	tactics=Maneuvers.new(data)
 	for side in 2:
 		var direction=1 if side==player else -1
 		var wing=roundi(data.men[side]*0.3)
@@ -266,16 +282,66 @@ func _init(data):
 				morale=row.morale
 				stance=[VOLLEY,CHARGE if side==player else BRACE,CHARGE][troop]
 			ranks.append({"side":side,"lane":lane,"troop":troop,"hero":h,
-				"skill":-1,"called":-100.0,"until":0.0,"recover":0.0,
+				"hook":0,"delegate":false,"shaken":0.0,"skill":-1,"called":-100.0,"until":0.0,"recover":0.0,
 				"shock":-100.0,"burn":-100.0,"impact":-100.0,"start":count,"men":count,
 				"position":Vector2(-direction*(10 if lane==1 else 12),(lane-1)*9.2),
 				"facing":Vector2(direction,0),"speed":0.0,"mode":stance,
 				"morale":morale*1.0,"last_loss":0,"routed":count==0,"loss":0.0,"hit":-2.0,"swing":-2.0,
 				"ready":0.4+0.26*lane,"target":(1-side)*3+lane})
-			if gate:
-				gate.initialize(ranks.back())
-			elif siege and siege.ram and side==0 and lane==1:
-				ranks.back().position.x=-direction*14.8
+			if gate and lane==1:
+				ranks.back().mode=CHARGE if side==0 else BRACE
+		tactics.arrange(self,side)
+
+func formation(index):
+	if clock or result or index not in [0,1,2]:
+		return false
+	tactics.forms[player]=index
+	tactics.arrange(self,player)
+	return true
+
+func exchange(a,b):
+	if clock or result or a not in [0,1,2] or b not in [0,1,2] or a==b:
+		return false
+	var first=player*3+a
+	var second=player*3+b
+	var tmp=ranks[first]
+	ranks[first]=ranks[second]
+	ranks[second]=tmp
+	tactics.arrange(self,player)
+	return true
+
+func flank(lane):
+	if clock or result or lane not in [0,2]:
+		return false
+	var r=ranks[3*player+lane]
+	if not tactics.can_hook(r):
+		return false
+	r.hook=1 if not r.hook else 0
+	r.mode=CHARGE
+	r.delegate=false
+	return true
+
+func delegate(lane):
+	if result or lane not in [0,1,2]:
+		return
+	var r=ranks[3*player+lane]
+	if r.hero<0 or r.routed: return
+	r.delegate=not r.delegate
+	r.hook=0
+
+# Preview a fresh contact without advancing campaign orders or consuming stores.
+func predict():
+	if clock or result:
+		return {}
+	var copy=get_script().new(clash)
+	copy.ranks=ranks.duplicate(true)
+	copy.tactics.forms=tactics.forms.duplicate()
+	copy.tactics.pursue=tactics.pursue.duplicate()
+	if siege:
+		copy.siege.select(siege.ram,siege.repair)
+		copy.siege.posture(siege.cover,siege.focus)
+	copy.advance(LIMIT)
+	return copy.result
 
 func deployed(r):
 	return r.men-r.get("reserve",0)
@@ -314,6 +380,8 @@ func order(lane,mode):
 	for r in ranks:
 		if r.side==player and not r.routed and lane in [-1,r.lane] and not locked(r):
 			r.mode=mode
+			r.delegate=false
+			r.hook=0
 
 func drum():
 	if clock<drum_ready or result or (siege and siege.hp):
@@ -325,6 +393,8 @@ func drum():
 			r.morale=minf(100,r.morale+19)
 
 func pick_target(r):
+	if r.hook==4 and not ranks[(1-r.side)*3+1].routed:
+		return (1-r.side)*3+1
 	var best=-1
 	var cost=INF
 	for id in 6:
@@ -344,7 +414,7 @@ func think():
 		return
 	ai_turn+=1
 	for r in ranks:
-		if r.side==player or r.routed or locked(r):
+		if r.side==player or r.routed or locked(r) or r.hook:
 			continue
 		var idx=pick_target(r)
 		if idx<0: continue
@@ -373,8 +443,7 @@ func strike(r,target,distance):
 		damage*=1.48
 	elif foe.mode==(r.mode+1)%3:
 		damage*=0.68
-	if r.lane!=foe.lane:
-		damage*=1.18
+	damage=tactics.modify(self,r,foe,damage)
 	r.swing=clock
 	if r.mode==VOLLEY:
 		var fire=active(r) and r.skill==ZHOU
@@ -425,6 +494,8 @@ func march(r):
 	r.speed=0
 	if r.routed:
 		return
+	if tactics.detour(self,r):
+		return
 	var target=pick_target(r)
 	if target<0:
 		return
@@ -456,12 +527,13 @@ func march(r):
 	elif clock<r.recover:
 		return
 	if r.mode==VOLLEY:
-		limit=26 if r.troop==ARCHER else 22
+		limit=(26 if r.troop==ARCHER else 22)+(4 if tactics.ground(r)==Maneuvers.HEIGHT else 0)
 		speed=1.95
 	elif r.mode==BRACE and ranks[target].lane==r.lane:
 		speed=0.0
 	if gate and gate.hp and r.lane==1 and r.side==1 and r.mode!=VOLLEY:
 		speed=0.0
+	speed*=tactics.speed(r)
 	if d>limit+0.001:
 		r.speed=minf(speed,(d-limit)/STEP)
 		r.position+=delta.normalized()*r.speed*STEP
@@ -506,6 +578,7 @@ func step():
 		return
 	observe()
 	think()
+	tactics.command(self)
 	for shot in shots.duplicate():
 		if clock>=shot.to:
 			land(shot)
@@ -530,7 +603,10 @@ func finish(winner,reason):
 		return
 	var left=[strength(0),strength(1)]
 	left[winner]=maxi(1,left[winner])
-	result={"winner":winner,"left":left,"reason":reason}
+	result={"winner":winner,"left":left,"reason":reason,"elapsed":clock,
+		"forms":tactics.forms.duplicate(),"flanks":tactics.flanks.duplicate(),"rear":tactics.rear.duplicate(),
+		"chased":tactics.chased.duplicate(),"orders":tactics.directed.duplicate(),"first_break":first_break,
+		"lanes":ranks.map(func(r):return r.start-r.men)}
 	if waves:
 		result.joined=joined
 		result.elapsed=clock
@@ -553,8 +629,24 @@ func finish(winner,reason):
 func withdraw():
 	if result:
 		return
+	var left=strength(player)
+	var remaining=left-floori(left*withdraw_rate())
+	tactics.route_loss[player]=remaining
+	for r in ranks:
+		if r.side==player and r.men and remaining:
+			var loss=roundi(float(remaining)*r.men/left)
+			left-=r.men
+			remaining-=loss
+			r.men-=loss
+			if gate: r.reserve=mini(r.men,r.reserve)
 	finish(1-player,"主动撤军")
-	result.left[player]=floori(result.left[player]*0.78)
+
+func withdraw_rate():
+	if not tactics.pursue[player]:
+		for r in ranks:
+			if r.side==player and clock>0 and not r.routed and r.mode==BRACE and r.morale>=45 and r.troop==GUARD:
+				return 0.90
+	return 0.78
 
 func advance(delta):
 	carry+=delta

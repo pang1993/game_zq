@@ -205,6 +205,19 @@ func _process(delta):
 	super(delta)
 
 # Use a disposable campaign for practice. No save or battle result is committed.
+func tactics_start(side=0,field=0):
+	if panel!="lords" and not drilling:
+		return
+	if combat!=null:
+		combat.hide()
+		combat.queue_free()
+		combat=null
+	war=War.new(life.routes,side+1)
+	war.pending=War.Battle.exercise(side,field)
+	drilling=true
+	begin_combat()
+	combat.planning=true
+
 func practice(side=0,city=false):
 	if panel!="lords" and not drilling:
 		return
@@ -250,7 +263,10 @@ func begin_combat():
 	add_child(combat)
 	combat.setup(war,textures,view)
 	combat.training=drilling
-	if drilling:
+	if war.pending.has("exercise"):
+		combat.restart.connect(tactics_start.bind(war.pending.exercise),CONNECT_ONE_SHOT)
+		combat.change_field.connect(tactics_start,CONNECT_ONE_SHOT)
+	elif drilling:
 		combat.restart.connect(practice.bind(combat.sim.siege!=null),CONNECT_ONE_SHOT)
 	else:
 		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
@@ -442,6 +458,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_A:
+		tactics_start()
 	elif panel=="lords" and event.keycode==KEY_V:
 		economy_start()
 	elif panel=="lords" and event.keycode==KEY_Y:
@@ -673,6 +691,7 @@ func draw_lords():
 	txt("荆州战役    /    V"+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
 	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
+	btn(Rect2(917,590,242,48),"三将演武   A",tactics_start,1,true,"",18)
 	btn(Rect2(1175,590,220,48),"政务试开局   V",economy_start,2,true,"",18)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
 	box(Rect2(276,590,386,48),Color(INK,0.94),EDGE)

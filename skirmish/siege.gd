@@ -20,6 +20,9 @@ var next_hit
 var volley
 var cargo
 var stock
+var cover=false
+var focus=false
+var base_volley
 
 func _init(data):
 	level=data.wall
@@ -27,7 +30,7 @@ func _init(data):
 	initial_hp=maximum-data.get("damage",0)
 	cargo=data.order.cargo
 	stock=0 if data.hungry else data.stock
-	volley=maxi(1,ceili(data.men[1]*(0.5 if data.hungry else 1.0)/70.0))
+	base_volley=maxi(1,ceili(data.men[1]*(0.5 if data.hungry else 1.0)/70.0))
 	select(initial_hp>0 and data.ram,initial_hp>0 and data.repair)
 
 func select(engine,patch):
@@ -37,20 +40,28 @@ func select(engine,patch):
 	repair=patch
 	hp=initial_hp
 	breached=-1.0 if hp else 0.0
-	next_hit=4+(ASSEMBLY if ram else 0)
+	return posture(cover,focus)
+
+func posture(shields,concentrate):
+	if impact>=0 or (not initial_hp and (shields or concentrate)):
+		return false
+	cover=shields
+	focus=concentrate
+	volley=maxi(1,ceili(base_volley*(0.60 if cover else 1.0)*(1.50 if focus else 1.0)))
+	next_hit=4+(ASSEMBLY if ram else 0)+(5 if cover else 0)
 	return true
 
 func approach(clock):
-	return clampf((clock-(ASSEMBLY if ram else 0))/4.0,0,1)
+	return clampf((clock-(5 if cover else 0)-(ASSEMBLY if ram else 0))/4.0,0,1)
 
 # Resolve one volley before each impact. A wiped-out assault cannot breach.
 func hit(men):
 	impact=float(next_hit)
-	next_hit+=2
+	next_hit+=3 if cover else 2
 	casualties+=mini(volley,men)
 	if men<=volley:
 		return
-	hp=maxi(0,hp-(40 if ram else 20))
+	hp=maxi(0,hp-(40 if ram else 20)-(5 if focus else 0))
 	if hp==0:
 		breached=impact
 	elif repair and not repaired and initial_hp-hp>=PATCH:
@@ -63,6 +74,8 @@ func project(men):
 	return men-casualties
 
 func record(result):
+	result.cover=cover
+	result.focus=focus
 	result.ram=ram
 	result.repaired=repaired
 	result.breached=breached
@@ -93,6 +106,9 @@ func advance(sim):
 	if sim.strength(0)==0:
 		sim.finish(1,"攻城部队覆没")
 	elif not hp:
+		if focus:
+			for defender in sim.ranks.slice(3):
+				defender.ready=sim.clock+2.5
 		sim.log_action(line,"城门已破，三路接战")
 		sim.next_read=sim.clock+0.35
 	elif repaired!=patched:

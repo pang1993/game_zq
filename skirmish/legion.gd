@@ -109,6 +109,17 @@ func setup(stage,battle,noise,pixels):
 				deputy.setup(id,faction,team==sim.player,pixels)
 				deputies[idx]=deputy
 
+func exchange(a,b):
+	var first=3*sim.player+a
+	var second=3*sim.player+b
+	var deputy=deputies.get(first)
+	if second in deputies:
+		deputies[first]=deputies[second]
+	else:
+		deputies.erase(first)
+	if deputy: deputies[second]=deputy
+	else: deputies.erase(second)
+
 func update():
 	var t=sim.clock+sim.carry
 	if sim.result:
@@ -153,7 +164,10 @@ func mount(team,t):
 	var lane=sim.led[team] if t-sim.last_cast[team]<6.0 else 1
 	var idx=3*team+lane
 	if idx in deputies:
-		idx=3*team+1
+		for other in 3:
+			if sim.ranks[team*3+other].hero==sim.generals[team]:
+				idx=team*3+other
+				break
 	if sim.ranks[idx].routed:
 		for wing in [0,2]:
 			var fallback=team*3+wing
@@ -213,6 +227,9 @@ func place(id,t):
 	var spacing=2.58 if mounted else 0.905
 	if sim.gate and sim.gate.hp:
 		files=4 if mounted else 6
+	elif sim.tactics.ground(r)==sim.Maneuvers.NARROW:
+		files=4 if mounted else 6
+	var form=sim.tactics.forms[r.side]
 	var full=mini(r.start,clampi(ceili(r.start*0.8),12,20 if mounted else CAP))
 	var count=0 if r.routed else ceili(float(full)*r.men/maxi(1,r.start))
 	var deployed=count
@@ -224,7 +241,7 @@ func place(id,t):
 	var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
 	var p=front(r)
 	var old=previous[id]
-	if count<counts[id] and r.hit>0:
+	if count<counts[id] and r.hit>0 and not old.is_empty():
 		var pile=casualties[r.side]
 		for j in mini(5,counts[id]-count):
 			var index=posmod(roundi(r.hit*17)+j*3,mini(files,old.size()))
@@ -261,6 +278,10 @@ func place(id,t):
 			swing*=0.16
 		var push=0.84*sin(PI*clampf((t-r.shock)/0.91,0,1))
 		var shift=-row*spacing+stagger+swing*0.269-hit*0.114-push
+		if form==sim.Maneuvers.WEDGE:
+			shift-=absf(lateral)*0.68
+		elif form==sim.Maneuvers.GEESE:
+			shift+=lateral*signf(r.lane-1)*0.57
 		if rear:
 			shift-=ceilf(float(deployed)/files)*spacing+1.72
 		elif row>0:

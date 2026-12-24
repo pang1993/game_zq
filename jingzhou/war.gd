@@ -500,7 +500,7 @@ func meet(order,b,other=null):
 		pending.repair=auto_repair() and (not interactive or s.player!=opposite)
 	if interactive and s.player in pending.sides:
 		return
-	apply_battle(fast_result())
+	apply_battle(strategic_result())
 
 static func gate_result(clash):
 	# Same default assault for player preview, AI planning and quick resolution.
@@ -510,7 +510,20 @@ static func gate_result(clash):
 	fight.advance(Battle.LIMIT)
 	return fight.result
 
+# Player battles resolve the deployed ranks. A fresh call uses default orders.
 func fast_result(plan=null):
+	if plan is Battle:
+		return plan.predict()
+	var fight=Battle.new(pending)
+	if plan:
+		fight.siege.select(plan.ram,plan.repair)
+		fight.siege.posture(plan.cover,plan.focus)
+	fight.advance(Battle.LIMIT)
+	return fight.result
+
+# Abstract encounters without a field commander. Also used by scripted
+# campaign openings that need reproducible strategic garrisons.
+func strategic_result(plan=null):
 	if Battle.Pass.applies(pending) or pending.get("waves",[]):
 		var data=pending.duplicate()
 		if plan:

@@ -18,11 +18,11 @@ suite() {
     fi
     tail -1 "$log"
 }
-for t in economy careers corps campaign jingzhou siege front works rations skirmish tactics gate gate_plan harbour personnel plans logistics; do
+for t in maneuvers economy careers corps campaign jingzhou siege front works rations skirmish tactics gate gate_plan harbour personnel plans logistics; do
     suite "$t" --headless
 done
 if [ "${1:-}" = "--ui" ]; then
-    for t in economy_ui careers_ui map_orders_ui corps_ui campaign_ui jingzhou_ui gate_ui legion gorge sites_ui harbour_ui works_ui front_ui rations_ui personnel_ui plans_ui logistics_ui guanyu jiangling pixel siege_ui drill skirmish_ui; do
+    for t in maneuvers_ui economy_ui careers_ui map_orders_ui corps_ui campaign_ui jingzhou_ui gate_ui legion gorge sites_ui harbour_ui works_ui front_ui rations_ui personnel_ui plans_ui logistics_ui guanyu jiangling pixel siege_ui drill skirmish_ui; do
         suite "$t"
     done
 fi

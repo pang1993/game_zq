@@ -91,7 +91,7 @@ func run():
 	check(w.save(path) and copy.restore(path) and copy.pending==data,"restore before gate")
 	DirAccess.remove_absolute(path)
 	copy.pending.player=1
-	check(copy.fast_result()==standard.result,"quick independent of side")
+	check(copy.strategic_result()==standard.result,"strategic estimate independent of side")
 	check(w.complete_battle(late.result) and w.s.owners[4]==0 and w.s.men[4]==late.result.left[0],"assault occupies pass")
 	check(copy.complete_battle(standard.result) and copy.s.owners[4]==1 and copy.s.men[4]==standard.result.left[1],"successful defense")
 	print("Gate ",checks," failed ",errors)

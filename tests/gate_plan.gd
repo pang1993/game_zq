@@ -71,10 +71,11 @@ func muster():
 		w.computer(0)
 	check(w.s.serial==0 and w.s.men[3]==260,"no repeated losing attack or unfunded support")
 	w=west()
-	w.s.men[3]=500
+	w.s.men[3]=506
 	w.s.men[4]=280
 	w.s.grain[2]=0
-	check(w.gate_plan.forecast(w,0,350,112).left==8,"costly win")
+	var costly=w.gate_plan.forecast(w,0,354,112)
+	check(costly.win and costly.left==35 and not w.GatePlan.viable(w,costly),"costly win")
 	w.computer(0)
 	check(w.s.serial==0,"no hollow victory")
 	w=west()
@@ -97,7 +98,7 @@ func scheduled():
 	w.advance(83*War.TICK)
 	check(w.s.armies.any(func(o):return o.path==[5,4] and o.urgent),"rescue on real council tick")
 	w.advance(29*War.TICK)
-	check(w.s.owners[4]==1 and w.s.men[4]==53,"relief holds under normal schedule")
+	check(w.s.owners[4]==1 and w.s.men[4]==60,"relief holds under normal schedule")
 
 func rescue():
 	for eta in [33,32,25,24]:

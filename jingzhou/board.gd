@@ -6,6 +6,9 @@ const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
 var command=preload("res://jingzhou/campaign_board.gd").new()
+const District=preload("res://jingzhou/district.gd")
+var districts={}
+var prefecture=preload("res://jingzhou/prefecture.gd").new()
 var ledger=preload("res://jingzhou/ledger.gd").new()
 var grain_board=preload("res://jingzhou/grain_board.gd").new()
 var war
@@ -58,10 +61,25 @@ func open_tour():
 		view.flags[i].set_shader_parameter("tint",Panorama.SHADES[SITES[i][1]])
 	reset_view()
 
+func refresh_district(i):
+	var sector=war.s.economy[i].sector
+	var tier=War.Economy.level(war.s,i,sector) if sector else 0
+	var wall=war.facility(i).levels[War.Works.WALL] if i in war.s.posts else 0
+	var signature=[sector,tier,wall]
+	if i in districts:
+		if districts[i].signature==signature:return
+		districts[i].node.queue_free()
+		districts.erase(i)
+	if not sector and not wall:return
+	var g=District.new()
+	g.create(i,sector,tier,wall)
+	districts[i]={"signature":signature,"node":g.build(view.sites[i],view.region.masonry)}
+
 func paint_flags():
 	for i in war.s.cities:
 		view.update_town(i,war.s.cities[i].levels)
 	for i in SITES.size():
+		refresh_district(i)
 		view.site_sides[i]=war.s.owners[i]
 		view.flags[i].set_shader_parameter("tint",War.COLOR[war.s.owners[i]])
 
@@ -96,6 +114,18 @@ func careers_start():
 	war.advance(350*War.TICK)
 	resume_map(War.Harbour.SITE)
 	ledger.open(self,8)
+
+func economy_start():
+	war=War.new(life.routes,1)
+	war.appoint(5,4,1)
+	war.build(5,War.Works.MARKET,1)
+	war.build(4,War.Works.WALL,1)
+	war.build(6,War.Works.SPECIAL,1)
+	war.Economy.configure(war,5,1,2,80,40,40)
+	war.Economy.configure(war,6,1,3,80,20,40)
+	war.advance(180*War.TICK)
+	resume_map(5)
+	prefecture.open(self)
 
 func guided_start():
 	begin(0)
@@ -301,7 +331,7 @@ func update_world(delta):
 		pins=true
 		following=-1
 		paused=true
-	if following>=0 and panel!="city" and not (panel=="confirm" and previous_panel=="city"):
+	if following>=0 and panel not in ["city","prefecture"] and not (panel=="confirm" and previous_panel in ["city","prefecture"]):
 		var order=current_order(following)
 		if order==null:
 			following=-1
@@ -412,6 +442,8 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
+	elif panel=="lords" and event.keycode==KEY_V:
+		economy_start()
 	elif panel=="lords" and event.keycode==KEY_Y:
 		careers_start()
 	elif panel=="lords" and event.keycode==KEY_U:
@@ -641,6 +673,7 @@ func draw_lords():
 	txt("荆州战役    /    V"+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
 	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
+	btn(Rect2(1175,590,220,48),"政务试开局   V",economy_start,2,true,"",18)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
 	box(Rect2(276,590,386,48),Color(INK,0.94),EDGE)
 	txt(["敌军决策较慢    ·    适合熟悉水陆调度","标准节奏    ·    敌军每 14.4 小时决策","敌军提前行动    ·    集结并补防后方"][command.level],469,614,16,GOLD,1)
@@ -926,6 +959,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="prefecture":
+		prefecture.draw(self)
+		return
 	if panel=="ledger":
 		ledger.draw(self)
 		return

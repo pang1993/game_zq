@@ -165,7 +165,8 @@ func city_summary(ui,w):
 		ui.btn(Rect2(215,497,218,42),"太守  %s   ·   R"%(War.HERO[gov].name if gov>=0 else "空缺"),toggle.bind(ui),2 if gov>=0 else 0,true,"",16)
 	else:
 		ui.txt("驻将  "+ui.stationed_names(at,2),215,519,17,C.JADE)
-	ui.txt("人口  %d"%s.people[at],611,519,17,C.GOLD,2)
+	ui.btn(Rect2(445,497,169,42),"民心 %d · 政务 V"%s.economy[at].trust,ui.prefecture.open.bind(ui),0,true,"",16)
+	ui.txt("人口 %d"%s.people[at],237,692,16,C.DIM)
 	for k in 2:
 		var x=120+k*256
 		ui.box(Rect2(x,551,237,76),C.PANEL)
@@ -190,7 +191,7 @@ func city_summary(ui,w):
 		ui.btn(Rect2(367,743,245,56),"查看"+w.catalog(at)[Works.BARRACKS].name,choose_project.bind(Works.BARRACKS),0,w.facility(at).kind<0)
 		return
 	ui.txt("每次征兵 %d 人"%terms[0],120,752,18,C.PAPER)
-	ui.txt("耗钱 %d    耗粮 %d"%[terms[1],terms[2]],120,784,16,C.DIM)
+	ui.txt("钱 %d   粮 %d   民心 −6"%[terms[1],terms[2]],120,784,16,C.DIM)
 	ui.btn(Rect2(367,743,245,56),reason if reason else "征兵  +%d"%terms[0],w.recruit.bind(at,s.player),2,not reason,"",17)
 
 func project_row(ui,w,kind):

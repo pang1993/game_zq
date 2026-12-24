@@ -21,6 +21,8 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	var s=w.s
 	var stock=s.grain[i]-s.unfed[i]
 	var pop=s.people[i]-drafted
+	var trust=s.economy[i].trust-(w.Economy.DRAFT if drafted else 0)
+	var gain=w.catalog(i)[w.Works.FARM].gain+(8 if s.economy[i].sector==1 else 0)
 	var base=w.income(i)[0]-harvest(s.people[i])
 	if departing:
 		base-=w.People.effects(w.governor(i)).grain+w.Careers.yield_bonus(w,w.governor(i))[0]
@@ -34,7 +36,7 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	# Midnight is settled before arrivals, including orders due at exactly 00:00.
 	for d in days+HORIZON:
 		if farm and farm<=(day+d-1)*w.DAY:
-			base+=w.catalog(i)[w.Works.FARM].gain
+			base+=gain
 			farm=0
 		var output=base+harvest(pop)
 		if d==days:
@@ -45,14 +47,15 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 				plan.day=day+d
 				break
 		if farm and farm<=(day+d)*w.DAY:
-			output+=w.catalog(i)[w.Works.FARM].gain
+			output+=gain
 		if d>=days and output>=cost:
 			break
 		stock=maxi(0,stock)+output-cost
 		if d>=days and stock<0:
 			plan.day=day+d+1
 			break
-		pop+=growth(output)
+		pop+=w.Economy.population(pop,output,trust,stock<0)
+		trust=w.Economy.recovery(trust,stock<0)
 	return plan
 
 static func after_levy(w,i,terms):

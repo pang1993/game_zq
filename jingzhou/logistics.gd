@@ -44,7 +44,10 @@ static func route(w,a,b):
 	return w.routes.find(a,b,w.s.owners)
 
 static func fee(w,path):
-	return ceili(w.routes.travel(path)/30.0)
+	var cost=ceili(w.routes.travel(path)/30.0)
+	if SITES[path[0]][1]==Region.PORT:
+		cost-=roundi(cost*w.Economy.bonus(w.s,path[0],3)/100.)
+	return maxi(1,cost)
 
 static func freight_name(o):
 	if o.get("escort",false):

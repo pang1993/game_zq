@@ -21,9 +21,14 @@ static func play_day_step(w,use_talent=false):
 		w.dispatch(0,2,3,2,120)
 		w.dispatch(0,1,3,3,80)
 	if side==1 and w.s.tick==80:
-		w.dispatch(1,5,4,5,280)
+		w.dispatch(1,5,4,5,360)
 	use_talent=use_talent or side==0
-	if w.s.tick%60==0:w.Careers.council(w,side)
+	if w.s.tick%60==0:
+		w.Careers.council(w,side)
+		for i in 9:
+			if not use_talent or w.s.owners[i]!=side:continue
+			if i in w.s.cities and w.governor(i)<0 and w.officers(i):w.appoint(i,w.officers(i)[-1],side)
+			if w.s.economy[i].trust<60:w.Economy.aid(w,i,side)
 	if use_talent:
 		if (w.s.tick-80)%120==0:
 			w.Logistics.computer(w,side)
@@ -45,7 +50,7 @@ static func play_day_step(w,use_talent=false):
 			else:
 				w.build(i,w.Works.WALL,side)
 	for i in 9:
-		if w.s.owners[i]==side:
+		if w.s.owners[i]==side and (not use_talent or w.Logistics.frontier(w,i) or w.officers(i)):
 			w.recruit(i,side)
 	# A lord fighting on two fronts hires the strongest local candidates,
 	# holds threatened posts and sends the best available field commander.
@@ -57,6 +62,9 @@ static func play_day_step(w,use_talent=false):
 			candidates.sort_custom(func(a,b):return w.HERO[a].force>w.HERO[b].force)
 			if candidates:
 				w.hire(i,candidates.front(),side)
+	if use_talent and w.s.tick%5!=0:
+		w.step()
+		return
 	var choices=[]
 	for i in 9:
 		if w.s.owners[i]!=side or w.officers(i).is_empty():
@@ -79,16 +87,29 @@ static func play_day_step(w,use_talent=false):
 			while troops>0 and w.supply(path,troops)>w.s.grain[i]:
 				troops-=10
 			var advantage=w.attack(h,troops)-w.defense(j)
-			if advantage>0 and (side!=1 or w.s.tick>=180):
+			if advantage>0 and (not use_talent or troops>=150) and (side!=1 or w.s.tick>=120):
 				var score=advantage+(60 if w.SITES[j][1]==0 else 0)-w.routes.travel(path)/3
 				choices.append([i,j,h,troops,score])
 	if choices:
 		choices.sort_custom(func(a,b):return a[4]>b[4])
 		var m=choices.front()
-		var team=w.Strategy.formation(w,m[0],m[2],m[3]) if side==0 else []
-		if not team and use_talent:team=[w.Corps.unit(m[2],m[3],w.Careers.APT[m[2]])]
+		var team=[w.Corps.unit(m[2],m[3],w.Careers.APT[m[2]])] if use_talent else []
 		w.dispatch(side,m[0],m[1],m[2],m[3],0,false,team)
+	elif use_talent and w.s.tick%60==0:
+		for i in 9:
+			if w.s.owners[i]!=side or not w.officers(i) or w.Logistics.frontier(w,i):continue
+			for j in 9:
+				if w.s.owners[j]!=side or not w.Logistics.frontier(w,j):continue
+				path_to_front(w,i,j,side)
+				break
 	w.step()
+
+static func path_to_front(w,i,j,side):
+	var path=w.routes.find(i,j,w.s.owners)
+	if not path:return
+	var h=w.Strategy.commander(w,i,side)
+	var n=mini(w.Careers.limit(w,h),mini(w.affordable(path), (w.s.men[i]-30)/10*10))
+	if n>=60:w.dispatch(side,i,j,h,n)
 
 func logistics(routes):
 	var w=War.new(routes,2)

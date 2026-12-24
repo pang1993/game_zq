@@ -43,9 +43,10 @@ func accounting():
 	w.s.grain[7]=0
 	w.daily()
 	w.daily()
-	check(w.s.unfed[7]==2,"no stacking unpaid rations")
-	check(R.receive(w,7,1)==0 and w.s.unfed[7]==1 and not w.s.grain[7],"partial delivery")
-	check(R.receive(w,7,1)==0 and not w.s.unfed[7] and w.defense(7)==580,"exact payment restores")
+	var gap=R.upkeep(w.s.men[7])-w.income(7)[0]
+	check(gap==3 and w.s.unfed[7]==gap,"only current deficit after famine reduces harvest")
+	check(R.receive(w,7,1)==0 and w.s.unfed[7]==gap-1 and not w.s.grain[7],"partial delivery")
+	check(R.receive(w,7,gap-1)==0 and not w.s.unfed[7] and w.defense(7)==580,"exact payment restores")
 	w.s.men[7]=600
 	w.daily()
 	check(w.s.unfed[7]>0,"another shortage")

@@ -24,13 +24,15 @@ static func strength(w,side,alert,columns):
 	var balance=w.s.grain[SITE]-w.s.unfed[SITE]
 	var midnight=w.DAY-w.s.tick%w.DAY
 	var pop=w.s.people[SITE]
+	var trust=w.s.economy[SITE].trust
 	var base=w.income(SITE)[0]-w.Rations.harvest(pop)
 	arrivals.append({"eta":alert.eta,"hero":-1,"men":0,"cargo":0})
 	for a in arrivals:
 		while midnight<=a.eta:
 			var harvest=base+w.Rations.harvest(pop)
 			balance=maxi(0,balance)+harvest-w.Rations.upkeep(men)
-			pop+=w.Rations.growth(harvest)
+			pop+=w.Economy.population(pop,harvest,trust,balance<0)
+			trust=w.Economy.recovery(trust,balance<0)
 			midnight+=w.DAY
 		balance+=a.cargo
 		men+=a.men

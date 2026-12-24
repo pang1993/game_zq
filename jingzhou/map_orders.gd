@@ -88,6 +88,9 @@ func dismiss():
 	until=0.
 
 func back():
+	if panel=="prefecture":
+		prefecture.close(self)
+		return
 	if panel=="ledger":
 		ledger.back(self)
 		return
@@ -111,7 +114,7 @@ func back():
 		super()
 
 func _gui_input(event):
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -135,6 +138,11 @@ func start_levy():
 	page="levy"
 
 func _input(event):
+	if panel in ["","city","prefecture"] and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_V:
+		if panel=="prefecture":back()
+		elif panel!="city" or not council.managing:prefecture.open(self)
+		get_viewport().set_input_as_handled()
+		return
 	if panel in ["","ledger"] and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Y:
 		if panel=="ledger":panel=""
 		else:ledger.open(self,officer_id if opened and page=="officer" else -1)
@@ -216,6 +224,7 @@ func draw_hud():
 	btn(Rect2(243,28,88,42),"继续" if paused else "暂停",toggle_clock,2,true,"",17)
 	for k in 3:
 		btn(Rect2(341+k*62,28,56,42),str(RATE[k])+"×",set_rate.bind(RATE[k]),1 if not paused and speed==RATE[k] else 0,true,"",16)
+	btn(Rect2(632,26,93,44),"政务  V",prefecture.open.bind(self),0,true,"",17)
 	var prisoners=ledger.roster(war,true).size()
 	btn(Rect2(732,26,93,44),"俘将 %d"%prisoners if prisoners else "将册  Y",ledger.open.bind(self),1 if prisoners else 0,true,"",17)
 	var count=formation.columns(war).size()
@@ -369,14 +378,13 @@ func draw_actions(x,y,i):
 	var busy=city.kind>=0
 	var income=war.income(i)
 	var balance=R.net(war,i)
-	var state="每日   钱 +%d     粮 %+d"%[income[1],balance]
+	var state="钱 +%d   粮 %+d   民心 %d"%[income[1],balance,war.s.economy[i].trust]
 	if not compact:state+="     防守 %d"%war.defense(i)
 	if busy:
 		state="%s在建   %d%%     还需 %.1f 时"%[war.catalog(i)[city.kind].name,floori(War.Works.progress(city)*100),(city.due-war.s.tick)/10.]
 	if time<until:state=feedback
 	if war.s.unfed[i]:state="断粮！缺 %d 粮，守军战力降低 25%%"%war.s.unfed[i]
-	var tint=JADE if busy or time<until else GOLD
-	txt(state,x+182,y+186,16,DANGER if war.s.unfed[i] else tint,1)
+	btn(Rect2(x+20,y+166,324,38),state+"   ›",prefecture.open.bind(self),1 if war.s.unfed[i] else 3,true,"州郡政务   V",15)
 	if busy:
 		line(x+22,y+206,x+342,y+206,PANEL,4)
 		line(x+22,y+206,x+22+320*War.Works.progress(city),y+206,JADE,4)
@@ -426,7 +434,7 @@ func draw_levy(x,y,i):
 		return
 	var plan=R.after_levy(war,i,terms)
 	label("征募 %d 人"%terms[0],x+22,y+204,23,PAPER)
-	txt("钱 −%d     粮 −%d"%[terms[1],terms[2]],x+22,y+245,18,GOLD)
+	txt("钱 −%d   粮 −%d   民心 %d → %d"%[terms[1],terms[2],war.s.economy[i].trust,war.s.economy[i].trust-War.Economy.DRAFT],x+22,y+245,18,GOLD)
 	txt("驻军   %d → %d"%[war.s.men[i],war.s.men[i]+terms[0]],x+22,y+279,18)
 	txt(R.summary(plan),x+22,y+312,16,DANGER if plan.net<0 else JADE)
 	btn(Rect2(x+20,y+339,112,45),"返回",dismiss)

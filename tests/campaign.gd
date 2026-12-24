@@ -86,7 +86,7 @@ func archive():
 	var out=FileAccess.open(file,FileAccess.WRITE)
 	out.store_var(legacy)
 	out.close()
-	check(w.restore(file) and w.s.version==9 and C.hp(w)==80,"migrate pre-campaign save")
+	check(w.restore(file) and w.s.version==10 and C.hp(w)==80,"migrate pre-campaign save")
 	for item in [{"damage":81},{"rest":[2]},{"history":[9]},{"displaced":[[8,1,20,79]]},{"level":3},{"wounded":"bad"},{"due":95}]:
 		var bad=w.s.duplicate(true)
 		bad.campaign.merge(item,true)

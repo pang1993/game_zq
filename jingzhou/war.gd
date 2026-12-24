@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Economy=preload("res://jingzhou/economy.gd")
 const Careers=preload("res://jingzhou/careers.gd")
 const Corps=preload("res://jingzhou/corps.gd")
 const Strategy=preload("res://jingzhou/strategy.gd")
@@ -34,7 +35,7 @@ var interactive=false
 func _init(network,side=2):
 	routes=network
 	s={
-		"version":9,"careers":Careers.initial(),"posts":Works.initial(true),"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
+		"version":10,"economy":Economy.initial(),"careers":Careers.initial(),"posts":Works.initial(true),"campaign":Campaign.initial(SITES.size(),HERO.size()),"plans":{},"unfed":[0,0,0,0,0,0,0,0,0],"factions":People.factions(),"cities":Works.initial(),"player":side,"tick":80,"outcome":0,"serial":0,
 		"owners":[0,0,0,0,1,1,1,2,2],
 		"men":[80,90,130,420,140,430,160,490,230],
 		"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
@@ -209,11 +210,11 @@ func income(i):
 	var tax=4+int(pop/240)+[6,0,14][kind]+building_bonus(i,Works.MARKET)
 	var bonus=People.effects(governor(i))
 	var growth=Careers.yield_bonus(self,governor(i))
-	return [food+bonus.grain+growth[0],tax+bonus.money+growth[1]]
+	return [food+bonus.grain+growth[0]+Economy.bonus(s,i,1),Economy.taxes(tax+Economy.bonus(s,i,2),s.economy[i].trust)+bonus.money+growth[1]]
 
 func levy(i):
 	if SITES[i][1]==Region.CITY:
-		return [RECRUIT+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
+		return [RECRUIT+Economy.bonus(s,i,3)+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
 	var trained=building_bonus(i,Works.BARRACKS)
 	if trained:
 		return [trained,18,6*facility(i).levels[Works.BARRACKS]]
@@ -229,6 +230,7 @@ func recruit_reason(i):
 		return "需建"+catalog(i)[Works.BARRACKS].name
 	if s.unfed[i]:
 		return "断粮，暂停征兵"
+	if s.economy[i].trust<35:return "民心不足 35"
 	if i in s.recruited:
 		return "今日已征"
 	if s.money[i]<limits[1] or s.grain[i]<limits[2] or s.people[i]<240+limits[0]:
@@ -242,6 +244,7 @@ func recruit(i,side):
 	s.money[i]-=limits[1]
 	s.grain[i]-=limits[2]
 	s.people[i]-=limits[0]
+	s.economy[i].trust-=Economy.DRAFT
 	s.men[i]+=limits[0]
 	s.recruited.append(i)
 	log_event("%s征兵 %d 人。"%[SITES[i][0],limits[0]])
@@ -349,6 +352,7 @@ func defense_for(at,men,guard,extra_wall=0,hungry=null):
 	var bonus=Careers.stat(self,guard,"guard")*.001 if guard>=0 else 0.
 	if guard>=0:bonus=(1.+bonus)*Careers.fitness(self,guard)-1.
 	var wall=building_bonus(at,Works.WALL)+extra_wall*catalog(at)[Works.WALL].gain
+	if SITES[at][1]==Region.PASS:wall+=Economy.bonus(s,at,3)
 	var readiness=Rations.DEFENSE_FACTOR if hungry else 1.0
 	return roundi(readiness*(1.0-Campaign.penalty(self,guard)/100.0)*men*([1.09,1.29,1.0][SITES[at][1]]+bonus)*(1.0+wall/100.0))
 
@@ -583,6 +587,7 @@ func apply_battle(result):
 		site.work=0
 		site.governor=-1
 		site.appointed=false
+		Economy.capture(self,b)
 		s.owners[b]=order.side
 		s.men[b]=left[0]
 		station_column(order,b)
@@ -677,11 +682,27 @@ func daily():
 	s.recruited.clear()
 	for i in s.cities:
 		s.cities[i].appointed=false
-	for i in 9:
-		var yields=income(i)
-		Rations.settle(self,i,yields[0])
-		s.money[i]+=yields[1]
-		s.people[i]+=Rations.growth(yields[0])
+	for i in 9:settle_local(i)
+
+func settle_local(i):
+	var yields=income(i)
+	Rations.settle(self,i,yields[0])
+	s.money[i]+=yields[1]
+	return Economy.settle(self,i,yields)
+
+# Project the selected holding only. Freeze marches, combat and transfers.
+func outlook(i,plan):
+	var trial=get_script().new(routes,s.player)
+	trial.s=s.duplicate(true)
+	var data=trial.s
+	data.tick=(s.tick/DAY+1)*DAY
+	data.recruited.clear()
+	var project=trial.facility(i)
+	if project.kind>=0 and project.due<=data.tick:
+		project.work=1
+		trial.finish_works()
+	Economy.configure(trial,i,s.player,plan.mode,plan.budget,plan.cash,plan.stock)
+	return trial.settle_local(i)
 
 func committed(side,at):
 	return s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==at)
@@ -701,6 +722,7 @@ func computer(side):
 		if s.owners[i]!=side:
 			continue
 		var terms=levy(i)
+		if s.tick>=2*DAY:Economy.computer(self,i,side)
 		if s.men[i]<360 and terms:
 			var after=Rations.after_levy(self,i,terms)
 			if after.stock>=maxi(0,-after.net)*2:
@@ -881,6 +903,9 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==8:
 		data.version=9
 		data.careers=Careers.initial()
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==9:
+		data.version=10
+		data.economy=Economy.initial()
 	if not valid_save(data):
 		return false
 	s=data
@@ -891,7 +916,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=9 or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=10 or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -911,6 +936,7 @@ func valid_save(data):
 		return false
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
+	if not Economy.valid(data,DAY):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:

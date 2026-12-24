@@ -9,6 +9,8 @@ func _ready():
 		combat.follow_hero()
 		combat.stage.update(1)
 		combat.hud=false
+	elif "--economy" in args:
+		economy_start()
 	elif "--officers" in args:
 		careers_start()
 	elif "--corps" in args:

@@ -157,7 +157,7 @@ static func alternatives(w,o):
 	var at=o.path[0]
 	var rush=o.get("urgent",false)
 	for i in w.s.owners.size():
-		if i==o.path[-1] or (rush and w.s.owners[i]!=o.side):
+		if w.Diplomacy.status(w.s,o.side,w.s.owners[i]) or i==o.path[-1] or (rush and w.s.owners[i]!=o.side):
 			continue
 		var path=w.routes.find(at,i,w.s.owners)
 		if path:
@@ -181,8 +181,8 @@ static func redirect(w,o,dest):
 
 # A withdrawal reverses the current leg. River speeds and port relays can
 # differ by direction, so convert distance covered, not elapsed hours.
-static func withdrawal(w,o):
-	if not editable(w,o) or o.get("returning",false):
+static func withdrawal(w,o,recalling=false):
+	if (not recalling and not editable(w,o)) or o.get("returning",false):
 		return {}
 	var at=o.path[o.leg]
 	if w.s.owners[at]!=o.side:
@@ -193,7 +193,11 @@ static func withdrawal(w,o):
 	return {"at":at,"path":[toward,at],"ticks":ticks,"elapsed":duration-ticks}
 
 static func withdraw(w,o):
-	var move=withdrawal(w,o)
+	if not editable(w,o):return false
+	return recall(w,o)
+
+static func recall(w,o):
+	var move=withdrawal(w,o,true)
 	if not move:return false
 	if not move.ticks:
 		w.settle(o,move.at)

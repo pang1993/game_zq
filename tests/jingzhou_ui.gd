@@ -215,7 +215,10 @@ func run():
 	check(board.war.s.station[4]==-1 and board.war.s.men[5]==430,"transfer with no troops")
 	await key(KEY_ESCAPE)
 	await reselect()
+	# Replay the original no-diplomacy victory with the visible rules toggle.
+	await click(835,41)
 	await key(KEY_1)
+	check(board.panel=="" and not board.war.s.diplomacy.enabled,"classic rules for baseline")
 	board.war.interactive=false # simulate the remaining campaign via quick resolution
 	var player=preload("res://tests/jingzhou.gd")
 	for i in 7000:

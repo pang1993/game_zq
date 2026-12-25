@@ -37,7 +37,7 @@ func _ready():
 
 # Real campaign, preset orders only. No manual slot is touched.
 func open_counter():
-	begin(1)
+	begin(1,false)
 	war.s.campaign.level=1
 	war.build(8,War.Works.WALL,2)
 	war.dispatch(1,5,8,4,290,20)
@@ -56,7 +56,7 @@ func open_counter():
 # Advance a fresh campaign to the first attack on Zhijiang. The player
 # can continue the real war, including the earlier battle at Nanjin.
 func open_port_trial():
-	begin(1)
+	begin(1,false)
 	war.s.campaign.level=1
 	while war.s.tick<2*War.DAY and not war.pending and not war.s.outcome:
 		war.step()

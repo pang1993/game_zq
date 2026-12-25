@@ -8,10 +8,10 @@ const RAID_COST=8
 const LIMIT=100
 
 static func frontier(w,i):
-	return w.routes.links[i].any(func(j):return w.s.owners[j]!=w.s.owners[i])
+	return w.routes.links[i].any(func(j):return w.hostile(w.s.owners[j],w.s.owners[i]))
 
 static func reserve(w,i):
-	var exits=w.routes.links[i].filter(func(n):return w.s.owners[n]!=w.s.owners[i])
+	var exits=w.routes.links[i].filter(func(n):return w.hostile(w.s.owners[n],w.s.owners[i]))
 	if not exits:
 		return maxi(20,ceili(w.s.men[i]*0.1))
 	return maxi(40,ceili(w.s.men[i]*0.25))+(90 if exits.size()>1 else 0)
@@ -34,7 +34,7 @@ static func priority(w,i):
 static func incoming(w,at):
 	var total=0
 	for o in w.s.armies:
-		if o.get("task")=="convoy" and o.side==w.s.owners[at] and o.path[-1]==at:
+		if o.get("task")=="convoy" and o.get("recipient",o.side)==w.s.owners[at] and o.path[-1]==at:
 			total+=o.cargo
 	return total
 
@@ -50,6 +50,7 @@ static func fee(w,path):
 	return maxi(1,cost)
 
 static func freight_name(o):
+	if o.has("recipient"):return "盟粮"
 	if o.get("escort",false):
 		return "返航" if o.leg else "护粮船"
 	return "粮队"
@@ -107,7 +108,7 @@ static func raid_for(w,id):
 # The riders time their approach to meet the target outside the next post.
 static func options(w,side,convoy):
 	var choices=[]
-	if w.pending or w.s.outcome or convoy.get("task")!="convoy" or convoy.side==side or raid_for(w,convoy.id)!=null:
+	if w.pending or w.s.outcome or convoy.get("task")!="convoy" or not w.hostile(side,convoy.side) or not w.hostile(side,convoy.get("recipient",convoy.side)) or raid_for(w,convoy.id)!=null:
 		return choices
 	var a=convoy.path[convoy.leg]
 	var b=convoy.path[convoy.leg+1]
@@ -149,7 +150,7 @@ static func road_contacts(w):
 		if w.routes.afloat(a,b):
 			continue
 		for army in w.s.armies:
-			if army.side==cart.side or army.men==0 or army.has("task"):
+			if not w.hostile(army.side,cart.side) or not w.hostile(army.side,cart.get("recipient",cart.side)) or army.men==0 or army.has("task"):
 				continue
 			if army.path[army.leg]==b and army.path[army.leg+1]==a and w.routes.crossed(cart,army):
 				army.cargo+=cart.cargo
@@ -178,12 +179,25 @@ static func arrive(w,o,b):
 			w.log_event("%s军护粮船无处可归，部队解散。"%w.SEAL[o.side])
 	elif o.task=="convoy":
 		var ambush=raid_for(w,o.id)
-		if ambush!=null:
+		if ambush!=null and w.hostile(ambush.side,o.side) and w.hostile(ambush.side,o.get("recipient",o.side)):
 			# Commit the turn immediately, even if a battle pauses this tick.
 			ambush.cargo=o.cargo
 			ambush.leg=1
 			ambush.elapsed=0
 			w.log_event("%s军在%s截获%s军 %d 粮，正在运回。"%[w.SEAL[ambush.side],SITES[b][0],w.SEAL[o.side],o.cargo])
+		elif o.has("recipient"):
+			if s.owners[b]==o.recipient and w.Diplomacy.status(s,o.side,o.recipient)==w.Diplomacy.ALLY:
+				w.Rations.receive(w,b,o.cargo)
+				w.Diplomacy.trust(w.Diplomacy.pair(s,o.side,o.recipient),8)
+				w.Diplomacy.record(w,"%s军援粮 %d 送达%s。"%[w.SEAL[o.side],o.cargo,SITES[b][0]])
+			else:
+				var home=w.shelter(o.side,o.path[0])
+				if home>=0:w.Rations.receive(w,home,o.cargo)
+				w.Diplomacy.record(w,"盟约或归属有变，%s援粮撤回。"%SITES[b][0])
+		elif s.owners[b]!=o.side and not w.hostile(s.owners[b],o.side):
+			var home=w.shelter(o.side,b)
+			if home>=0:w.Rations.receive(w,home,o.cargo)
+			w.log_event("粮道经友军领地，粮队撤回。")
 		elif s.owners[b]!=o.side:
 			w.Rations.receive(w,b,o.cargo)
 			w.log_event("%s已易主，%s军粮队的 %d 粮被守军缴获。"%[SITES[b][0],w.SEAL[o.side],o.cargo])

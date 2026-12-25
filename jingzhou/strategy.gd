@@ -15,10 +15,16 @@ static func choose(w,side):
 	var c=s.campaign
 	var best=-1
 	var top=-INF
+	var request=w.Diplomacy.objective(w,side)
+	var coalition=w.Diplomacy.status(s,(side+1)%3,(side+2)%3)==w.Diplomacy.ALLY
 	for j in s.owners.size():
-		if s.owners[j]==side or not w.routes.links[j].any(func(i):return s.owners[i]==side):
+		if not w.hostile(side,s.owners[j]) or not w.routes.links[j].any(func(i):return s.owners[i]==side):
 			continue
-		var value=-w.defense(j)*0.35
+		var value=-w.defense(j)*0.35+(500 if request==j else 0)
+		if coalition:
+			# Break an allied supply link at a weak border, especially a port.
+			if w.routes.links[j].any(func(k):return s.owners[k]==3-side-s.owners[j]):value+=120
+			if w.SITES[j][1]==w.Region.PORT:value+=55
 		var p=w.scenario.priority[side].find(j)
 		if p>=0:
 			value+=120-25*p
@@ -62,6 +68,7 @@ static func prepare(w,side):
 static func score(w,side,from,to):
 	var c=w.s.campaign
 	var value=55 if c.focus[side]==to else 0
+	if w.Diplomacy.objective(w,side)==to:value+=350
 	if c.last[to]>0 and w.s.tick-c.last[to]<=w.DAY*2:
 		value+=100
 	if side==1 and w.routes.afloat(from,to):
@@ -79,7 +86,7 @@ static func support(w,side,at,target,muster=false):
 	for i in w.routes.links[at]:
 		if s.owners[i]!=side or i==target or w.exposed(side,i) or s.campaign.rest[i]:
 			continue
-		var keep=100 if w.routes.links[i].any(func(j):return s.owners[j]!=side) else 50
+		var keep=100 if w.routes.links[i].any(func(j):return w.hostile(side,s.owners[j])) else 50
 		var h=commander(w,i,side)
 		var count=mini(150,mini(s.men[i]-keep,w.affordable([i,at]))/10*10)
 		if h<0 or count<50 or (w.officers(i).size()==1 and keep>=100):
@@ -114,7 +121,7 @@ static func flank(w,side,primary):
 			continue
 		n=mini(n,w.Careers.limit(w,h))
 		for j in w.routes.links[at]:
-			if j in [primary.to,w.GatePlan.SITE] or s.owners[j]==side or (not w.routes.region.north and s.owners[j]!=s.owners[primary.to]) or w.committed(side,j):
+			if j in [primary.to,w.GatePlan.SITE] or not w.hostile(side,s.owners[j]) or (not w.routes.region.north and s.owners[j]!=s.owners[primary.to]) or w.committed(side,j):
 				continue
 			if w.supply([at,j],n)+w.Rations.upkeep(s.men[at]-n)>s.grain[at]:
 				continue
@@ -208,3 +215,44 @@ static func regional(w,side):
 			w.log_event("%s军从%s抽调 %d 人驰援%s。"%[w.SEAL[side],w.SITES[rescue.origin][0],rescue.men,w.SITES[at][0]])
 			return true
 	return false
+
+# A truce frees a garrison on the quiet front. Keep a local reserve and
+# avoid stripping it if the pact will expire before the march is useful.
+static func redeploy(w,side):
+	var s=w.s
+	if not s.diplomacy.enabled or not w.routes.region.north:return false
+	var best={}
+	var top=-INF
+	for friend in 3:
+		if not w.Diplomacy.status(s,side,friend):continue
+		var remaining=w.Diplomacy.pair(s,side,friend).until-s.tick
+		if remaining<=60:continue
+		for i in w.count_sites:
+			if s.owners[i]!=side or s.men[i]<210 or s.campaign.rest[i] or w.exposed(side,i) or w.Logistics.frontier(w,i):continue
+			var h=commander(w,i,side)
+			if h<0:continue
+			var quiet=false
+			for n in w.routes.links[i]:
+				if s.owners[n]==friend or (s.owners[n]==side and w.routes.links[n].any(func(k):return s.owners[k]==friend)):
+					quiet=true
+					break
+			if not quiet:continue
+			for j in w.count_sites:
+				if s.owners[j]!=side or not w.Logistics.frontier(w,j) or w.committed(side,j):continue
+				var path=w.routes.find(i,j,s.owners)
+				if not path:continue
+				var eta=w.routes.travel(path)
+				var count=mini(180,mini((s.men[i]-140)/10*10,w.affordable(path)))
+				if eta+60>=remaining or count<60:continue
+				var stock=s.grain[i]-w.supply(path,count)-w.Rations.upkeep(s.men[i]-count)
+				if stock<0:continue
+				var cargo=mini(40,stock)
+				var score=count-eta*.25-s.men[j]*.3+minf(w.Logistics.shortage(w,j),50)
+				if i==w.scenario.home[side]:score-=100
+				if w.exposed(side,j):score+=160
+				if score>top:
+					top=score
+					best={"origin":i,"dest":j,"hero":h,"men":count,"cargo":cargo}
+	if not best or not w.dispatch(side,best.origin,best.dest,best.hero,best.men,best.cargo):return false
+	w.Diplomacy.record(w,"%s军趁停战从%s调 %d 人、%d 粮支援%s。"%[w.SEAL[side],w.SITES[best.origin][0],best.men,best.cargo,w.SITES[best.dest][0]])
+	return true

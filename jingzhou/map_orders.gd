@@ -117,7 +117,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -245,7 +245,10 @@ func draw_hud():
 		grain_warning()
 		if following<0:
 			box(Rect2(26,821,432,46),Color(INK,.94),EDGE)
-			txt("点据点下令  ·  点军旗查军团  ·  H 隐藏",242,844,17,PAPER,1)
+			var visitor=War.Diplomacy.inbox(s)
+			btn(Rect2(26,821,154,46),War.SEAL[visitor]+"使来访 D" if visitor>=0 else "外交  D",envoys.open.bind(self),1 if visitor>=0 else 2,true,"",18)
+			txt("点据点下令    ·    H 隐藏",319,844,17,PAPER,1)
+			if s.diplomacy.enabled:envoys.ribbons(self)
 			btn(Rect2(1095,821,320,46),command.mission(s) if s.campaign.tutorial else "战役目标与史册",command.open.bind(self,1 if s.campaign.tutorial else 2),0,true,"",16)
 		else:
 			var order=current_order(following)
@@ -267,6 +270,8 @@ func draw_destinations():
 			var own=war.s.owners[i]==war.s.player
 			route_line(path,JADE if own else DANGER)
 			hint="%s  →  %s     %s   ·   %.1f 小时"%[SITES[chosen_site][0],SITES[i][0],"增援" if own else "进攻",life.routes.travel(path)/10.]
+		elif not war.hostile(war.s.player,war.s.owners[i]) and war.s.owners[i]!=war.s.player:
+			hint=envoys.state(war,war.s.player,war.s.owners[i])+"，无法进攻或借道"
 		else:
 			hint="无法抵达，请选择可通行的据点"
 	box(Rect2(401,25,638,62),INK,EDGE)
@@ -344,7 +349,10 @@ func draw_commands():
 	elif own:
 		btn(Rect2(x+200,y+16,94,35),"近观  C" if compact else "全景  F",zoom_to.bind(i) if compact else reset_view,0,true,"",15)
 	else:
-		txt(Scenarios.ROLES.get(i,KIND_FULL[SITES[i][1]]),x+197,y+35,16,GOLD)
+		if war.s.diplomacy.enabled:
+			var treaty=War.Diplomacy.status(war.s,side,war.s.player)
+			btn(Rect2(x+200,y+16,94,35),War.Diplomacy.NAMES[treaty]+"  D",envoys.open.bind(self,side),2 if treaty else 0,true,"",15)
+		else:txt(Scenarios.ROLES.get(i,KIND_FULL[SITES[i][1]]),x+197,y+35,16,GOLD)
 	var role="太守" if chief>=0 and chief==war.governor(i) else "驻将"
 	var title_text=role+"  "+(War.HERO[chief].name if chief>=0 else "无")
 	if own and officers:title_text+="    %d 将  ›"%officers.size()
@@ -370,7 +378,9 @@ func draw_commands():
 			return
 		btn(Rect2(x+20,y+181,87,49),"近观",zoom_to.bind(i),0,true,"",17)
 		btn(Rect2(x+114,y+181,96,49),"本阵",home,0,true,"",17)
-		btn(Rect2(x+217,y+181,127,49),"发兵攻取",attack_site,1,true,"",17)
+		if war.hostile(war.s.player,side):
+			btn(Rect2(x+217,y+181,127,49),"发兵攻取",attack_site,1,true,"",17)
+		else:btn(Rect2(x+217,y+181,127,49),"遣使交涉",envoys.open.bind(self,side),2,true,"",17)
 		return
 	match page:
 		"officer":draw_officer(x,y,i,officers)

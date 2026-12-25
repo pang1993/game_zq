@@ -53,6 +53,7 @@ func refresh(u):
 			if ok:
 				var s=copy.s
 				label="%s  %s军  %s   %s  %d / %d"%[u.Scenarios.TITLES[s.scenario],War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
+				if s.diplomacy.enabled:label+="   外交"
 				if copy.pending:label+="    交战前"
 			else:label="无法读取"
 		slots.append({"label":label,"ok":ok,"exists":exists})

@@ -95,7 +95,7 @@ func assault(w,side,at,hero):
 func relieve(w,side):
 	var threat
 	for o in w.s.armies:
-		if o.side==side or o.has("task") or not o.men or o.path[-1]!=SITE:
+		if not w.hostile(o.side,side) or o.has("task") or not o.men or o.path[-1]!=SITE:
 			continue
 		if o.path.slice(o.leg+1,-1).any(func(i):return w.s.owners[i]!=o.side):
 			continue

@@ -120,4 +120,4 @@ func persistence():
 	var file=FileAccess.open(path,FileAccess.WRITE)
 	file.store_var(old)
 	file.close()
-	check(copy.restore(path) and copy.s.version==10 and copy.s.careers==Book.initial() and copy.s.armies==old.armies and copy.s.factions==old.factions,"V0.7.9 keeps orders and hires without invented awards")
+	check(copy.restore(path) and copy.s.version==11 and copy.s.careers==Book.initial() and copy.s.armies==old.armies and copy.s.factions==old.factions,"V0.7.9 keeps orders and hires without invented awards")

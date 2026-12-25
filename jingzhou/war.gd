@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Diplomacy=preload("res://jingzhou/diplomacy.gd")
 const Economy=preload("res://jingzhou/economy.gd")
 const Careers=preload("res://jingzhou/careers.gd")
 const Corps=preload("res://jingzhou/corps.gd")
@@ -34,11 +35,11 @@ var interactive=false
 var scenario
 var count_sites
 
-func _init(network,side=2):
+func _init(network,side=2,diplomatic=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"version":10,"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"version":11,"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -50,6 +51,9 @@ func _init(network,side=2):
 	for h in range(People.RETAINERS,HERO.size()):
 		s.station.append(People.FREE)
 	log_event("统领%s军，夺取全境 %d 处据点。"%[LORD[side],count_sites])
+
+func hostile(a,b):
+	return a!=b and Diplomacy.status(s,a,b)==Diplomacy.WAR
 
 func date_text(offset=0):
 	var tick=s.tick+offset
@@ -195,7 +199,7 @@ func finish_works():
 func computer_build(i,side):
 	if facility(i).kind>=0 or (i in s.posts and s.tick<2*DAY):
 		return
-	var frontier=routes.links[i].any(func(j):return s.owners[j]!=side)
+	var frontier=routes.links[i].any(func(j):return hostile(side,s.owners[j]))
 	var priorities=[Works.WALL,Works.BARRACKS,Works.MARKET,Works.FARM] if frontier else [Works.MARKET,Works.FARM,Works.BARRACKS,Works.WALL]
 	if i in s.posts:
 		priorities.append(Works.SPECIAL)
@@ -286,7 +290,7 @@ func threats(side=-1):
 		side=s.player
 	var result=[]
 	for order in s.armies:
-		if order.side==side or order.men==0 or order.has("task"):
+		if not hostile(side,order.side) or order.men==0 or order.has("task"):
 			continue
 		var eta=-order.elapsed
 		for k in range(order.leg+1,order.path.size()):
@@ -375,7 +379,7 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	if pending or s.outcome!=0 or a<0 or a>=count_sites or s.owners[a]!=side or h not in officers(a):
 		return false
 	var path=routes.find(a,b,s.owners)
-	if path.is_empty() or cargo<0 or (urgent and (men==0 or s.owners[b]!=side)):
+	if path.is_empty() or Diplomacy.status(s,side,s.owners[b]) or cargo<0 or (urgent and (men==0 or s.owners[b]!=side)):
 		return false
 	if men==0:
 		if s.owners[b]!=side or cargo!=0:
@@ -665,7 +669,7 @@ func resolve():
 		if routes.afloat(a,b):
 			continue
 		for other in s.armies.duplicate():
-			if order.side==other.side or other.men==0 or other.has("task"):
+			if not hostile(order.side,other.side) or other.men==0 or other.has("task"):
 				continue
 			if other.path[other.leg]!=b or other.path[other.leg+1]!=a:
 				continue
@@ -689,6 +693,12 @@ func resolve():
 			order.leg+=1
 			order.elapsed=0
 		elif order.men>0 and s.owners[b]!=order.side:
+			if not hostile(order.side,s.owners[b]):
+				var base=shelter(order.side,b)
+				if base>=0:Rations.receive(self,base,order.cargo)
+				retreat_order(order,b,order.men)
+				log_event("%s遇友军，遵约撤回。"%HERO[order.hero].name)
+				continue
 			meet(order,b)
 			if pending:
 				return
@@ -730,13 +740,14 @@ func committed(side,at):
 	return s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==at)
 
 func exposed(side,at):
-	return s.armies.any(func(o):return not o.has("task") and o.side!=side and o.men>0 and o.path.slice(o.leg+1).has(at))
+	return s.armies.any(func(o):return not o.has("task") and hostile(side,o.side) and o.men>0 and o.path.slice(o.leg+1).has(at))
 
 # Return true if this council already used its logistics action on a raid.
 func computer(side):
 	Careers.council(self,side)
 	var goal=Strategy.prepare(self,side)
 	var reinforced=Strategy.regional(self,side)
+	if not reinforced:reinforced=Strategy.redeploy(self,side)
 	if Harbour.computer(self,side):
 		return false
 	var best={}
@@ -764,7 +775,7 @@ func computer(side):
 		if (i in [GatePlan.SITE,Harbour.SITE] or s.tick>=DAY*2) and exposed(side,i):
 			continue
 		for j in routes.links[i]:
-			if committed(side,j):
+			if Diplomacy.status(s,side,s.owners[j]) or committed(side,j):
 				continue
 			if j in [GatePlan.SITE,Harbour.SITE] and s.owners[j]==side and exposed(side,j):
 				# Use the timed relief checks for threatened gates and ports.
@@ -790,7 +801,7 @@ func computer(side):
 				if value<0:
 					continue
 				value+=120+Strategy.score(self,side,i,j)
-			elif s.men[j]<s.men[i]*0.45 and routes.links[j].any(func(k): return s.owners[k]!=side) and not routes.links[i].any(func(k):return s.owners[k]!=side):
+			elif s.men[j]<s.men[i]*0.45 and routes.links[j].any(func(k): return s.owners[k]!=side) and not routes.links[i].any(func(k):return hostile(side,s.owners[k])):
 				value=30
 			else:
 				continue
@@ -836,6 +847,7 @@ func step():
 	if pending or s.outcome!=0:
 		return
 	s.tick+=1
+	Diplomacy.advance(self)
 	# Buildings finished at midnight or enemy arrival count immediately.
 	finish_works()
 	if s.tick%DAY==0:
@@ -937,6 +949,9 @@ func restore(path=SLOT):
 		data.economy=Economy.initial()
 	if typeof(data)==TYPE_DICTIONARY and not data.has("scenario"):
 		data.scenario=Region.Scenarios.CLASSIC
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==10:
+		data.version=11
+		data.diplomacy=Diplomacy.initial()
 	if not valid_save(data):
 		return false
 	s=data
@@ -947,7 +962,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=10 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=11 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -967,7 +982,7 @@ func valid_save(data):
 		return false
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
-	if not Economy.valid(data,DAY):return false
+	if not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:
@@ -981,7 +996,7 @@ func valid_save(data):
 		for key in ["id","side","men","cargo","leg","elapsed"]:
 			if typeof(o.get(key))!=TYPE_INT or o[key]<0:
 				return false
-		if o.id<=serial or o.id>data.serial or typeof(o.get("hero"))!=TYPE_INT:
+		if o.side>2 or o.id<=serial or o.id>data.serial or typeof(o.get("hero"))!=TYPE_INT:
 			return false
 		if o.leg>=o.path.size()-1:
 			return false
@@ -997,6 +1012,7 @@ func valid_save(data):
 			return false
 		if o.has("relay") and (typeof(o.relay)!=TYPE_BOOL or not o.relay or o.has("task") or not o.get("urgent",false) or not routes.reception(o.path)):
 			return false
+		if o.has("recipient") and (not data.diplomacy.enabled or typeof(o.recipient)!=TYPE_INT or o.recipient not in [0,1,2] or o.side==o.recipient or o.get("task")!="convoy" or o.has("escort") or o.path.size()!=2 or o.cargo!=Diplomacy.LOAD):return false
 		if o.has("escort") and (o.get("task")!="convoy" or typeof(o.escort)!=TYPE_BOOL or not o.escort):
 			return false
 		if o.has("task"):

@@ -5,6 +5,8 @@ const GUIDE=["据秭归守峡口，顺江争南津关","扼守夷陵，先取当
 const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
+var envoys=preload("res://jingzhou/envoys.gd").new()
+var diplomacy_on=true
 var command=preload("res://jingzhou/campaign_board.gd").new()
 const District=preload("res://jingzhou/district.gd")
 var districts={}
@@ -173,7 +175,7 @@ func choose_lord():
 
 func corps_start():
 	classic_trial()
-	begin(2)
+	begin(2,false)
 	war.hire(7,16,2)
 	prepare(6)
 	formation.open(self)
@@ -206,8 +208,8 @@ func guided_start():
 	begin(0)
 	command.open(self,1)
 
-func begin(side):
-	war=War.new(life.routes,side)
+func begin(side,normal=true):
+	war=War.new(life.routes,side,normal and diplomacy_on)
 	war.s.campaign.level=command.level
 	resume_map(war.scenario.home[side])
 
@@ -494,7 +496,7 @@ func back():
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"formation": panel="order"
-		"armies": panel=""
+		"armies","envoys": panel=""
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
 		"grain": panel=grain_board.previous
@@ -518,6 +520,11 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel=="lords" and event.keycode==KEY_D and event.shift_pressed:
+		diplomacy_on=not diplomacy_on
+	elif panel in ["","envoys"] and event.keycode==KEY_D:
+		if panel=="envoys":back()
+		else:envoys.open(self)
 	elif panel=="" and event.keycode==KEY_G:
 		overview.open(self)
 	elif event.keycode==KEY_U and panel in ["","armies","order","formation"]:
@@ -611,9 +618,13 @@ func target():
 	expires=0
 
 func reachable(i):
+	if War.Diplomacy.status(war.s,war.s.player,war.s.owners[i]):return []
 	return life.routes.find(chosen_site,i,war.s.owners) if max_size()>0 or war.s.owners[i]==war.s.player else []
 
 func prepare(i):
+	if War.Diplomacy.status(war.s,war.s.player,war.s.owners[i]):
+		notice("双方有约在先，不能攻取此地")
+		return
 	var path=reachable(i)
 	if path.is_empty():
 		notice("兵力不足，仅可调将至己方据点" if max_size()==0 else "沿途有敌军，须先夺取中间据点")
@@ -784,16 +795,17 @@ func draw_lords():
 	line(285,18,285,66)
 	txt(("%d 地战役    /    V"%SITES.size())+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
 	var has_save=FileAccess.file_exists(save_path)
-	btn(Rect2(612,19,130,46),"存档  M",command.archive.bind(self),0,true,"",17)
+	btn(Rect2(714,19,142,46),"外交    开" if diplomacy_on else "外交    关",func():diplomacy_on=not diplomacy_on,2 if diplomacy_on else 0,true,"Shift + D",17)
+	btn(Rect2(578,19,126,46),"存档  M",command.archive.bind(self),0,true,"",17)
 	btn(Rect2(676,590,226,48),"切换荆州   Tab" if view.region.north else "荆襄争夺   Tab",swap_story,2 if view.region.north else 1,true,"",18)
 	btn(Rect2(917,590,242,48),"三将演武   A",tactics_start,1,true,"",18)
 	btn(Rect2(1175,590,220,48),"政务试开局   V",economy_start,2,true,"",18)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
 	box(Rect2(276,590,386,48),Color(INK,0.94),EDGE)
 	txt(["敌军决策较慢    ·    适合熟悉水陆调度","标准节奏    ·    敌军每 14.4 小时决策","敌军提前行动    ·    集结并补防后方"][command.level],469,614,16,GOLD,1)
-	btn(Rect2(759 if has_save else 1008,19,189,46),"峡江巡游  P",open_tour,0,true,"",17)
+	btn(Rect2(866,19,151 if has_save else 338,46),"峡江巡游  P",open_tour,0,true,"",17)
 	if has_save:
-		btn(Rect2(967,19,231,46),"继续战局",restore_game,2,true,"",18)
+		btn(Rect2(1027,19,177,46),"继续战局",restore_game,2,true,"",18)
 	btn(Rect2(1216,19,190,46),"退出游戏  Esc",back,3,true,"",17)
 	box(Rect2(0,658,1440,242),Color(INK,0.967))
 	line(0,658,1440,658,GOLD,2)
@@ -1073,6 +1085,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="envoys":
+		envoys.draw(self)
+		return
 	if panel=="finder":
 		overview.finder(self)
 		return

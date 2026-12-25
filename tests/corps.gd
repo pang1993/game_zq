@@ -52,7 +52,7 @@ func posts():
 	var file=FileAccess.open(path,FileAccess.WRITE)
 	file.store_var(legacy)
 	file.close()
-	check(copy.restore(path) and copy.s.version==10 and copy.facility(4).levels==[0,0,0,0,0],"migrate V0.6")
+	check(copy.restore(path) and copy.s.version==11 and copy.facility(4).levels==[0,0,0,0,0],"migrate V0.6")
 	var invalid=w.s.duplicate(true)
 	invalid.posts[2].type=1
 	check(not w.valid_save(invalid),"reject mismatched type")

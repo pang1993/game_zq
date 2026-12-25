@@ -291,7 +291,7 @@ func traffic(ui,w,list):
 		return
 	var b=order.path[order.leg+1]
 	var eta=w.routes.leg_duration(order)-order.elapsed
-	ui.label("%s军  ·  %s"%[w.LORD[order.side],"运粮队" if order.task=="convoy" else "截粮轻骑"],674,218,25,C.PAPER)
+	ui.label("%s军  ·  %s"%[w.LORD[order.side],L.freight_name(order) if order.task=="convoy" else "截粮轻骑"],674,218,25,C.PAPER)
 	ui.btn(Rect2(1130,195,184,46),"跟随队伍",track.bind(ui,order.id),2,true,"",17)
 	ui.box(Rect2(675,269,640,153),C.DEEP,C.EDGE)
 	ui.txt("%s  →  %s"%[SITES[order.path[order.leg]][0],SITES[b][0]],695,307,21,C.PAPER)
@@ -319,6 +319,10 @@ func traffic(ui,w,list):
 		hint="轻骑正在返程，归营后兵粮入库。" if order.leg else "轻骑正在赶往截粮点，无需再下令。"
 	elif L.raid_for(w,order.id)!=null:
 		hint="已有敌对轻骑出动，准备在%s外截粮。"%SITES[b][0]
+	elif order.has("recipient"):
+		hint="援粮送往%s军。盟约结束或收粮地易主时撤回。"%w.SEAL[order.recipient]
+	elif not w.hostile(order.side,w.s.player) and order.side!=w.s.player:
+		hint="双方有约，不能截取对方粮草。"
 	elif order.side==w.s.player:
 		hint="己方粮队正在运输，沿途据点失守时粮草会被缴获。"
 	elif w.routes.afloat(order.path[order.leg],b):

@@ -21,7 +21,7 @@ func council(w):
 		var best=[]
 		var top=-INF
 		for j in s.owners.size():
-			if s.owners[j]==side or w.committed(side,j):continue
+			if not w.hostile(side,s.owners[j]) or w.committed(side,j):continue
 			var p=w.routes.find(i,j,s.owners)
 			if not p:continue
 			var n=mini(w.Careers.limit(w,h),w.affordable(p))
@@ -61,8 +61,9 @@ func council(w):
 
 # One set of orders per engagement. No combat retries or changes to the
 # other factions. A long march needs cargo and a reserve at the frontier.
-func campaign(routes,side):
-	var w=War.new(routes,side)
+func campaign(routes,side,diplomatic=false):
+	var w=War.new(routes,side,diplomatic)
+	if diplomatic and side==0:check(w.Diplomacy.act(w,0,1,w.Diplomacy.TRUCE),"Liu secures his southern front")
 	w.interactive=true
 	for t in 55*War.DAY:
 		if w.s.tick%20==0:council(w)
@@ -79,6 +80,7 @@ func campaign(routes,side):
 				check(false,"battle rejected")
 				return
 		if w.s.outcome:break
+		if diplomatic and t%w.DAY==0:check(w.valid_save(w.s),"diplomacy and campaign agree")
 	print(w.LORD[side]," ",w.date_text()," ",w.s.owners.count(side)," / ",w.count_sites)
 	check(w.s.outcome==1 and w.s.owners.count(side)==22 and w.valid_save(w.s),"unify Jingxiang as "+w.LORD[side])
 

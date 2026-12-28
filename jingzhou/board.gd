@@ -9,6 +9,7 @@ var envoys=preload("res://jingzhou/envoys.gd").new()
 var diplomacy_on=true
 var navy_on=true
 var story_on=true
+var fronts=preload("res://jingzhou/front_board.gd").new()
 var annals=preload("res://jingzhou/annals.gd").new()
 var admiralty=preload("res://jingzhou/admiralty.gd").new()
 var command=preload("res://jingzhou/campaign_board.gd").new()
@@ -333,6 +334,16 @@ func practice(side=0,city=false):
 	drilling=true
 	begin_combat()
 
+func front_trial():
+	switch_story(Scenarios.NORTH)
+	war=War.new(life.routes,2,true,true,true)
+	resume_map(13)
+	var z=war.s.fronts[0]
+	z.sites=[13,14,15]
+	z.chief=8
+	z.goal=12
+	fronts.open(self,0)
+
 func story_trial():
 	switch_story(Scenarios.NORTH)
 	war=War.new(life.routes,1,true,true,true)
@@ -542,6 +553,7 @@ func back():
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"formation": panel="order"
+		"fronts":fronts.back(self)
 		"annals":annals.back(self)
 		"armies","envoys","navy": panel=""
 		"order": panel="intel" if from_intel else "target"
@@ -567,6 +579,10 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif event.keycode==KEY_X and panel in ["lords","","fronts"]:
+		if panel=="lords":front_trial()
+		elif panel=="fronts":back()
+		else:fronts.open(self)
 	elif panel=="lords" and event.keycode==KEY_T:
 		if event.shift_pressed:story_on=not story_on
 		else:story_trial()
@@ -869,6 +885,7 @@ func draw_lords():
 	box(Rect2(0,658,1440,242),Color(INK,0.967))
 	line(0,658,1440,658,GOLD,2)
 	btn(Rect2(45,671,212,43),"群英纪事   T",story_trial,1,true,"",18)
+	btn(Rect2(276,530,220,45),"襄阳会战   X",front_trial,1,true,"",18)
 	btn(Rect2(45,530,220,45),"群英事件    开" if story_on else "群英事件    关",func():story_on=not story_on,2 if story_on else 0,true,"Shift + T",17)
 	btn(Rect2(272,671,209,43),"用人试开局   Y",careers_start,1,true,"",18)
 	btn(Rect2(495,671,210,43),"军团试开局   U",corps_start,2,true,"",18)
@@ -1147,6 +1164,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="fronts":
+		fronts.draw(self)
+		return
 	if panel=="annals":
 		annals.draw(self)
 		return

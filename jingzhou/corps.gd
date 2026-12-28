@@ -91,6 +91,8 @@ static func can_merge(w,a,b):
 static func merge(w,a,b):
 	if not can_merge(w,a,b):
 		return false
+	w.Fronts.detach(w,a.id)
+	w.Fronts.detach(w,b.id)
 	if b.get("returning",false):a.returning=true
 	a.units=roster(a)+roster(b)
 	a.men+=b.men
@@ -110,6 +112,7 @@ static func can_split(w,o,k):
 static func split(w,o,k):
 	if not can_split(w,o,k):return false
 	var u=o.units[k]
+	w.Fronts.detach(w,o.id)
 	var part=o.duplicate(true)
 	w.s.serial+=1
 	part.id=w.s.serial
@@ -170,6 +173,7 @@ static func redirect(w,o,dest):
 		if item.path[-1]!=dest or w.s.grain[o.path[0]]<item.extra:
 			continue
 		w.s.grain[o.path[0]]-=item.extra
+		w.Fronts.detach(w,o.id)
 		o.path=item.path
 		if not o.leg and not o.elapsed:
 			o.erase("relay")
@@ -194,7 +198,9 @@ static func withdrawal(w,o,recalling=false):
 
 static func withdraw(w,o):
 	if not editable(w,o):return false
-	return recall(w,o)
+	if not recall(w,o):return false
+	w.Fronts.detach(w,o.id)
+	return true
 
 static func recall(w,o):
 	var move=withdrawal(w,o,true)

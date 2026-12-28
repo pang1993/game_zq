@@ -117,7 +117,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -235,6 +235,16 @@ func draw_hud():
 	var prisoners=ledger.roster(war,true).size()
 	btn(Rect2(732,26,93,44),"俘将 %d"%prisoners if prisoners else "将册  Y",ledger.open.bind(self),1 if prisoners else 0,true,"",17)
 	var count=formation.columns(war).size()
+	if not opened:
+		var active_zones=s.fronts.filter(func(z):return z.active).size()
+		var y=206 if s.armies.any(func(o):return o.side==s.player) else 103
+		var label_text="战区 %d   X"%active_zones if active_zones else "战区   X"
+		var focus=s.fronts.find_custom(func(z):return z.active and z.mode==War.Fronts.ATTACK)
+		if focus>=0:
+			var z=s.fronts[focus]
+			var issued=z.rows.filter(func(row):return row.id>0).size()
+			label_text="合围%s    已发 %d / %d 路      战区  X"%[SITES[z.goal][0],issued,z.rows.size()]
+		btn(Rect2(26,y,365 if focus>=0 else 153,43),label_text,fronts.open.bind(self,focus),2 if active_zones else 0,true,"",17)
 	var names=["全景  F","军团 %d"%count,"军情 %d"%alerts.size(),"粮道","整备  K","军帐"]
 	var actions=[reset_view,formation.inspect_armies.bind(self),open_intel,grain_board.open.bind(self),command.open.bind(self),func():panel="menu"]
 	for k in names.size():

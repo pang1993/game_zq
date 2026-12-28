@@ -26,6 +26,7 @@ var result={}
 var ai_turn=0
 var waves=[]
 var joined=0
+var reserve_lane=-1
 var officer_ready={}
 
 # One formation of each type. Orders change equipment, not training.
@@ -335,6 +336,7 @@ func predict():
 		return {}
 	var copy=get_script().new(clash)
 	copy.ranks=ranks.duplicate(true)
+	copy.reserve_lane=reserve_lane
 	copy.tactics.forms=tactics.forms.duplicate()
 	copy.tactics.pursue=tactics.pursue.duplicate()
 	if siege:
@@ -552,6 +554,14 @@ func reinforce(wave):
 		if wave.lines:
 			n=wave.lines[lane].men
 			morale=wave.lines[lane].morale
+		# Redirect only fresh allied troops. Preserve the incoming army's total
+		# numbers and average morale even if its original ranks differ in size.
+		if side==player and reserve_lane>=0:
+			var flank=wave.men/5
+			n=wave.men-2*flank if lane==reserve_lane else flank
+			if wave.lines:
+				morale=0.0
+				for row in wave.lines:morale+=float(row.morale*row.men)/wave.men
 		if not n:
 			continue
 		r.morale=(r.morale*r.men+morale*n)/(r.men+n)

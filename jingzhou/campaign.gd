@@ -174,5 +174,6 @@ static func record(w,b,r):
 	var place=w.SITES[at][0]+("驿道" if b.other!=null else "")
 	w.Careers.battle(w,b,r)
 	w.Story.battle(w,b,r)
+	w.Fronts.report(w,b,r)
 	c.history.push_front("%s    %s    %s %d → %d    %s %d → %d    %s胜"%[w.date_text(),place,w.SEAL[b.sides[0]],b.men[0],r.left[0],w.SEAL[b.sides[1]],b.men[1],r.left[1],w.SEAL[b.sides[r.winner]]])
 	c.history.resize(mini(50,c.history.size()))

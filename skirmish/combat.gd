@@ -182,6 +182,11 @@ func camera(close):
 		stage.reset_camera()
 	dirty=true
 
+func reserves():
+	if sim.waves.slice(sim.joined).any(func(wave):return wave.side==sim.player):
+		sim.reserve_lane=(sim.reserve_lane+2)%4-1
+		refresh()
+
 func _input(event):
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo:
 		return
@@ -220,6 +225,7 @@ func _input(event):
 				if phase=="running": sim.drum()
 			KEY_T: use_skill()
 			KEY_V: rotate_line()
+			KEY_B: reserves()
 			KEY_A: plan()
 			KEY_I:
 				if selected>=0: autonomy(selected)
@@ -641,7 +647,10 @@ func _draw():
 			var eta=ceili(wave.time-sim.clock)
 			var y=218 if sim.siege and phase=="deploy" else 181
 			box(Rect2(498,y-17,444,34),Color(INK,0.95),GOLD)
-			txt("会战  ·  %s%s率 %d 人   /   %d 秒后入阵"%["我军" if wave.side==sim.player else "敌军",wave.name,wave.men,eta],720,y,17,GOLD,1)
+			txt("会战 %d/%d  ·  %s%s率 %d 人   /   %d 秒后入阵"%[sim.joined+1,sim.waves.size(),"我军" if wave.side==sim.player else "敌军",wave.name,wave.men,eta],720,y,17,GOLD,1)
+			if sim.waves.slice(sim.joined).any(func(incoming):return incoming.side==sim.player):
+				var choice="原阵增援" if sim.reserve_lane<0 else "六成援"+Battle.WINGS[sim.reserve_lane]
+				btn(Rect2(952,y-18,174,37),choice+"   B",reserves,2,true,"切换后续援军的主援方向",16)
 		controls()
 		if sim.siege:
 			siege_orders()

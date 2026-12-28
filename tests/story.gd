@@ -130,4 +130,4 @@ func persistence():
 	var file=FileAccess.open(slot,FileAccess.WRITE)
 	file.store_var(data)
 	file.close()
-	check(w.restore(slot) and w.s.version==13 and not w.s.story and w.s.navy and w.s.diplomacy.enabled,"legacy rules retained")
+	check(w.restore(slot) and w.s.version==14 and not w.s.story and w.s.navy and w.s.diplomacy.enabled,"legacy rules retained")

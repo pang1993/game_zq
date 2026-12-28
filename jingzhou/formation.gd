@@ -172,6 +172,7 @@ func draw_armies(ui):
 	ui.curtain(Rect2(116,90,1208,720))
 	ui.label("行 军 军 团",160,147,30,C.PAPER)
 	ui.txt("在途 %d 支     /     "%all.size()+w.date_text(),420,148,18,C.GOLD)
+	ui.btn(Rect2(847,124,198,46),"战区军令",ui.fronts.open.bind(ui),2,true,"",17)
 	ui.btn(Rect2(1080,124,203,46),"返回地图   Esc",ui.back,0,true,"",17)
 	ui.rule(160,193,1120)
 	if not all:

@@ -4,7 +4,9 @@ func _ready():
 	super()
 	get_tree().auto_accept_quit=false
 	var args=OS.get_cmdline_user_args()
-	if "--story" in args:
+	if "--front" in args:
+		front_trial()
+	elif "--story" in args:
 		story_trial()
 	elif "--naval" in args:
 		river_trial()

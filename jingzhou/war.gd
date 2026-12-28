@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Fronts=preload("res://jingzhou/fronts.gd")
 const Story=preload("res://jingzhou/incidents.gd")
 const Navy=preload("res://jingzhou/navy.gd")
 const Diplomacy=preload("res://jingzhou/diplomacy.gd")
@@ -41,7 +42,7 @@ func _init(network,side=2,diplomatic=false,naval=false,living=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"version":13,"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"version":14,"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -885,6 +886,7 @@ func finish_tick():
 	resolve()
 	if pending:return
 	Story.advance(self)
+	Fronts.advance(self)
 	if s.outcome!=0:
 		return
 	for side in 3:
@@ -984,6 +986,9 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==12:
 		data.version=13
 		data.story={}
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==13:
+		data.version=14
+		data.fronts=Fronts.initial()
 	if not valid_save(data):
 		return false
 	s=data
@@ -994,7 +999,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=13 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=14 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -1068,4 +1073,4 @@ func valid_save(data):
 			return false
 		if at>=0 and data.owners[at]!=data.factions[h]:
 			return false
-	return Plans.valid(data,routes,DAY)
+	return Fronts.valid(data,routes) and Plans.valid(data,routes,DAY)

@@ -36,6 +36,8 @@ func run():
 	await key(KEY_Y)
 	check(w.dispatch(2,8,6,10,180),"reinforce occupied port")
 	w.advance(w.TICK*w.DAY)
+	check(w.s.careers[7].loyalty==63 and w.Story.threshold(w,7,2)<63 and not book.dispose(w,7,2,true),"Han Dang resists recruitment for an extra day")
+	w.advance(w.TICK*w.DAY)
 	await key(KEY_Y)
 	await click(680,722)
 	check(w.s.factions[7]==2 and board.ledger.h==7,"recruit prisoner")

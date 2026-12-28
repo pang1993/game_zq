@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Story=preload("res://jingzhou/incidents.gd")
 const Navy=preload("res://jingzhou/navy.gd")
 const Diplomacy=preload("res://jingzhou/diplomacy.gd")
 const Economy=preload("res://jingzhou/economy.gd")
@@ -36,11 +37,11 @@ var interactive=false
 var scenario
 var count_sites
 
-func _init(network,side=2,diplomatic=false,naval=false):
+func _init(network,side=2,diplomatic=false,naval=false,living=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"version":12,"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"version":13,"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -51,6 +52,9 @@ func _init(network,side=2,diplomatic=false,naval=false):
 		s.campaign.peak[faction]=s.owners.count(faction)
 	for h in range(People.RETAINERS,HERO.size()):
 		s.station.append(People.FREE)
+	if living:
+		Story.add(self,0,side,scenario.home[side],LORD[side]+"起兵，领有 %d 地。"%s.owners.count(side))
+		Story.seek(self)
 	log_event("统领%s军，夺取全境 %d 处据点。"%[LORD[side],count_sites])
 
 func hostile(a,b):
@@ -92,6 +96,8 @@ func hire(i,h,side):
 	s.money[i]-=HERO[h].fee
 	s.factions[h]=side
 	s.station[h]=i
+	if s.story and side==s.player:Story.withdraw_stale(self)
+	Story.add(self,1,side,i,HERO[h].name+"受聘于"+SITES[i][0],h)
 	Careers.note(self,h,"应聘于"+SITES[i][0])
 	log_event("%s军在%s招募%s，耗钱 %d。"%[SEAL[side],SITES[i][0],HERO[h].name,HERO[h].fee])
 	return true
@@ -115,6 +121,7 @@ func appoint(i,h,side):
 	city.governor=h
 	if h>=0:
 		city.appointed=true
+		Story.add(self,1,side,i,HERO[h].name+"出任"+SITES[i][0]+"太守",h)
 		Careers.note(self,h,"出任"+SITES[i][0]+"太守")
 	if city.kind>=0:
 		city.due=s.tick+People.duration(city.work,h)
@@ -876,7 +883,9 @@ func step():
 
 func finish_tick():
 	resolve()
-	if pending or s.outcome!=0:
+	if pending:return
+	Story.advance(self)
+	if s.outcome!=0:
 		return
 	for side in 3:
 		if side!=s.player and s.tick>=Strategy.start(self,side) and (s.tick-Strategy.start(self,side))%Strategy.interval(self)==0:
@@ -972,6 +981,9 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==11:
 		data.version=12
 		data.navy={}
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==12:
+		data.version=13
+		data.story={}
 	if not valid_save(data):
 		return false
 	s=data
@@ -982,7 +994,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=12 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=13 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -1002,7 +1014,7 @@ func valid_save(data):
 		return false
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
-	if not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
+	if not Story.valid(data,DAY) or not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:
@@ -1052,7 +1064,7 @@ func valid_save(data):
 			return false
 	for h in HERO.size():
 		var at=data.station[h]
-		if at<Careers.CAPTIVE or at>=count_sites or (at==-1)!=(h in marching):
+		if at<Story.DEAD or at>=count_sites or (at==-1)!=(h in marching):
 			return false
 		if at>=0 and data.owners[at]!=data.factions[h]:
 			return false

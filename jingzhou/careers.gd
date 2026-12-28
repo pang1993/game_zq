@@ -120,7 +120,7 @@ static func promote(w,h,side):
 	if c.rank+1>=MERIT.size() or c.merit<MERIT[c.rank+1]:return false
 	c.rank+=1
 	c.loyalty=mini(100,c.loyalty+5)
-	note(w,h,"晋任"+RANKS[c.rank])
+	w.Story.note(w,h,"晋任"+RANKS[c.rank])
 	return true
 
 static func reward(w,h,side):
@@ -131,7 +131,7 @@ static func reward(w,h,side):
 	w.s.money[i]-=20
 	c.rewarded=w.s.tick/w.DAY
 	c.loyalty=mini(100,c.loyalty+12)
-	note(w,h,"受赏 20 钱")
+	w.Story.note(w,h,"受赏 20 钱")
 	return true
 
 static func held_by(w,h,side):
@@ -142,7 +142,7 @@ static func release_officer(w,h):
 	w.s.station[h]=w.shelter(w.s.factions[h],c.jail)
 	c.jail=-1
 	c.held=0
-	note(w,h,"获释归队")
+	w.Story.note(w,h,"获释归队")
 	w.log_event(w.HERO[h].name+"获释。")
 
 static func dispose(w,h,side,recruit):
@@ -151,7 +151,7 @@ static func dispose(w,h,side,recruit):
 		release_officer(w,h)
 		return true
 	var c=w.s.careers[h]
-	if c.loyalty>65 or w.s.money[c.jail]<40:return false
+	if c.loyalty>w.Story.threshold(w,h,side) or w.s.money[c.jail]<40:return false
 	w.s.money[c.jail]-=40
 	w.s.station[h]=c.jail
 	w.s.factions[h]=side
@@ -160,7 +160,7 @@ static func dispose(w,h,side,recruit):
 	c.rank=0
 	c.jail=-1
 	c.held=0
-	note(w,h,"归降"+w.LORD[side]+"军")
+	w.Story.note(w,h,"归降"+w.LORD[side]+"军")
 	w.log_event(w.HERO[h].name+"归降"+w.LORD[side]+"军。")
 	return true
 
@@ -195,7 +195,7 @@ static func battle(w,b,r):
 	c.held=w.s.tick
 	w.s.station[guard]=CAPTIVE
 	c.loyalty=maxi(0,c.loyalty-7)
-	note(w,guard,"兵败被俘于"+site)
+	w.Story.note(w,guard,"兵败被俘于"+site)
 	r.captured=w.HERO[guard].name
 	w.log_event("%s守将%s被俘。"%[site,r.captured])
 
@@ -219,7 +219,7 @@ static func council(w,side):
 	for h in w.HERO.size():
 		var c=w.s.careers[h]
 		if held_by(w,h,side):
-			if c.loyalty<=65 and w.s.money[c.jail]>=85:dispose(w,h,side,true)
+			if c.loyalty<=w.Story.threshold(w,h,side) and w.s.money[c.jail]>=85:dispose(w,h,side,true)
 			elif w.s.tick-c.held>=3*w.DAY:dispose(w,h,side,false)
 		if not local(w,h,side):continue
 		promote(w,h,side)

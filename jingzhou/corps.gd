@@ -41,7 +41,7 @@ static func power(w,h,men,units):
 		strength+=u.men*(0.82+rating*0.0046)*w.readiness(u.hero)*(1.+w.Careers.affinity(u.hero,u.troop)/100.)
 		if u.men and k>0:
 			bonus+=rating*0.00055
-	return roundi(strength*bonus)
+	return roundi(strength*bonus*(1.+w.Story.cohesion(w.s,units)/100.))
 
 static func lines(w,units,urgent=false):
 	if not units:

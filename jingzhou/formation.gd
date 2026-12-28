@@ -124,6 +124,8 @@ func draw(ui):
 	ui.rule(150,672,1140)
 	ui.txt("枪盾擅守，轻骑突阵，弓手远射。临战选中一路可发动该将的将技。",150,713,17,C.DIM)
 	ui.label("军团战力   %d"%Corps.power(w,draft[0].hero,ui.size_order,draft),150,772,24,C.JADE)
+	var harmony=w.Story.cohesion(w.s,draft)
+	if harmony:ui.txt("将领协同  %+d%%"%harmony,638,772,19,C.JADE if harmony>0 else ui.DANGER,2)
 	ui.btn(Rect2(681,740,268,58),"只带主将 · 混编",confirm.bind(ui,true),0)
 	ui.btn(Rect2(965,740,325,58),"确认编队",confirm.bind(ui),1)
 

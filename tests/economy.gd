@@ -123,4 +123,4 @@ func saves():
 	var f=FileAccess.open(file,FileAccess.WRITE)
 	f.store_var(old)
 	f.close()
-	check(w.restore(file) and w.s.version==12 and w.s.economy==E.initial() and w.s.careers==old.careers and w.s.armies==old.armies,"V0.8.7 migration")
+	check(w.restore(file) and w.s.version==13 and w.s.economy==E.initial() and w.s.careers==old.careers and w.s.armies==old.armies,"V0.8.7 migration")

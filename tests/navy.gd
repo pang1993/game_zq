@@ -114,7 +114,7 @@ func fleets():
 	var file=FileAccess.open(slot,FileAccess.WRITE)
 	file.store_var(old)
 	file.close()
-	check(w.restore(slot) and not w.s.navy and w.s.version==12,"migration keeps former rules")
+	check(w.restore(slot) and not w.s.navy and w.s.version==13,"migration keeps former rules")
 
 func run():
 	routes=R.new(R.offline("jingxiang"))

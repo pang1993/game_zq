@@ -117,7 +117,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -251,8 +251,11 @@ func draw_hud():
 			btn(Rect2(26,821,154,46),War.SEAL[visitor]+"使来访 D" if visitor>=0 else "外交  D",envoys.open.bind(self),1 if visitor>=0 else 2,true,"",18)
 			if s.navy:
 				btn(Rect2(187,821,143,46),"水军  W",admiralty.open.bind(self),2,true,"",18)
-				txt("H 隐藏",392,844,16,DIM,1)
-			else:txt("点据点下令    ·    H 隐藏",319,844,17,PAPER,1)
+				if not s.story:txt("H 隐藏",392,844,16,DIM,1)
+			elif not s.story:txt("点据点下令    ·    H 隐藏",319,844,17,PAPER,1)
+			if s.story:
+				var active=not s.story.current.is_empty()
+				btn(Rect2(338 if s.navy else 188,821,120 if s.navy else 270,46),"待议  T" if active else "纪事  T",annals.open.bind(self),1 if active else 2,true,"",17)
 			if s.diplomacy.enabled:envoys.ribbons(self)
 			btn(Rect2(1095,821,320,46),command.mission(s) if s.campaign.tutorial else "战役目标与史册",command.open.bind(self,1 if s.campaign.tutorial else 2),0,true,"",16)
 		else:

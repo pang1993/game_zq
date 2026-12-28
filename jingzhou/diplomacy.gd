@@ -36,6 +36,7 @@ static func seat(w,side):
 	return best
 
 static func record(w,text):
+	w.Story.add(w,3,-1,-1,text)
 	w.log_event(text)
 	var h=w.s.diplomacy.history
 	h.push_front("%d日  %s"%[w.s.tick/w.DAY+1,text])
@@ -160,6 +161,7 @@ static func act(w,a,b,kind):
 		trust(p,-45)
 		s.diplomacy.honor[a]=maxi(-100,s.diplomacy.honor[a]-25)
 		record(w,"%s军撕毁与%s军的约定，信义下降 25。"%[w.SEAL[a],w.SEAL[b]])
+		w.Story.return_loan(w)
 	else:sign_pact(w,a,b,kind)
 	return true
 

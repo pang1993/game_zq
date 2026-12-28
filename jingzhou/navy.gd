@@ -310,7 +310,9 @@ static func apply(w,r):
 			else:w.retreat_order(o,o.path[o.leg],row.men)
 		var outcome="续航" if win else "退回"
 		record(w,"%s军%s，余兵 %d、粮 %d。"%[w.SEAL[o.side],outcome,row.men,row.cargo])
-	record(w,"%s水战，%s军胜。"%[data.title,w.SEAL[data.sides[r.winner]]])
+	var summary="%s水战，%s军胜。"%[data.title,w.SEAL[data.sides[r.winner]]]
+	record(w,summary)
+	w.Story.add(w,2,data.sides[r.winner],data.at,summary,data.heroes[0],data.heroes[1])
 
 static func computer(w,side):
 	var s=w.s

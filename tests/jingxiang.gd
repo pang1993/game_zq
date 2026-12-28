@@ -28,9 +28,9 @@ func council(w):
 			var p=w.routes.find(i,j,s.owners)
 			if not p:continue
 			var n=mini(w.Careers.limit(w,h),w.affordable(p))
-			if massed and n<200:continue
+			if massed and n<(250 if s.story else 200):continue
 			var diff=w.attack(h,n)-w.defense(j)
-			var risk=160 if massed else [40,130,10][side]
+			var risk=(10 if s.story else 160) if massed else [40,130,10][side]
 			if side==1:
 				# Press the final fortified pocket in successive waves.
 				if n>=350 and s.owners.count(side)>=16:risk=1100
@@ -66,8 +66,8 @@ func council(w):
 
 # One set of orders per engagement. No combat retries or changes to the
 # other factions. A long march needs cargo and a reserve at the frontier.
-func campaign(routes,side,diplomatic=false,naval=false):
-	var w=War.new(routes,side,diplomatic,naval)
+func campaign(routes,side,diplomatic=false,naval=false,living=false):
+	var w=War.new(routes,side,diplomatic,naval,living)
 	if diplomatic and side==0:check(w.Diplomacy.act(w,0,1,w.Diplomacy.TRUCE),"Liu secures his southern front")
 	w.interactive=true
 	for t in 55*War.DAY:

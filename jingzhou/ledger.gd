@@ -14,7 +14,7 @@ func roster(w,prison):
 	var list=[]
 	for id in w.HERO.size():
 		var include=Book.held_by(w,id,w.s.player) if prison else w.s.factions[id]==w.s.player
-		if include:
+		if include and w.s.station[id]>=Book.CAPTIVE:
 			list.append(id)
 	return list
 
@@ -103,7 +103,8 @@ func draw(u):
 	u.line(476,185,476,800)
 	profile(u)
 	u.rule(509,423,805)
-	if detail:records(u)
+	if detail in ["流放","处决"]:confirm_sentence(u)
+	elif detail:records(u)
 	elif captive:prison(u)
 	else:training(u)
 
@@ -123,6 +124,7 @@ func profile(u):
 		u.txt(["武力","守备","内政"][k],x,323,18,C.DIM)
 		u.label(Book.stat(w,h,["force","guard","politics"][k]),x+60,323,28,C.PAPER)
 	u.txt("战功  %d      参战  %d      胜  %d"%[c.merit,c.battles,c.wins],750,378,18,C.JADE)
+	if w.s.story:u.btn(Rect2(724,89,153,45),"人物关系",u.annals.open.bind(u,1,h),2)
 	u.btn(Rect2(1149,355,165,45),"返回详情" if detail else "个人履历",show_detail.bind("" if detail else "history"),0)
 
 func training(u):
@@ -152,7 +154,7 @@ func training(u):
 	var hint="换防时两将轻装赴任，不调动驻军。"
 	if not partners:hint="太守须先卸任才可换防" if here and w.governor(s.station[h])==h else "换防需两地有可互通的驻将"
 	if Book.points(c)>0:hint="每点研习可使武力、守备或内政其中一项提高 3。"
-	if c.jail>=0:hint="夺回%s可解救此将。敌方可在忠诚降至 65 后招降。"%w.SITES[c.jail][0]
+	if c.jail>=0:hint="夺回%s可解救此将。敌方可在忠诚降至 %d 后招降。"%[w.SITES[c.jail][0],w.Story.threshold(w,h,w.s.owners[c.jail])]
 	elif not here:hint="武将回到己方据点后方可下令"
 	elif c.loyalty<60:hint="忠诚不足 60，战力降低一成"
 	elif c.wound:hint="负伤降低 15% 战力，驻营休整可提前痊愈"
@@ -165,12 +167,32 @@ func prison(u):
 	var money=w.s.money[c.jail]
 	u.label("忠诚  %d"%c.loyalty,510,478,25)
 	u.txt("羁押地  "+w.SITES[c.jail][0]+"    府钱  %d"%money,1314,478,19,C.PAPER,2)
-	u.txt("每满一日忠诚下降 12，降至 65 或以下可招降。",510,543,19,C.PAPER)
+	var limit=w.Story.threshold(w,h,w.s.player)
+	u.txt("每满一日忠诚下降 12，降至 %d 或以下可招降。"%limit,510,543,19,C.PAPER)
 	u.txt("招降后在当地归队，保留成长与战功，忠诚为 55，从部曲将起任。",510,586,18,C.DIM)
 	u.txt("再过 %.1f 小时自动释放。羁押地失守也会放归。"%((c.held+4*w.DAY-w.s.tick)/10.),510,637,18,C.GOLD)
-	u.btn(Rect2(510,695,388,55),"招降    40 钱",act.bind(w,"招降"),1,c.loyalty<=65 and money>=40)
-	u.btn(Rect2(918,695,396,55),"释放归还原军",act.bind(w,"释放"))
+	u.btn(Rect2(510,695,280,55),"招降    40 钱",act.bind(w,"招降"),1,c.loyalty<=limit and money>=40)
+	u.btn(Rect2(806,695,203,55),"释放归还原军",act.bind(w,"释放"))
+	if w.s.story:
+		u.btn(Rect2(1025,695,136,55),"流放",show_detail.bind("流放"))
+		u.btn(Rect2(1178,695,136,55),"处决",show_detail.bind("处决"),1)
 	u.txt(message if message else "归降后可在本军将册中晋任、赏赐。",510,790,17,C.JADE)
+
+func sentence(w):
+	var name=w.HERO[h].name
+	var what=detail
+	if w.Story.sentence(w,h,what=="处决"):
+		tab(w,true)
+		message=name+"已被"+what
+
+func confirm_sentence(u):
+	var w=u.war
+	var death=detail=="处决"
+	u.label("确认"+detail+w.HERO[h].name+"？",510,493,27,u.PAPER)
+	u.txt("本局永久失去此将。亲友的忠诚与仇怨也会变化。" if death else "离开战区两日，之后可能投奔其他势力。",510,557,18,u.GOLD)
+	if w.s.diplomacy.enabled:u.txt("信义 −18，双方往来 −30" if death else "信义 −3，双方往来 −6",510,609,18,u.DANGER)
+	u.btn(Rect2(510,695,380,55),"取消   Esc",show_detail.bind(""),2)
+	u.btn(Rect2(908,695,406,55),"确认"+detail,sentence.bind(w),1)
 
 func records(u):
 	var w=u.war

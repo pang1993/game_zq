@@ -62,9 +62,19 @@ func run():
 	await snap("rescue")
 	check(tick==board.war.s.tick,"planning freezes campaign")
 	await key(KEY_ESCAPE)
+	# The local commanders can quarrel before the relief column arrives.
+	var mediated=false
 	for i in 200:
 		if board.panel=="battle": break
+		if board.paused and board.war.s.story.current.get("id")==board.war.Story.FEUD:
+			var e=board.war.s.story.current
+			await key(KEY_T)
+			await click(690,512)
+			mediated=board.war.Story.link(board.war.s,e.h,e.k)==25
+			await key(KEY_ESCAPE)
+			await key(KEY_SPACE)
 		board.update_world(0.2)
+	check(mediated,"agenda pauses for mediation, then rescue continues")
 	check(board.panel=="battle" and board.war.pending.men==[300,590],"rescue reached first")
 	print("Front UI ",count," failed ",errors)
 	quit(errors)

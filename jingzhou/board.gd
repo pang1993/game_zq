@@ -8,6 +8,8 @@ const R=War.Rations
 var envoys=preload("res://jingzhou/envoys.gd").new()
 var diplomacy_on=true
 var navy_on=true
+var story_on=true
+var annals=preload("res://jingzhou/annals.gd").new()
 var admiralty=preload("res://jingzhou/admiralty.gd").new()
 var command=preload("res://jingzhou/campaign_board.gd").new()
 const District=preload("res://jingzhou/district.gd")
@@ -211,7 +213,7 @@ func guided_start():
 	command.open(self,1)
 
 func begin(side,normal=true):
-	war=War.new(life.routes,side,normal and diplomacy_on,normal and navy_on)
+	war=War.new(life.routes,side,normal and diplomacy_on,normal and navy_on,normal and story_on)
 	war.s.campaign.level=command.level
 	resume_map(war.scenario.home[side])
 
@@ -331,6 +333,12 @@ func practice(side=0,city=false):
 	drilling=true
 	begin_combat()
 
+func story_trial():
+	switch_story(Scenarios.NORTH)
+	war=War.new(life.routes,1,true,true,true)
+	resume_map(7)
+	annals.open(self)
+
 func river_trial(guarded=true):
 	if combat:
 		combat.hide()
@@ -443,9 +451,14 @@ func update_world(delta):
 	if elapsed>0:
 		var tracked=current_order(following) if following>=0 else null
 		var day=war.s.tick/War.DAY
+		var old_issue=war.s.story.get("current",{})
 		if war.advance(elapsed,auto_pause and war.interactive):
 			paused=true
 			pins=true
+		if war.s.story and war.s.story.current and war.s.story.current!=old_issue and not war.pending:
+			paused=true
+			pins=true
+			notice(War.Story.TITLES[war.s.story.current.id]+"待议，按 T 查看")
 		if war.interactive and war.s.tick/War.DAY!=day and not war.s.outcome:
 			if not war.save(command.path(self,3+day%2)):
 				notice("自动保存失败，请在军帐手动保存")
@@ -529,6 +542,7 @@ func back():
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"formation": panel="order"
+		"annals":annals.back(self)
 		"armies","envoys","navy": panel=""
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
@@ -553,6 +567,12 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel=="lords" and event.keycode==KEY_T:
+		if event.shift_pressed:story_on=not story_on
+		else:story_trial()
+	elif event.keycode==KEY_T and panel in ["","end","annals"]:
+		if panel=="annals":back()
+		else:annals.open(self,3 if panel=="end" else 0)
 	elif panel=="lords" and event.keycode==KEY_W:
 		if event.shift_pressed:navy_on=not navy_on
 		else:river_trial()
@@ -848,7 +868,8 @@ func draw_lords():
 	btn(Rect2(1216,19,190,46),"退出游戏  Esc",back,3,true,"",17)
 	box(Rect2(0,658,1440,242),Color(INK,0.967))
 	line(0,658,1440,658,GOLD,2)
-	label("择 主 开 局",45,692,25)
+	btn(Rect2(45,671,212,43),"群英纪事   T",story_trial,1,true,"",18)
+	btn(Rect2(45,530,220,45),"群英事件    开" if story_on else "群英事件    关",func():story_on=not story_on,2 if story_on else 0,true,"Shift + T",17)
 	btn(Rect2(272,671,209,43),"用人试开局   Y",careers_start,1,true,"",18)
 	btn(Rect2(495,671,210,43),"军团试开局   U",corps_start,2,true,"",18)
 	btn(Rect2(719,671,214,43),"新手引导   N",guided_start,0,true,"",18)
@@ -1096,7 +1117,8 @@ func dialog_panel():
 		var c=war.s.campaign
 		var f=war.s.player
 		txt("交战 %d 场    获胜 %d 场    攻克 %d 次    伤愈 %d 人"%[c.battles[f],c.wins[f],c.captures[f],c.healed[f]],720,417,19,DIM,1)
-		btn(Rect2(x,460,685,50),"查看征战史册",command.open.bind(self,2),2)
+		btn(Rect2(x,460,330 if war.s.story else 685,50),"查看征战史册",command.open.bind(self,2),2)
+		if war.s.story:btn(Rect2(x+345,460,340,50),"群英纪事  T",annals.open.bind(self,3),2)
 		btn(Rect2(x,532,685,57),"重选势力  Esc",choose_lord,1)
 		btn(Rect2(x,611,685,57),"退出游戏",confirm_leave.bind(true))
 
@@ -1125,6 +1147,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="annals":
+		annals.draw(self)
+		return
 	if panel=="navy":
 		admiralty.draw(self)
 		return

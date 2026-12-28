@@ -117,6 +117,27 @@ func _gui_input(e):
 func project(p):
 	return stage.lens.unproject_position(p)
 
+# Draw fire in small clusters of hard pixels, keeping the crew readable.
+func blaze(point,seed):
+	var px=4 if stage.near else 3
+	var base=point.snapped(Vector2.ONE*px)
+	var frame=floori(time*10)+seed
+	for i in 9:
+		var rise=(frame+i*5)%23
+		var offset=Vector2(roundi(sin(i*2.4)*4)-rise/3,-rise)
+		var size=px*(1+i%3)
+		draw_rect(Rect2(base+offset*px,Vector2.ONE*size),Color("392836",.52*(1.-rise/23.)))
+	for i in 6:
+		var x=i*2-5
+		var high=7+(frame*3+i*5)%7-absi(x)/2
+		for y in high:
+			var lean=roundi(sin(frame+i*.7+y*.35)-.22*y)
+			var off=Vector2(x+lean,-y)
+			var shade=Color("ffdf68") if y<high/3 else (Color("ff892d") if y<high-2 else Color("c83c21"))
+			draw_rect(Rect2(base+off*px,Vector2(2*px,px)),shade)
+		var spark=Vector2(x-high/3,-high-3-(i+frame)%4)
+		draw_rect(Rect2(base+spark*px,Vector2.ONE*px),Color("ffe59b"))
+
 func effects():
 	for shot in sim.shots:
 		var a=stage.point(shot.side,shot.source)
@@ -126,27 +147,32 @@ func effects():
 			var p=project(b)
 			for k in 11:
 				var angle=Vector2.from_angle(k*2.4)
-				draw_circle(p+angle*(d+1)*(2.+k%3),3.,Color(Color("ffbf58") if shot.flame else PAPER,maxf(0,1.-d/10.)))
+				var spot=(p+angle*(d+1)*(2.+k%3)).snapped(Vector2(3,3))
+				draw_rect(Rect2(spot,Vector2(5,5)),Color(Color("ffbf58") if shot.flame else PAPER,maxf(0,1.-d/10.)))
 		elif not shot.close:
 			for j in 6:
 				var t=clampf(1.+(d-.29*j)/7.,0.,1.)
 				var p=a.lerp(b,t)+Vector3(0,sin(t*PI)*(2.45+.24*j),.21*(j-3))
 				var dir=(project(p+(b-a)*.02+Vector3.UP*.21*cos(t*PI))-project(p)).normalized()
 				var tip=project(p)
-				draw_line(tip-dir*20,tip,Color("fc9d34") if shot.flame else INK,2,true)
-				if shot.flame:draw_circle(tip,3.,Color("fff7bf"))
+				for i in 8:
+					var spot=(tip-dir*i*2.8).snapped(Vector2(3,3))
+					var color=Color("ff8b26") if shot.flame else INK
+					draw_rect(Rect2(spot,Vector2(3,3)),color if i else Color("fff4b5"))
+				if shot.flame:draw_rect(Rect2(tip-Vector2(3,3),Vector2(6,6)),Color("fff7bf"))
 	for side in 2:
 		for k in range(sim.hulls[side].size()-1,-1,-1):
 			var h=sim.hulls[side][k]
 			if not h.hp:continue
-			var pos=project(stage.point(side,k,.9))
 			if h.burn>sim.tick:
-				for j in 28:
-					var t=fposmod(time*1.17+j*.214,1.)
-					var off=Vector2(19*sin(j*78.+time)+t*21,-t*82)
-					draw_circle(pos+off,11*(1.-t)+4,Color(Color("ffae2b") if t<.5 else INK,.64*(1.-t)))
+				var offset=project(stage.point(side,k,.9)+Vector3(-.75 if side==0 else .75,0,0))
+				blaze(offset,k+side*2)
 			if not hud:continue
-			var boxpos=project(stage.point(side,k,0))+Vector2(-47,19)
+			var boxpos=project(stage.point(side,k,0))+Vector2(-47,15)
+			if h.lane==0 and sim.hulls[side].size()>1:
+				var shift=minf(49.,maxf(0.,absf(boxpos.x+47-720.)-54.))
+				boxpos.x+=shift if side==0 else -shift
+			boxpos.y=minf(boxpos.y,684.)
 			var col=War.COLOR[sim.clash.sides[side]]
 			var focused=side!=sim.player and sim.focus[sim.player]==h.lane
 			box(Rect2(boxpos,Vector2(94,32)),Color(INK,.91),GOLD if focused else col,2)

@@ -1,5 +1,32 @@
 extends "res://tests/jingzhou_ui.gd"
 
+func check_fleet():
+	# Fill all four berths plus three transports on both sides. Also
+	# include every sprite type and a mirrored fleet in the layout test.
+	var stage=preload("res://skirmish/river_stage.gd").new()
+	var river=preload("res://skirmish/river.gd")
+	var clash=board.war.pending.duplicate(true)
+	for side in 2:
+		clash.fleets[side]=[]
+		for kind in [2,1,0,2,3,3,3]:
+			clash.fleets[side].append({"kind":kind,"hp":river.HP[kind]})
+	root.add_child(stage)
+	stage.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	stage.setup(river.new(clash))
+	stage.update(.2)
+	await process_frame
+	RenderingServer.force_draw()
+	var screen=stage.get_texture().get_image()
+	check(screen.get_pixel(720,450)!=screen.get_pixel(0,0) and screen.save_png("/private/tmp/jz-v13-full.png")==OK,"fleet rendered")
+	for side in 2:
+		for ship in stage.vessels[side]:
+			var layer=ship.get_child(0)
+			check(layer is Sprite3D and layer.texture_filter==BaseMaterial3D.TEXTURE_FILTER_NEAREST and layer.hframes==4 and layer.flip_h==(side==1),"pixel hull and facing")
+			for x in [-2.3,2.3]:
+				var p=stage.lens.unproject_position(ship.to_global(Vector3(x,0,0)))
+				check(p.x>=0 and p.x<=1440,"full fleet in frame")
+	stage.queue_free()
+
 func run():
 	board=load("res://main.tscn").instantiate()
 	board.save_path=OS.get_temp_dir().path_join("jz-navy-%d.dat"%Time.get_ticks_usec())
@@ -8,6 +35,7 @@ func run():
 	await key(KEY_W)
 	await snap("v13-deploy")
 	check(board.panel=="battle" and board.war.pending.get("naval",false),"trial")
+	await check_fleet()
 	await click(1270,136)
 	check(board.war.pending.fleets[0].size()==1,"remove escorts")
 	await click(1270,136)
@@ -16,12 +44,16 @@ func run():
 	var fight=board.combat
 	await key(KEY_SPACE)
 	await key(KEY_F)
-	fight.sim.advance(3.4)
+	fight.sim.advance(3.8-fight.sim.tick*.1)
 	await snap("v13-action")
 	await key(KEY_SPACE)
 	check(fight.phase=="paused","pause from running, got "+fight.phase)
 	await key(KEY_2)
 	await key(KEY_C)
+	await snap("v13-close")
+	await key(KEY_H)
+	await snap("v13-cinema")
+	await key(KEY_H)
 	await key(KEY_ESCAPE)
 	check(fight.phase=="retreat","confirm retreat")
 	await key(KEY_ESCAPE)

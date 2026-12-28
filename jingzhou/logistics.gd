@@ -165,6 +165,7 @@ static func arrive(w,o,b):
 		# A lost port turns the whole convoy around. It stays on the map
 		# until it has completed the upriver or downriver return leg.
 		if o.leg==0 and s.owners[b]!=o.side:
+			o.erase("cleared")
 			o.path.append(o.path[0])
 			o.leg=1
 			o.elapsed=0
@@ -203,6 +204,7 @@ static func arrive(w,o,b):
 			w.log_event("%s已易主，%s军粮队的 %d 粮被守军缴获。"%[SITES[b][0],w.SEAL[o.side],o.cargo])
 		elif o.leg+2<o.path.size():
 			o.leg+=1
+			o.erase("cleared")
 			o.elapsed=0
 			return
 		else:
@@ -256,7 +258,7 @@ static func valid(o,routes,orders):
 		if o.cargo<10 or o.cargo>LIMIT or o.cargo%10!=0:
 			return false
 		if o.get("escort",false):
-			return o.men==ESCORT and can_escort(routes,o.path.slice(0,2)) and (o.path.size()==2 or (o.path.size()==3 and o.path[0]==o.path[2] and o.leg==1))
+			return (o.men==ESCORT or (0<o.men and o.men<ESCORT and (o.has("cleared") or o.leg==1))) and can_escort(routes,o.path.slice(0,2)) and (o.path.size()==2 or (o.path.size()==3 and o.path[0]==o.path[2] and o.leg==1))
 		return o.men==0
 	if o.task!="raid" or o.men!=HORSE or o.path.size()!=3 or o.path[0]!=o.path[2] or routes.afloat(o.path[0],o.path[1]):
 		return false

@@ -203,6 +203,7 @@ static func recall(w,o):
 		w.settle(o,move.at)
 		w.s.armies.erase(o)
 	else:
+		o.erase("cleared")
 		o.path=move.path
 		o.leg=0
 		o.elapsed=move.elapsed

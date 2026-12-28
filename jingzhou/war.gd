@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Navy=preload("res://jingzhou/navy.gd")
 const Diplomacy=preload("res://jingzhou/diplomacy.gd")
 const Economy=preload("res://jingzhou/economy.gd")
 const Careers=preload("res://jingzhou/careers.gd")
@@ -35,11 +36,11 @@ var interactive=false
 var scenario
 var count_sites
 
-func _init(network,side=2,diplomatic=false):
+func _init(network,side=2,diplomatic=false,naval=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"version":11,"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"version":12,"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -525,6 +526,7 @@ static func gate_result(clash):
 
 # Player battles resolve the deployed ranks. A fresh call uses default orders.
 func fast_result(plan=null):
+	if pending.get("naval",false):return Navy.River.quick(pending)
 	if plan is Battle:
 		return plan.predict()
 	var fight=Battle.new(pending)
@@ -537,6 +539,7 @@ func fast_result(plan=null):
 # Abstract encounters without a field commander. Also used by scripted
 # campaign openings that need reproducible strategic garrisons.
 func strategic_result(plan=null):
+	if pending.get("naval",false):return Navy.River.quick(pending)
 	if Battle.Pass.applies(pending) or pending.get("waves",[]):
 		var data=pending.duplicate()
 		if plan:
@@ -615,6 +618,9 @@ func apply_battle(result):
 		site.appointed=false
 		Economy.capture(self,b)
 		s.owners[b]=order.side
+		if s.navy and b in s.navy.bases:
+			s.navy.bases[b]=Navy.empty()
+			Navy.reconcile(self)
 		s.men[b]=left[0]
 		station_column(order,b)
 		s.armies.erase(order)
@@ -637,6 +643,12 @@ func apply_battle(result):
 	Campaign.record(self,clash,result)
 
 func complete_battle(result):
+	if pending.get("naval",false):
+		if not Navy.River.verify(pending,result):return false
+		var sortie=not s.navy.sortie.is_empty()
+		Navy.apply(self,result)
+		if not sortie:finish_tick()
+		return true
 	if not pending or result.get("winner") not in [0,1] or result.get("left",[]).size()!=2:
 		return false
 	if pending.has("wall"):
@@ -661,6 +673,8 @@ func complete_battle(result):
 # Each order moves once before resolving contacts. Resuming a battle processes
 # the remaining orders in the same tick, without charging an extra hour.
 func resolve():
+	Navy.resolve(self)
+	if pending:return
 	for order in s.armies.duplicate():
 		if not order in s.armies or order.men==0 or order.has("task"):
 			continue
@@ -691,6 +705,7 @@ func resolve():
 			Logistics.arrive(self,order,b)
 		elif order.leg+2<order.path.size() and s.owners[b]==order.side:
 			order.leg+=1
+			order.erase("cleared")
 			order.elapsed=0
 		elif order.men>0 and s.owners[b]!=order.side:
 			if not hostile(order.side,s.owners[b]):
@@ -848,6 +863,7 @@ func step():
 		return
 	s.tick+=1
 	Diplomacy.advance(self)
+	Navy.advance(self)
 	# Buildings finished at midnight or enemy arrival count immediately.
 	finish_works()
 	if s.tick%DAY==0:
@@ -864,6 +880,7 @@ func finish_tick():
 		return
 	for side in 3:
 		if side!=s.player and s.tick>=Strategy.start(self,side) and (s.tick-Strategy.start(self,side))%Strategy.interval(self)==0:
+			Navy.computer(self,side)
 			var raiding=computer(side)
 			computer_staff(side)
 			if not raiding:
@@ -952,6 +969,9 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==10:
 		data.version=11
 		data.diplomacy=Diplomacy.initial()
+	if typeof(data)==TYPE_DICTIONARY and data.get("version")==11:
+		data.version=12
+		data.navy={}
 	if not valid_save(data):
 		return false
 	s=data
@@ -962,7 +982,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=11 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=12 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -982,7 +1002,7 @@ func valid_save(data):
 		return false
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
-	if not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
+	if not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:
@@ -1012,7 +1032,8 @@ func valid_save(data):
 			return false
 		if o.has("relay") and (typeof(o.relay)!=TYPE_BOOL or not o.relay or o.has("task") or not o.get("urgent",false) or not routes.reception(o.path)):
 			return false
-		if o.has("recipient") and (not data.diplomacy.enabled or typeof(o.recipient)!=TYPE_INT or o.recipient not in [0,1,2] or o.side==o.recipient or o.get("task")!="convoy" or o.has("escort") or o.path.size()!=2 or o.cargo!=Diplomacy.LOAD):return false
+		if o.has("cleared") and (not data.navy or o.get("returning",false) or o.get("task")=="raid" or typeof(o.cleared)!=TYPE_INT or o.cleared!=o.leg or not routes.afloat(o.path[o.leg],o.path[o.leg+1])):return false
+		if o.has("recipient") and (not data.diplomacy.enabled or typeof(o.recipient)!=TYPE_INT or o.recipient not in [0,1,2] or o.side==o.recipient or o.get("task")!="convoy" or o.has("escort") or o.path.size()!=2 or o.cargo>Diplomacy.LOAD or (o.cargo<Diplomacy.LOAD and not o.has("cleared"))):return false
 		if o.has("escort") and (o.get("task")!="convoy" or typeof(o.escort)!=TYPE_BOOL or not o.escort):
 			return false
 		if o.has("task"):

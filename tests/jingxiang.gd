@@ -4,6 +4,9 @@ const Network=preload("res://jingzhou/routes.gd")
 func council(w):
 	var s=w.s
 	var side=s.player
+	# With a contested river, Sun keeps the last officer on each front
+	# and concentrates transports before launching a landing.
+	var massed=side==1 and not s.navy.is_empty()
 	w.Careers.council(w,side)
 	for i in s.owners.size():
 		if s.owners[i]!=side:continue
@@ -25,8 +28,9 @@ func council(w):
 			var p=w.routes.find(i,j,s.owners)
 			if not p:continue
 			var n=mini(w.Careers.limit(w,h),w.affordable(p))
+			if massed and n<200:continue
 			var diff=w.attack(h,n)-w.defense(j)
-			var risk=[40,130,10][side]
+			var risk=160 if massed else [40,130,10][side]
 			if side==1:
 				# Press the final fortified pocket in successive waves.
 				if n>=350 and s.owners.count(side)>=16:risk=1100
@@ -48,8 +52,9 @@ func council(w):
 			if s.owners[j]!=side or i==j or w.committed(side,j) or not w.Logistics.frontier(w,j):continue
 			var p=w.routes.find(i,j,s.owners)
 			if not p:continue
-			if w.Logistics.frontier(w,i) and (side==2 or s.men[i]>270) and w.officers(i).size()==1:continue
+			if w.Logistics.frontier(w,i) and (massed or side==2 or s.men[i]>270) and w.officers(i).size()==1:continue
 			var n=mini(w.Careers.limit(w,h),w.affordable(p))
+			if massed and n<80:continue
 			var score=-w.routes.travel(p)-int(w.officers(j).size()>0)*180-s.men[j]*(.3 if side==2 else .08)
 			if score>top:
 				reinforcement=[j,n]
@@ -61,14 +66,19 @@ func council(w):
 
 # One set of orders per engagement. No combat retries or changes to the
 # other factions. A long march needs cargo and a reserve at the frontier.
-func campaign(routes,side,diplomatic=false):
-	var w=War.new(routes,side,diplomatic)
+func campaign(routes,side,diplomatic=false,naval=false):
+	var w=War.new(routes,side,diplomatic,naval)
 	if diplomatic and side==0:check(w.Diplomacy.act(w,0,1,w.Diplomacy.TRUCE),"Liu secures his southern front")
 	w.interactive=true
 	for t in 55*War.DAY:
 		if w.s.tick%20==0:council(w)
 		w.step()
 		while w.pending:
+			if w.pending.get("naval",false):
+				if not w.complete_battle(w.fast_result()):
+					check(false,"naval results rejected")
+					return
+				continue
 			var battle=War.Battle.new(w.pending)
 			battle.formation(0)
 			for i in 3:battle.delegate(i)

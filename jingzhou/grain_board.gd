@@ -260,7 +260,9 @@ func shipment(ui,w):
 		hint="到站先补今日口粮 %d，余粮入库。"%mini(amount,before.debt)
 	elif before.day and not before.debt and w.s.tick+ticks>=(before.day-1)*w.DAY:
 		hint="预计到站前断粮，可尝试急行增援并随军带粮。"
-	ui.txt(hint,675,682,16,ui.DANGER if danger or w.routes.mode(path) in ["驿道","水陆联运"] or unsafe else C.DIM)
+	var water=w.Navy.warning(w,path)
+	if water and not unsafe:hint=water
+	ui.txt(hint,675,682,16,ui.DANGER if water or danger or w.routes.mode(path) in ["驿道","水陆联运"] or unsafe else C.DIM)
 	var reason=L.reason(w,s.player,origin,at,amount,escort)
 	ui.btn(Rect2(675,721,640,56),reason if reason else ("护航并跟随" if escort else "发粮并跟随")+"    /    %d 粮"%amount,send.bind(ui),1,not reason)
 

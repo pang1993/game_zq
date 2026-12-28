@@ -136,6 +136,7 @@ static func sign_pact(w,a,b,kind):
 	trust(p,8)
 	recall(w,a,b)
 	recall(w,b,a)
+	w.Navy.reconcile(w)
 	record(w,"%s、%s两军%s %d 日，至%s。"%[w.SEAL[a],w.SEAL[b],NAMES[kind],DAYS[kind],w.date_text(p.until-s.tick)])
 
 static func act(w,a,b,kind):

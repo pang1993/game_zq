@@ -7,6 +7,8 @@ const L=War.Logistics
 const R=War.Rations
 var envoys=preload("res://jingzhou/envoys.gd").new()
 var diplomacy_on=true
+var navy_on=true
+var admiralty=preload("res://jingzhou/admiralty.gd").new()
 var command=preload("res://jingzhou/campaign_board.gd").new()
 const District=preload("res://jingzhou/district.gd")
 var districts={}
@@ -209,7 +211,7 @@ func guided_start():
 	command.open(self,1)
 
 func begin(side,normal=true):
-	war=War.new(life.routes,side,normal and diplomacy_on)
+	war=War.new(life.routes,side,normal and diplomacy_on,normal and navy_on)
 	war.s.campaign.level=command.level
 	resume_map(war.scenario.home[side])
 
@@ -329,6 +331,28 @@ func practice(side=0,city=false):
 	drilling=true
 	begin_combat()
 
+func river_trial(guarded=true):
+	if combat:
+		combat.hide()
+		combat.queue_free()
+		combat=null
+	switch_story(Scenarios.NORTH)
+	war=War.new(life.routes,1,true,true)
+	war.interactive=true
+	War.Navy.build(war,0,11,1)
+	war.advance(90*War.TICK)
+	for k in [War.Diplomacy.TRUCE,War.Diplomacy.GIFT,War.Diplomacy.ALLY]:
+		War.Diplomacy.act(war,1,2,k)
+	War.Navy.assign(war,2,10,War.Navy.PATROL)
+	if not guarded:War.Navy.assign(war,1,20,War.Navy.PATROL)
+	War.Navy.assign(war,0,11,War.Navy.BLOCK,10)
+	War.Diplomacy.aid(war,1,2,20,10)
+	war.advance(90*War.TICK)
+	resume_map(20)
+	if combat and war.pending.get("naval",false):
+		combat.trial=true
+		combat.compare.connect(river_trial.bind(not guarded),CONNECT_ONE_SHOT)
+
 func begin_combat():
 	paused=true
 	panel="battle"
@@ -340,6 +364,15 @@ func begin_combat():
 	chosen_site=war.pending.at
 	view.reset()
 	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	if war.pending.get("naval",false):
+		var base=war.pending.bases[war.pending.player]
+		if base>=0 and war.s.owners[base]==war.s.player:chosen_site=base
+		combat=preload("res://skirmish/water_battle.gd").new()
+		add_child(combat)
+		combat.setup(war)
+		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
+		combat.dismissed.connect(return_from_combat,CONNECT_ONE_SHOT)
+		return
 	combat=preload("res://skirmish/combat.gd").new()
 	add_child(combat)
 	combat.setup(war,textures,view)
@@ -496,7 +529,7 @@ func back():
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"formation": panel="order"
-		"armies","envoys": panel=""
+		"armies","envoys","navy": panel=""
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
 		"grain": panel=grain_board.previous
@@ -520,6 +553,12 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif panel=="lords" and event.keycode==KEY_W:
+		if event.shift_pressed:navy_on=not navy_on
+		else:river_trial()
+	elif panel in ["","navy"] and event.keycode==KEY_W:
+		if panel=="navy":back()
+		else:admiralty.open(self)
 	elif panel=="lords" and event.keycode==KEY_D and event.shift_pressed:
 		diplomacy_on=not diplomacy_on
 	elif panel in ["","envoys"] and event.keycode==KEY_D:
@@ -801,8 +840,8 @@ func draw_lords():
 	btn(Rect2(917,590,242,48),"三将演武   A",tactics_start,1,true,"",18)
 	btn(Rect2(1175,590,220,48),"政务试开局   V",economy_start,2,true,"",18)
 	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
-	box(Rect2(276,590,386,48),Color(INK,0.94),EDGE)
-	txt(["敌军决策较慢    ·    适合熟悉水陆调度","标准节奏    ·    敌军每 14.4 小时决策","敌军提前行动    ·    集结并补防后方"][command.level],469,614,16,GOLD,1)
+	btn(Rect2(276,590,158,48),"水战    开" if navy_on else "水战    关",func():navy_on=not navy_on,2 if navy_on else 0,true,"Shift + W",17)
+	btn(Rect2(445,590,217,48),"汉水护航   W",river_trial,1,true,"",18)
 	btn(Rect2(866,19,151 if has_save else 338,46),"峡江巡游  P",open_tour,0,true,"",17)
 	if has_save:
 		btn(Rect2(1027,19,177,46),"继续战局",restore_game,2,true,"",18)
@@ -960,6 +999,7 @@ func orders():
 			txt("抵达后  "+R.summary(to),1147,666,16,DANGER if to.debt or to.net<0 else JADE,2)
 	btn(Rect2(291,691,204,60),"返回军情  Esc" if from_intel else "重选目标  Esc",back,0)
 	btn(Rect2(509,691,236,60),"连续发令  ⇧ 回车",send.bind(true),2,cost+cargo<=grain,"",18)
+	if size_order>0:txt(War.Navy.warning(war,path),720,774,17,DANGER,1)
 	var order_text="下令并随军   /   回车"
 	if actors.size()>4:
 		order_text="派遣%s并随军   /   回车"%War.HERO[hero].name
@@ -1085,6 +1125,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel=="navy":
+		admiralty.draw(self)
+		return
 	if panel=="envoys":
 		envoys.draw(self)
 		return

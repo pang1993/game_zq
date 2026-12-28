@@ -1,0 +1,238 @@
+extends "res://canvas.gd"
+
+signal resolved(report)
+signal dismissed
+signal compare
+var trial=false
+const War=preload("res://jingzhou/war.gd")
+const N=War.Navy
+const R=N.River
+var sim
+var stage=preload("res://skirmish/river_stage.gd").new()
+var sounds=preload("res://skirmish/sound.gd").new()
+var phase="deploy"
+var rate=1
+var hud=true
+var rows=[]
+var prev=""
+
+func setup(war):
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	setup_fonts()
+	sim=R.new(war.pending.duplicate(true))
+	add_child(stage)
+	stage.setup(sim)
+	add_child(sounds)
+	visibility_changed.connect(sync)
+	clip_contents=true
+
+func sync():
+	sounds.freeze(not is_visible_in_tree() or phase!="running")
+
+func _process(dt):
+	if not is_visible_in_tree():return
+	pointer=get_local_mouse_position()
+	if phase=="running":
+		var tick=sim.tick
+		sim.advance(minf(dt,.18)*rate)
+		for shot in sim.shots:
+			if shot.tick>tick:sounds.play("steel" if shot.close else "arrows",-22)
+		if sim.result:finish()
+	if phase in ["running","deploy"]:time+=dt
+	stage.update(dt if phase in ["running","deploy"] else 0.)
+	queue_redraw()
+
+func finish():
+	phase="report"
+	hud=true
+	stage.near=false
+	rows=N.consequences(sim.clash,sim.result)
+	sounds.finish(sim.player==sim.result.winner)
+	hits.clear()
+	resolved.emit(sim.result)
+
+func fast():
+	if phase=="report" or phase=="retreat":return
+	sim.auto_finish()
+	finish()
+
+func toggle():
+	match phase:
+		"report":dismissed.emit()
+		"deploy":
+			phase="running"
+			sounds.start()
+		"paused":phase="running"
+		"running":phase="paused"
+	sync()
+
+func issue(k):
+	if phase in ["retreat","report"] or (k>=6 and phase!="running"):return
+	if sim.command(k) and k>=6:sounds.play("drum",-15)
+
+func retreat():
+	if phase=="report":return
+	if phase=="retreat":phase=prev
+	else:
+		prev=phase
+		phase="retreat"
+	hud=true
+	sync()
+
+func surrender():
+	if sim.command(8):finish()
+
+func _input(e):
+	if not is_visible_in_tree() or not e is InputEventKey or not e.pressed or e.echo:return
+	if phase=="report":
+		if e.keycode in [KEY_ESCAPE,KEY_SPACE,KEY_ENTER]:dismissed.emit()
+	elif phase=="retreat":
+		if e.keycode==KEY_ESCAPE:retreat()
+	else:
+		match e.keycode:
+			KEY_SPACE,KEY_ENTER:toggle()
+			KEY_Q:issue(0)
+			KEY_W:issue(1)
+			KEY_E:issue(2)
+			KEY_1,KEY_2,KEY_3:issue(e.keycode-KEY_1+3)
+			KEY_F:issue(6)
+			KEY_R:issue(7)
+			KEY_TAB:rate=3 if rate==1 else 1
+			KEY_C:stage.near=not stage.near
+			KEY_M:sounds.toggle()
+			KEY_ESCAPE:retreat()
+			KEY_H:hud=not hud
+			_:return
+	get_viewport().set_input_as_handled()
+
+func _gui_input(e):
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		for j in range(hits.size()-1,-1,-1):
+			if hits[j][0].has_point(e.position):
+				var action=hits[j][1]
+				hits.clear()
+				action.call()
+				return
+
+func project(p):
+	return stage.lens.unproject_position(p)
+
+func effects():
+	for shot in sim.shots:
+		var a=stage.point(shot.side,shot.source)
+		var b=stage.point(1-shot.side,shot.target)
+		var d=sim.tick-shot.due
+		if d>=0:
+			var p=project(b)
+			for k in 11:
+				var angle=Vector2.from_angle(k*2.4)
+				draw_circle(p+angle*(d+1)*(2.+k%3),3.,Color(Color("ffbf58") if shot.flame else PAPER,maxf(0,1.-d/10.)))
+		elif not shot.close:
+			for j in 6:
+				var t=clampf(1.+(d-.29*j)/7.,0.,1.)
+				var p=a.lerp(b,t)+Vector3(0,sin(t*PI)*(2.45+.24*j),.21*(j-3))
+				var dir=(project(p+(b-a)*.02+Vector3.UP*.21*cos(t*PI))-project(p)).normalized()
+				var tip=project(p)
+				draw_line(tip-dir*20,tip,Color("fc9d34") if shot.flame else INK,2,true)
+				if shot.flame:draw_circle(tip,3.,Color("fff7bf"))
+	for side in 2:
+		for k in range(sim.hulls[side].size()-1,-1,-1):
+			var h=sim.hulls[side][k]
+			if not h.hp:continue
+			var pos=project(stage.point(side,k,.9))
+			if h.burn>sim.tick:
+				for j in 28:
+					var t=fposmod(time*1.17+j*.214,1.)
+					var off=Vector2(19*sin(j*78.+time)+t*21,-t*82)
+					draw_circle(pos+off,11*(1.-t)+4,Color(Color("ffae2b") if t<.5 else INK,.64*(1.-t)))
+			if not hud:continue
+			var boxpos=project(stage.point(side,k,0))+Vector2(-47,19)
+			var col=War.COLOR[sim.clash.sides[side]]
+			var focused=side!=sim.player and sim.focus[sim.player]==h.lane
+			box(Rect2(boxpos,Vector2(94,32)),Color(INK,.91),GOLD if focused else col,2)
+			txt(R.NAMES[h.kind]+" "+str(h.hp),boxpos.x+47,boxpos.y+14,15,PAPER,1)
+			box(Rect2(boxpos+Vector2(2,27),Vector2(90.*h.hp/R.HP[h.kind],4)),JADE if h.hp>30 else RED)
+
+func _draw():
+	hits.clear()
+	draw_texture_rect(stage.get_texture(),Rect2(0,0,1440,900),false)
+	effects()
+	if not hud:return
+	box(Rect2(0,0,1440,100),Color(INK,.96))
+	line(0,99,1440,99,GOLD,2)
+	for side in 2:
+		var x=32+1008*side
+		var f=sim.clash.sides[side]
+		box(Rect2(x,19,60,60),War.COLOR[f],GOLD)
+		label(War.SEAL[f],x+30,49,30,PAPER,1)
+		var h=sim.clash.heroes[side]
+		var lord=War.HERO[h].name if h>=0 else War.LORD[f]+"军"
+		label(lord+("  ·  我方" if side==sim.player else "  ·  敌方"),x+78,33,22,PAPER)
+		txt("%s    船体 %d"%[R.FORM[sim.modes[side]],sim.strength(side)],x+78,68,17,GOLD)
+	label(sim.clash.title+"水战",720,33,27,PAPER,1)
+	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"战报","retreat":"撤离"}[phase]
+	var flow="横渡江面" if sim.clash.down<0 else War.SEAL[sim.clash.sides[sim.clash.down]]+"军顺流"
+	txt("%s  ·  %02d 秒    /    %s"%[state,ceili((R.LIMIT-sim.tick)*.1),flow],720,71,17,GOLD,1)
+	if phase=="report":
+		report()
+		return
+	if phase=="retreat":
+		frame(Rect2(418,302,604,250))
+		label("撤出水战？",720,354,28,PAPER,1)
+		txt("船队败退，所载粮草丢失，已受船损保留。",720,412,18,GOLD,1)
+		btn(Rect2(465,458,232,52),"继续指挥",retreat,2)
+		btn(Rect2(742,458,232,52),"确认撤离",surrender,1)
+		return
+	var me=sim.player
+	if phase=="deploy":
+		var o=sim.clash.orders[me]
+		var brief="阻截来船，守住水路"
+		if o!=null:
+			if o.has("task"):brief="护送 %d 粮至%s，突围后按船损扣粮"%[o.cargo,sim.clash.title.get_slice(" · ",1 if me==0 else 0)]
+			else:brief="掩护 %d 人渡江，胜后按余兵登陆"%o.men
+		elif sim.clash.orders[1-me]==null:brief="击败封锁舰队，恢复通航"
+		box(Rect2(442,115,556,45),Color(INK,.94),EDGE)
+		txt(brief,720,137,18,PAPER,1)
+		if trial:btn(Rect2(1147,116,253,45),"对照 · 撤去护航" if sim.hulls[me].size()>1 else "对照 · 加派护航",compare.emit,2,true,"",17)
+	box(Rect2(0,722,1440,178),Color(INK,.97))
+	line(0,722,1440,722,GOLD,2)
+	for k in 3:
+		btn(Rect2(24+k*168,742,156,46),R.FORM[k]+["  Q","  W","  E"][k],issue.bind(k),2 if sim.modes[me]==k else 0,true,"",17)
+		btn(Rect2(24+k*168,803,156,43),["北路  1","中路  2","南路  3"][k],issue.bind(3+k),1 if sim.focus[me]==k else 0,true,"",17)
+	for k in 2:
+		var cd=maxi(0,ceili(([sim.fire_ready,sim.repair_ready][k][me]-sim.tick)/10.))
+		btn(Rect2(554+k*163,742,151,46),["火矢","灭火抢修"][k]+(" %d 秒"%cd if cd else ["  F","  R"][k]),issue.bind(k+6),1 if not k else 2,phase=="running" and cd==0,"",17)
+	btn(Rect2(554,803,151,43),"近观  C" if not stage.near else "全景  C",func():stage.near=not stage.near,0,true,"",17)
+	btn(Rect2(717,803,151,43),"%d 倍速  Tab"%rate,func():rate=4-rate,0,true,"",17)
+	btn(Rect2(930,742,210,51),("开战" if phase=="deploy" else ("暂停" if phase=="running" else "继续"))+"   空格",toggle,1)
+	btn(Rect2(1158,742,242,51),"委任结算",fast,2)
+	btn(Rect2(930,806,210,40),"音效  M  "+("开" if sounds.enabled else "关"),sounds.toggle,0,true,"",16)
+	btn(Rect2(1158,806,242,40),"撤离  Esc",retreat,0,true,"",16)
+	txt(["齐射宜远攻，接舷后伤害降低","艨艟抢近撞击，逼敌接舷","收帆减伤，抵挡火矢引燃"][sim.modes[me]]+"    ·    选择一路集火，再点取消",25,873,16,DIM)
+	txt(sim.note if sim.note else "时间结束时，剩余船体较多的一方获胜",1398,873,16,GOLD,2)
+
+func report():
+	frame(Rect2(326,181,788,536))
+	var win=sim.result.winner
+	label("水战告捷" if win==sim.player else "水战失利",720,242,35,PAPER,1)
+	txt("交锋 %.1f 秒    /    %s军取胜"%[sim.tick*.1,War.SEAL[sim.clash.sides[win]]],720,298,18,GOLD,1)
+	for i in 2:
+		var y=366+i*103
+		var o=sim.clash.orders[i]
+		box(Rect2(380,y-31,680,89),PANEL,EDGE)
+		label(War.LORD[sim.clash.sides[i]],405,y+10,22,PAPER)
+		txt("余耐久 %d    船损 %d"%[rows[i].hp,rows[i].damage],540,y,19,GOLD)
+		var detail="战船尽失" if not rows[i].hp else ("整备 4 时" if win==i else "整备 10 时")
+		if o!=null:
+			detail="续航" if win==i else "败退"
+			if o.men:detail+="    兵 %d → %d"%[o.men,rows[i].men]
+			if o.cargo:detail+="    粮 %d → %d"%[o.cargo,rows[i].cargo]
+		txt(detail,540,y+33,17,DIM)
+	var order=sim.clash.orders[win]
+	var detail="胜方舰队整备 4 时，败方需 10 时。"
+	if order!=null:
+		if order.has("task"):detail="粮船突围，余粮 %d 继续运往目的地。"%rows[win].cargo
+		else:detail="胜军继续行军，抵达敌地后还需打赢岸战。"
+	elif sim.clash.orders[1-win]!=null:detail="来船已击退，所载粮草损失，半数缴归胜方。"
+	txt(detail,720,574,17,GOLD,1)
+	btn(Rect2(535,615,370,58),"返回战局    空格",toggle,2)

@@ -217,8 +217,9 @@ func run():
 	await reselect()
 	# Replay the original no-diplomacy victory with the visible rules toggle.
 	await click(835,41)
+	await click(345,613)
 	await key(KEY_1)
-	check(board.panel=="" and not board.war.s.diplomacy.enabled,"classic rules for baseline")
+	check(board.panel=="" and not board.war.s.navy and not board.war.s.diplomacy.enabled,"classic rules for baseline")
 	board.war.interactive=false # simulate the remaining campaign via quick resolution
 	var player=preload("res://tests/jingzhou.gd")
 	for i in 7000:

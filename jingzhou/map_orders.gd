@@ -117,7 +117,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -197,6 +197,7 @@ func flash(message):
 
 func draw_map():
 	if view.region.north:overview.landscape(self)
+	if war.s.navy and view.distance>60:admiralty.lanes(self)
 	if panel=="target" and view.distance>80:
 		for i in life.routes.links[chosen_site]:
 			if reachable(i):
@@ -212,6 +213,7 @@ func draw_map():
 		draw_destinations()
 	else:
 		army_labels()
+		if war.s.navy and view.distance>60:admiralty.markers(self)
 		draw_hud()
 		if opened and chosen_site in marker_rects:
 			draw_commands()
@@ -247,7 +249,10 @@ func draw_hud():
 			box(Rect2(26,821,432,46),Color(INK,.94),EDGE)
 			var visitor=War.Diplomacy.inbox(s)
 			btn(Rect2(26,821,154,46),War.SEAL[visitor]+"使来访 D" if visitor>=0 else "外交  D",envoys.open.bind(self),1 if visitor>=0 else 2,true,"",18)
-			txt("点据点下令    ·    H 隐藏",319,844,17,PAPER,1)
+			if s.navy:
+				btn(Rect2(187,821,143,46),"水军  W",admiralty.open.bind(self),2,true,"",18)
+				txt("H 隐藏",392,844,16,DIM,1)
+			else:txt("点据点下令    ·    H 隐藏",319,844,17,PAPER,1)
 			if s.diplomacy.enabled:envoys.ribbons(self)
 			btn(Rect2(1095,821,320,46),command.mission(s) if s.campaign.tutorial else "战役目标与史册",command.open.bind(self,1 if s.campaign.tutorial else 2),0,true,"",16)
 		else:

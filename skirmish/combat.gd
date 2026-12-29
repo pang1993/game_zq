@@ -49,6 +49,9 @@ func _process(delta):
 		return
 	time+=delta
 	pointer=get_local_mouse_position()
+	skin_step(delta,phase,sounds,hud)
+	stage.cinema.set_shader_parameter("opacity",float(Mix.cinema))
+	sounds.environment("wind" if phase in ["deploy","running"] else "",-34.)
 	if phase=="running":
 		sim.advance(minf(0.2,delta)*rate)
 		sounds.update(sim,stage.tracking)
@@ -128,6 +131,7 @@ func select(lane):
 
 func command(mode):
 	sim.order(selected,mode)
+	sounds.cue("order",-20)
 	refresh()
 
 func toggle():
@@ -191,6 +195,7 @@ func _input(event):
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key=event.keycode
+	if setting(key,sounds):return
 	if planning:
 		match key:
 			KEY_A,KEY_ESCAPE: plan()
@@ -242,6 +247,7 @@ func _gui_input(event):
 		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 			for j in range(hits.size()-1,-1,-1):
 				if hits[j][0].has_point(event.position):
+					press(hits[j][0],sounds)
 					var action=hits[j][1]
 					hits.clear()
 					action.call()
@@ -285,9 +291,7 @@ func army_header(side):
 	label(captain(side),base+56,34,24,PAPER)
 	var men=sim.result.left[side] if sim.result else sim.strength(side,true)
 	txt(("余兵 %d / %d" if sim.result else "在阵 %d / %d")%[men,sim.clash.men[side]],base+429,34,18,GOLD,2)
-	box(Rect2(base,59,429,9),Color("293837"))
-	var w=429.0*men/sim.clash.men[side]
-	box(Rect2(base if left else base+429-w,59,w,9),dye.lightened(0.25))
+	strength_bar(base,left,men,sim.clash.men[side],dye)
 	txt(["攻方","守方"][side] if sim.clash.other==null else "野战",base,86,16,DIM)
 	var choice=selected if left else -1
 	var ability=Battle.SKILLS[sim.skill(side,choice)][0]
@@ -610,14 +614,14 @@ func report():
 		btn(Rect2(795,626,286,60),"战后处置",func():regroup.emit(),2,not campaign.pending and not campaign.s.outcome)
 
 func _draw():
+	tooltip=""
 	if not stage:
 		return
 	hits.clear()
-	draw_texture_rect(stage.get_texture(),FULL,false)
+	stage_image(stage.get_texture())
 	if not hud:
 		return
-	box(Rect2(0,0,1440,111),Color(INK,0.986))
-	line(0,110,1440,110,GOLD,2)
+	battle_trim()
 	army_header(sim.player)
 	army_header(1-sim.player)
 	var fort=sim.gate or sim.siege

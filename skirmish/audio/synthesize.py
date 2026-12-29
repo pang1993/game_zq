@@ -9,8 +9,10 @@ rng = np.random.default_rng(247)
 target = Path(__file__).parent
 
 
-def save(name, signal):
+def save(name, signal, fade_in=0):
     signal -= signal.mean()
+    if fade_in:
+        signal *= np.minimum(1, np.arange(len(signal)) / fade_in)
     signal *= np.minimum(1, (len(signal)-np.arange(len(signal)))/540)
     data = np.clip(signal * (26800 / np.abs(signal).max()), -30000, 30000)
     with wave.open(str(target / (name+".wav")), "wb") as wav:

@@ -47,6 +47,8 @@ func run():
 	w.advance(10*w.TICK)
 	board.update_world(0)
 	check(board.life.units[1].ships[0].visible and not board.life.units[1].wagons[0].cart.visible,"water freight")
+	var layers=board.life.units[1].ships[0].get_child(0)
+	check(layers.get_child_count()==2 and layers.get_child(0) is Sprite3D and layers.get_child(1).hframes==4,"campaign uses pixel freight")
 	await snap("barge")
 	board.begin(1)
 	w=board.war

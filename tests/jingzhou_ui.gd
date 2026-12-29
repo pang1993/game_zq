@@ -216,9 +216,9 @@ func run():
 	await key(KEY_ESCAPE)
 	await reselect()
 	# Replay the original no-diplomacy victory with the visible rules toggle.
-	await click(835,41)
-	await click(345,613)
-	await click(151,548)
+	await click(805,628)
+	await click(954,630)
+	await click(1103,630)
 	await key(KEY_1)
 	check(board.panel=="" and not board.war.s.story and not board.war.s.navy and not board.war.s.diplomacy.enabled,"classic rules for baseline")
 	board.war.interactive=false # simulate the remaining campaign via quick resolution

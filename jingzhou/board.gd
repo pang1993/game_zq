@@ -119,6 +119,7 @@ var previous_panel=""
 var quitting=false
 
 func _ready():
+	Mix.load_options(save_path.get_basename()+"_presentation.cfg")
 	super()
 	load_portraits()
 	overview.install(self)
@@ -163,10 +164,13 @@ func paint_flags():
 		view.flags[i].set_shader_parameter("tint",War.COLOR[war.s.owners[i]])
 
 func notice(message):
+	field_sound.cue("bell",-23)
 	note=message
 	expires=time+3.5
 
 func choose_lord():
+	opening.controls=false
+	opening.tab=0
 	war=War.new(life.routes)
 	expires=0
 	panel="lords"
@@ -258,7 +262,7 @@ func save_game(return_to_title=false):
 func confirm_leave(exit_game):
 	if panel=="finder":overview.close(self)
 	if drilling:
-		if exit_game: get_tree().quit()
+		if exit_game: shutdown()
 		else: return_from_combat()
 		return
 	if combat!=null:
@@ -271,12 +275,21 @@ func confirm_leave(exit_game):
 	dragging=0
 	panel="confirm"
 
+func shutdown():
+	# Allow the audio thread to release stopped WAV playback before shutdown.
+	var tree=get_tree()
+	if tree.paused:return
+	tree.paused=true
+	tree.call_group("jingzhou_mix","silence")
+	await tree.create_timer(.15,true).timeout
+	tree.quit()
+
 func finish_leave(save_first=false):
 	if save_first and not war.save(save_path):
 		notice("保存失败，仍保留当前战局")
 		return
 	if quitting:
-		get_tree().quit()
+		shutdown()
 	else:
 		choose_lord()
 
@@ -373,6 +386,8 @@ func river_trial(guarded=true):
 		combat.compare.connect(river_trial.bind(not guarded),CONNECT_ONE_SHOT)
 
 func begin_combat():
+	field_sound.silence()
+	veil.hide()
 	paused=true
 	panel="battle"
 	dragging=0
@@ -388,7 +403,7 @@ func begin_combat():
 		if base>=0 and war.s.owners[base]==war.s.player:chosen_site=base
 		combat=preload("res://skirmish/water_battle.gd").new()
 		add_child(combat)
-		combat.setup(war)
+		combat.setup(war,textures)
 		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
 		combat.dismissed.connect(return_from_combat,CONNECT_ONE_SHOT)
 		return
@@ -452,11 +467,14 @@ func order_pos(order,extra=0.0):
 	return life.routes.sample(a,b,war.progress(order)+extra)
 
 func update_world(delta):
+	skin_step(delta,panel,field_sound,pins and panel!="battle")
+	var river=panel in ["lords","tour","navy"] or (view.distance<65 and SITES[chosen_site][1]==Region.PORT)
+	field_sound.environment("" if panel=="battle" else ("current" if river else "wind"),-28. if panel in ["","lords","tour"] else -37.)
 	if panel=="tour":
 		super(delta)
 		return
 	if panel=="lords" or (panel=="confirm" and previous_panel=="lords"):
-		life.update(delta,9.0,[])
+		opening.camera(self,delta)
 		return
 	var elapsed=minf(delta,0.25)*speed if not paused and panel=="" and war.s.outcome==0 else 0.0
 	if elapsed>0:
@@ -464,6 +482,7 @@ func update_world(delta):
 		var day=war.s.tick/War.DAY
 		var old_issue=war.s.story.get("current",{})
 		if war.advance(elapsed,auto_pause and war.interactive):
+			field_sound.cue("horn",-19)
 			paused=true
 			pins=true
 		if war.s.story and war.s.story.current and war.s.story.current!=old_issue and not war.pending:
@@ -545,7 +564,9 @@ func back():
 		return
 	pins=true
 	match panel:
-		"lords": confirm_leave(true)
+		"lords":
+			if opening.controls:opening.controls=false
+			else:confirm_leave(true)
 		"confirm":
 			panel=previous_panel
 			if combat!=null:
@@ -567,10 +588,11 @@ func back():
 func _input(event):
 	if panel=="battle":
 		return
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if setting(event.keycode,field_sound):return
 	if panel=="tour":
 		super(event)
-		return
-	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if panel=="finder":
 		if event.keycode==KEY_ESCAPE:
@@ -750,6 +772,23 @@ func send(continuous=false):
 	else:
 		notice("粮草不足或军令已失效")
 
+# City walls, pass towers and a single sail. Shared anchors at both map scales.
+const SYMBOLS=[
+	[0x10,0x38,0x7c,0x38,0x155,0x1ff,0x1ef,0x1c7,0x1c7],
+	[0x82,0x1c7,0x82,0x1ff,0xc6,0xc6,0xc6,0xc6,0x1ef],
+	[0x10,0x18,0x1c,0x5e,0xde,0x10,0x1ff,0xfe,0x7c]]
+func site_symbol(p,kind,dye,lit):
+	var n=1.55 if view.region.north and view.distance>=185 else 2.
+	draw_circle(p,7*n,INK)
+	draw_circle(p,6.35*n,dye.darkened(.22))
+	draw_arc(p,6.6*n,0,TAU,24,GOLD if lit else EDGE,1.4,true)
+	for y in 9:
+		for x in 9:
+			if SYMBOLS[kind][y] & (1<<x):
+				draw_rect(Rect2((p+Vector2(x-4.5,y-4.5)*n).round(),Vector2(2,2)),PAPER)
+	if lit:
+		draw_arc(p,7*n+4+(0. if Mix.reduced else sin(3*time)*1.8),0,TAU,28,GOLD,1.6,true)
+
 func draw_pin(i):
 	if panel=="tour":
 		super(i)
@@ -791,10 +830,7 @@ func draw_pin(i):
 		var base=Vector2(center.x,center.y+signf(p.y-center.y)*22)
 		draw_line(anchor,base,Color(DEEP,0.78),3,true)
 		draw_line(anchor,base,GOLD,1,true)
-		draw_circle(anchor,5,INK)
-		diamond(anchor.x,anchor.y,4,GOLD)
-		if active:
-			draw_arc(anchor,10+1.5*sin(time*3.0),0,TAU,32,GOLD,1.4,true)
+		site_symbol(anchor,SITES[i][1],War.COLOR[side],active or hovered)
 	box(Rect2(rect.position+Vector2(2,3),rect.size),Color(0.025,0.05,0.045,0.38))
 	box(rect,ink,edge,2 if active else 1)
 	var x=rect.position.x
@@ -829,6 +865,11 @@ func route_line(path,tint):
 			draw_polyline(points,tint,2.4,true)
 			for j in range(5,points.size(),10):
 				draw_circle(points[j],3,tint)
+			if not Mix.reduced:
+				var p=fposmod(time*.48,1.)*(points.size()-1)
+				var mark=points[int(p)].lerp(points[int(p)+1],p-int(p))
+				draw_circle(mark,9,Color(tint,.21))
+				diamond(mark.x,mark.y,5,PAPER)
 
 func army_labels():
 	for order in war.s.armies:
@@ -863,47 +904,10 @@ func army_labels():
 		marker_rects[-order.id]=rect
 		bind_hit(rect,inspect_column.bind(order.id))
 
+var opening=preload("res://jingzhou/opening.gd").new()
+
 func draw_lords():
-	box(Rect2(0,0,1440,85),Color(INK,0.97))
-	line(0,84,1440,84,GOLD,2)
-	label("荆 襄 争 夺" if view.region.north else "荆 州 风 云",42,42,37,PAPER)
-	line(285,18,285,66)
-	txt(("%d 地战役    /    V"%SITES.size())+ProjectSettings.get_setting("application/config/version"),316,43,20,GOLD)
-	var has_save=FileAccess.file_exists(save_path)
-	btn(Rect2(714,19,142,46),"外交    开" if diplomacy_on else "外交    关",func():diplomacy_on=not diplomacy_on,2 if diplomacy_on else 0,true,"Shift + D",17)
-	btn(Rect2(578,19,126,46),"存档  M",command.archive.bind(self),0,true,"",17)
-	btn(Rect2(676,590,226,48),"切换荆州   Tab" if view.region.north else "荆襄争夺   Tab",swap_story,2 if view.region.north else 1,true,"",18)
-	btn(Rect2(917,590,242,48),"三将演武   A",tactics_start,1,true,"",18)
-	btn(Rect2(1175,590,220,48),"政务试开局   V",economy_start,2,true,"",18)
-	btn(Rect2(45,590,220,48),"难度    "+War.Campaign.MODES[command.level]+"   ›",command.difficulty,2,true,"",17)
-	btn(Rect2(276,590,158,48),"水战    开" if navy_on else "水战    关",func():navy_on=not navy_on,2 if navy_on else 0,true,"Shift + W",17)
-	btn(Rect2(445,590,217,48),"汉水护航   W",river_trial,1,true,"",18)
-	btn(Rect2(866,19,151 if has_save else 338,46),"峡江巡游  P",open_tour,0,true,"",17)
-	if has_save:
-		btn(Rect2(1027,19,177,46),"继续战局",restore_game,2,true,"",18)
-	btn(Rect2(1216,19,190,46),"退出游戏  Esc",back,3,true,"",17)
-	box(Rect2(0,658,1440,242),Color(INK,0.967))
-	line(0,658,1440,658,GOLD,2)
-	btn(Rect2(45,671,212,43),"群英纪事   T",story_trial,1,true,"",18)
-	btn(Rect2(276,530,220,45),"襄阳会战   X",front_trial,1,true,"",18)
-	btn(Rect2(45,530,220,45),"群英事件    开" if story_on else "群英事件    关",func():story_on=not story_on,2 if story_on else 0,true,"Shift + T",17)
-	btn(Rect2(272,671,209,43),"用人试开局   Y",careers_start,1,true,"",18)
-	btn(Rect2(495,671,210,43),"军团试开局   U",corps_start,2,true,"",18)
-	btn(Rect2(719,671,214,43),"新手引导   N",guided_start,0,true,"",18)
-	btn(Rect2(947,671,214,43),"当阳演武   D",practice.bind(0,true),2,true,"",18)
-	btn(Rect2(1175,671,220,43),"南津关演武   B",practice,2,true,"",18)
-	for f in 3:
-		var x=45+f*454
-		var rect=Rect2(x,726,438,139)
-		var hover=rect.has_point(pointer)
-		box(rect,War.COLOR[f].darkened(0.49 if hover else 0.68),GOLD if hover else EDGE,2 if hover else 1)
-		box(Rect2(x+15,744,73,102),War.COLOR[f],GOLD)
-		label(War.SEAL[f],x+51,791,42,PAPER,1)
-		label(War.LORD[f],x+108,761,29,PAPER)
-		txt("%d 处据点"%war.s.owners.count(f),x+409,761,16,GOLD,2)
-		txt(guide(f),x+109,801,17,PAPER)
-		txt("主城  %s     /     驻军 %d"%( [SITES[war.scenario.home[f]][0],war.s.men[war.scenario.home[f]]] ),x+109,835,16,DIM)
-		bind_hit(rect,begin.bind(f))
+	opening.draw(self)
 
 func stationed_names(at,limit):
 	var list=war.officers(at)
@@ -1118,6 +1122,9 @@ func dialog_panel():
 		btn(Rect2(x+355,384,330,57),"玩法说明",func():panel="help")
 		btn(Rect2(x,458,685,57),"保存并返回主界面",save_game.bind(true))
 		btn(Rect2(x,532,685,57),"重选势力",confirm_leave.bind(false))
+		var opts=["环境音 "+("开" if Mix.ambience else "关"),"音量 "+volume_text(),"动效 "+("简化" if Mix.reduced else "完整"),"镜头 "+("开" if Mix.cinema else "关")]
+		for j in 4:
+			btn(Rect2(x+173*j,596,166,34),opts[j]+"  F"+str(7+j),setting.bind(KEY_F7+j,field_sound),0,true,"",16)
 		btn(Rect2(x,637,330,57),"退出游戏",confirm_leave.bind(true),3)
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
@@ -1140,6 +1147,7 @@ func dialog_panel():
 		btn(Rect2(x,611,685,57),"退出游戏",confirm_leave.bind(true))
 
 func _draw():
+	tooltip=""
 	if panel=="battle":
 		return
 	if panel=="confirm" and combat!=null:
@@ -1200,7 +1208,7 @@ func _draw():
 	if panel in ["","target"]:
 		draw_map()
 		return
-	draw_sites()
+	if panel not in ["lords","confirm"]:draw_sites()
 	if panel=="lords" or (panel=="confirm" and previous_panel=="lords"):
 		hits.clear()
 		draw_lords()

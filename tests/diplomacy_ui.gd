@@ -6,9 +6,9 @@ func run():
 	root.add_child(board)
 	await process_frame
 	await key(KEY_TAB)
-	await click(826,42)
+	await click(805,628)
 	check(not board.diplomacy_on,"no diplomacy toggle")
-	await click(826,42)
+	await click(805,628)
 	await key(KEY_2)
 	var w=board.war
 	var d=w.Diplomacy
@@ -41,9 +41,9 @@ func run():
 	check(w.save(board.save_path),"treaty save")
 	board.switch_story("jingzhou")
 	await snap("v12-saved-lords")
-	await click(824,42)
+	await click(805,628)
 	check(board.panel=="lords" and not board.diplomacy_on,"settings still accessible with existing save")
-	await click(824,42)
+	await click(805,628)
 	board.restore_game()
 	await process_frame
 	check(board.war.s==w.s,"restore cross scenario")
@@ -67,5 +67,6 @@ func run():
 	DirAccess.remove_absolute(board.save_path)
 	board.queue_free()
 	await process_frame
+	await create_timer(.15).timeout
 	print("Diplomacy UI ",count," failed ",errors)
 	quit(errors)

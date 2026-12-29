@@ -16,7 +16,9 @@ var hud=true
 var rows=[]
 var prev=""
 
-func setup(war):
+func setup(war,portraits=[]):
+	textures=portraits
+	if not textures:load_portraits()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	setup_fonts()
 	sim=R.new(war.pending.duplicate(true))
@@ -27,16 +29,21 @@ func setup(war):
 	clip_contents=true
 
 func sync():
-	sounds.freeze(not is_visible_in_tree() or phase!="running")
+	sounds.freeze(not is_visible_in_tree() or phase in ["paused","retreat"])
 
 func _process(dt):
 	if not is_visible_in_tree():return
 	pointer=get_local_mouse_position()
+	skin_step(dt,phase,sounds,hud)
+	stage.cinema.set_shader_parameter("opacity",float(Mix.cinema))
+	sounds.environment("current" if phase in ["deploy","running"] else "",-27.)
 	if phase=="running":
 		var tick=sim.tick
 		sim.advance(minf(dt,.18)*rate)
 		for shot in sim.shots:
-			if shot.tick>tick:sounds.play("steel" if shot.close else "arrows",-22)
+			if shot.tick>tick:
+				sounds.play("steel" if shot.close else "arrows",-23)
+				if tick<shot.due and shot.due<=sim.tick:sounds.cue("splash",-22)
 		if sim.result:finish()
 	if phase in ["running","deploy"]:time+=dt
 	stage.update(dt if phase in ["running","deploy"] else 0.)
@@ -68,7 +75,8 @@ func toggle():
 
 func issue(k):
 	if phase in ["retreat","report"] or (k>=6 and phase!="running"):return
-	if sim.command(k) and k>=6:sounds.play("drum",-15)
+	if sim.command(k):
+		sounds.cue("fire" if k==6 else ("splash" if k==7 else "order"),-18)
 
 func retreat():
 	if phase=="report":return
@@ -84,6 +92,7 @@ func surrender():
 
 func _input(e):
 	if not is_visible_in_tree() or not e is InputEventKey or not e.pressed or e.echo:return
+	if setting(e.keycode,sounds):return
 	if phase=="report":
 		if e.keycode in [KEY_ESCAPE,KEY_SPACE,KEY_ENTER]:dismissed.emit()
 	elif phase=="retreat":
@@ -109,6 +118,7 @@ func _gui_input(e):
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 		for j in range(hits.size()-1,-1,-1):
 			if hits[j][0].has_point(e.position):
+				press(hits[j][0],sounds)
 				var action=hits[j][1]
 				hits.clear()
 				action.call()
@@ -145,6 +155,13 @@ func effects():
 		var d=sim.tick-shot.due
 		if d>=0:
 			var p=project(b)
+			if not Mix.reduced and d<8:
+				var water=project(stage.point(1-shot.side,shot.target,0))
+				for j in 14:
+					var angle=Vector2.from_angle(j*TAU/14.)
+					var off=angle*Vector2(6,1.7)*(d+2)
+					off.y-=sin(PI*d/8.)*(6+j%4*4)
+					draw_rect(Rect2((water+off).snapped(Vector2(3,3)),Vector2(6,3)),Color("c8fffa",.88-d*.1))
 			for k in 11:
 				var angle=Vector2.from_angle(k*2.4)
 				var spot=(p+angle*(d+1)*(2.+k%3)).snapped(Vector2(3,3))
@@ -175,26 +192,48 @@ func effects():
 			boxpos.y=minf(boxpos.y,684.)
 			var col=War.COLOR[sim.clash.sides[side]]
 			var focused=side!=sim.player and sim.focus[sim.player]==h.lane
-			box(Rect2(boxpos,Vector2(94,32)),Color(INK,.91),GOLD if focused else col,2)
+			var tag=Rect2(boxpos,Vector2(94,32))
+			var selectable=side!=sim.player and phase in ["deploy","running","paused"]
+			var target=Rect2(project(stage.point(side,k,0))-Vector2(73,78),Vector2(146,90)).merge(tag)
+			if selectable:
+				bind_hit(target,issue.bind(3+h.lane),"取消集火" if focused else "集火"+["北路","中路","南路"][h.lane])
+			box(tag,Color(INK,.91),GOLD if focused or (selectable and target.has_point(pointer)) else col,2)
+			if focused:
+				var dx=0 if Mix.reduced else roundi(3*sin(6*time))
+				for j in 4:
+					draw_rect(Rect2(boxpos+Vector2(-16+dx+j*3,6+j*3),Vector2(3,21-6*j)),GOLD)
 			txt(R.NAMES[h.kind]+" "+str(h.hp),boxpos.x+47,boxpos.y+14,15,PAPER,1)
 			box(Rect2(boxpos+Vector2(2,27),Vector2(90.*h.hp/R.HP[h.kind],4)),JADE if h.hp>30 else RED)
 
 func _draw():
+	tooltip=""
 	hits.clear()
-	draw_texture_rect(stage.get_texture(),Rect2(0,0,1440,900),false)
+	stage_image(stage.get_texture())
 	effects()
 	if not hud:return
-	box(Rect2(0,0,1440,100),Color(INK,.96))
-	line(0,99,1440,99,GOLD,2)
+	battle_trim()
 	for side in 2:
-		var x=32+1008*side
+		var left=side==sim.player
 		var f=sim.clash.sides[side]
-		box(Rect2(x,19,60,60),War.COLOR[f],GOLD)
-		label(War.SEAL[f],x+30,49,30,PAPER,1)
 		var h=sim.clash.heroes[side]
-		var lord=War.HERO[h].name if h>=0 else War.LORD[f]+"军"
-		label(lord+("  ·  我方" if side==sim.player else "  ·  敌方"),x+78,33,22,PAPER)
-		txt("%s    船体 %d"%[R.FORM[sim.modes[side]],sim.strength(side)],x+78,68,17,GOLD)
+		var x=27 if left else 1331
+		var base=128 if left else 883
+		var dye=War.COLOR[f]
+		if h>=0:portrait(War.HERO[h].portrait,x,15,82)
+		else:
+			box(Rect2(x,15,82,82),dye.darkened(.4),GOLD)
+			label("水军",x+41,56,25,PAPER,1)
+			gild(Rect2(x,15,82,82))
+		box(Rect2(base,18,44,32),dye,EDGE)
+		label(War.SEAL[f],base+22,34,20,PAPER,1)
+		label(War.HERO[h].name if h>=0 else War.LORD[f]+"军",base+56,34,24,PAPER)
+		var hp=sim.strength(side)
+		var maximum=0
+		for hull in sim.hulls[side]:maximum+=hull.maxhp
+		txt("船体 %d / %d"%[hp,maximum],base+429,34,18,GOLD,2)
+		strength_bar(base,left,hp,maximum,dye)
+		txt("我方" if left else "敌方",base,86,16,DIM)
+		txt(R.FORM[sim.modes[side]],base+81,86,16,JADE)
 	label(sim.clash.title+"水战",720,33,27,PAPER,1)
 	var state={"deploy":"布阵","running":"交锋","paused":"暂停","report":"战报","retreat":"撤离"}[phase]
 	var flow="横渡江面" if sim.clash.down<0 else War.SEAL[sim.clash.sides[sim.clash.down]]+"军顺流"
@@ -234,7 +273,7 @@ func _draw():
 	btn(Rect2(1158,742,242,51),"委任结算",fast,2)
 	btn(Rect2(930,806,210,40),"音效  M  "+("开" if sounds.enabled else "关"),sounds.toggle,0,true,"",16)
 	btn(Rect2(1158,806,242,40),"撤离  Esc",retreat,0,true,"",16)
-	txt(["齐射宜远攻，接舷后伤害降低","艨艟抢近撞击，逼敌接舷","收帆减伤，抵挡火矢引燃"][sim.modes[me]]+"    ·    选择一路集火，再点取消",25,873,16,DIM)
+	txt(["齐射宜远攻，接舷后伤害降低","艨艟抢近撞击，逼敌接舷","收帆减伤，抵挡火矢引燃"][sim.modes[me]]+"    ·    点击敌船集火该路，再点取消",25,873,16,DIM)
 	txt(sim.note if sim.note else "时间结束时，剩余船体较多的一方获胜",1398,873,16,GOLD,2)
 
 func report():

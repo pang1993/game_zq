@@ -83,6 +83,6 @@ func _exit_tree():
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if panel in ["lords","tour","end"]:
-			get_tree().quit()
+			shutdown()
 		else:
 			confirm_leave(true)

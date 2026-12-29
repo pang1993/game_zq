@@ -5,7 +5,8 @@ func run():
 	board.save_path=OS.get_temp_dir().path_join("dangyang-%d.dat"%Time.get_ticks_usec())
 	root.add_child(board)
 	await process_frame
-	await click(1015,690)
+	await click(1183,211)
+	await click(1110,383)
 	var c=board.combat
 	var shared_sky=c.stage.lens.environment.sky
 	check(board.drilling and c.sim.siege and c.sim.player==0,"exercise starts as attacker")

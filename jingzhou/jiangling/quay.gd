@@ -282,7 +282,7 @@ func update(view,clock,daylight,hour):
 	for center in region.centers:
 		nearest=minf(nearest,view.eye.distance_to(center))
 	blend=(1.-smoothstep(25.,43.,view.distance))*(1.-smoothstep(8.,19.,nearest))
-	cinema.visible=blend>.001
+	cinema.visible=blend>.001 and preload("res://skirmish/sound.gd").cinema
 	# Concentrate the first shadow split on the nearby eaves and market.
 	view.light.directional_shadow_max_distance=lerpf(104.,maxf(31.,view.distance*1.94),blend)
 	view.light.shadow_normal_bias=lerpf(.19,.58,blend)

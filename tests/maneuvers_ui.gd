@@ -5,7 +5,8 @@ func run():
 	board.save_path=OS.get_temp_dir().path_join("exercise-%d.dat"%Time.get_ticks_usec())
 	root.add_child(board)
 	await process_frame
-	await click(1020,616)
+	await click(1183,211)
+	await click(1110,273)
 	var c=board.combat
 	check(c.training and c.planning and c.stage.legion.deputies.size()==2,"launch three-officer field drill")
 	await click(630,244)

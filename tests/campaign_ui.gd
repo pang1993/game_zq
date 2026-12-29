@@ -12,7 +12,7 @@ func run():
 	board.choose_lord()
 	await process_frame
 	await process_frame
-	await click(126,612)
+	await click(651,630)
 	await key(KEY_2)
 	check(board.war.s.campaign.level==2,"difficulty applied")
 	await key(KEY_K)

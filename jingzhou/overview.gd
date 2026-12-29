@@ -275,8 +275,7 @@ func pin(u,i,p):
 	var base=p.clamp(rect.position,rect.end)
 	u.draw_line(p,base,Color(C.DEEP,.78),3,true)
 	u.draw_line(p,base,C.GOLD,1,true)
-	u.draw_circle(p,6,C.INK)
-	u.diamond(p.x,p.y,4,C.GOLD)
+	u.site_symbol(p,u.SITES[i][1],tint,selected or hover)
 	var threat=u.alerts.any(func(a):return a.at==i)
 	var active=selected or hover
 	u.box(rect,Color(C.PANEL if active else C.INK,.94 if reachable else .62),u.DANGER if threat else (C.GOLD if active else C.EDGE),2 if active else 1)

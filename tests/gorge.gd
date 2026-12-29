@@ -76,7 +76,7 @@ func run():
 	root.add_child(atlas)
 	await snap("entry")
 	check(atlas.panel=="lords","open faction selection")
-	await click(Vector2(1103,40))
+	await click(Vector2(780,40))
 	check(atlas.panel=="tour","enter atlas")
 	if atlas.panel!="tour":
 		quit(1)

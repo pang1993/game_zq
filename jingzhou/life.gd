@@ -20,7 +20,7 @@ var arms=[]
 var sentries=[]
 var locals=[]
 var walkers=[]
-var ships=[]
+var flotilla=preload("res://skirmish/pixel/flotilla.gd").new()
 var cloth=[]
 
 func setup(host,panorama):
@@ -43,7 +43,6 @@ func setup(host,panorama):
 			styles.append(mat)
 		arms.append(styles)
 		sentries.append(pixels.material(0,i))
-		ships.append(ship(0.84,War.COLOR[i]))
 		var banner=ShaderMaterial.new()
 		banner.shader=preload("res://gorge/banner.gdshader")
 		banner.set_shader_parameter("tint",War.COLOR[i])
@@ -246,6 +245,26 @@ func pose(node,a,b,t,offset=0.0):
 		p.y=view.region.ground(Vector2(p.x,p.z))+0.015
 		node.position=p
 
+# Keep a separate transform for wake direction. The painted layers face the
+# camera even when the player rotates the map during a ferry crossing.
+func transport(side,kind):
+	var keel=Node3D.new()
+	var layers=Node3D.new()
+	view.world.add_child(keel)
+	keel.add_child(layers)
+	for front in [false,true]:
+		flotilla.layer(layers,kind,side,0,front)
+	return keel
+
+func row_boat(node,j):
+	var layers=node.get_child(0)
+	var flipped=node.basis.z.dot(view.lens.basis.x)<0
+	layers.global_basis=view.lens.global_basis.scaled(Vector3.ONE*.47)
+	layers.position.y=.025+.018*sin(clock*3+j)
+	for part in layers.get_children():
+		part.frame=(floori(clock*5.)+j)%4
+		part.flip_h=flipped
+
 func make_convoy(order):
 	var group={"men":[],"ships":[],"wagons":[]}
 	for j in clampi(ceili(order.cargo/25.0),2,4):
@@ -261,7 +280,7 @@ func make_convoy(order):
 		loads.build(team.cart,view.region.masonry)
 		group.wagons.append(team)
 	for j in ceili(order.cargo/45.0):
-		group.ships.append(mesh_node(ships[order.side],view.world))
+		group.ships.append(transport(order.side,4))
 	return group
 
 # Reuse the tactical cavalry and gait animation at the campaign scale.
@@ -333,7 +352,7 @@ func make_army(order):
 			fabric.position=Vector3(0.36,1.521,0)
 		detail.men.append(body)
 	for j in clampi(ceili(order.men/140.0),1,3):
-		detail.ships.append(mesh_node(ships[order.side],view.world))
+		detail.ships.append(transport(order.side,3))
 	return detail
 
 func troops(orders,partial):
@@ -381,6 +400,7 @@ func troops(orders,partial):
 				node.visible=fraction>=0.0 and routes.on_board(a,b,fraction)==ship_group
 				if node.visible:
 					pose(node,a,b,fraction,0.219 if j%2 else -0.219)
+					if ship_group:row_boat(node,j)
 	for id in units.keys():
 		if not alive.has(id):
 			for node in units[id].men+units[id].ships:
@@ -428,6 +448,8 @@ func wakes():
 func update(seconds,hour,orders,partial=0.0):
 	clock+=seconds
 	sun(hour)
+	layer.material.set_shader_parameter("near_view",1.-smoothstep(24.,95.,view.distance))
+	layer.material.set_shader_parameter("effects",float(preload("res://skirmish/sound.gd").cinema))
 	quay.update(view,clock,daylight,hour)
 	update_sites()
 	layer.material.set_shader_parameter("windows",quay.blend)

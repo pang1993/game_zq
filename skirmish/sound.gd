@@ -1,8 +1,19 @@
 extends Node
 
-# Short, local samples, mixed only while a tactical encounter is active.
+# Local one-shots and a single loop per active scene.
 const KEYS=["horn","rally","drum","arrows","hoof","steel"]
+const FOLEY=["tick","seal","page","order","bell","splash","fire","wind","current"]
 static var enabled=true
+static var soft=false
+static var ambience=true
+static var reduced=false
+static var cinema=true
+static var preferences_path=""
+var air_player=AudioStreamPlayer.new()
+var air_key=""
+var target_db=-60.
+var ui_delay=0.
+var last_joined=0
 var samples={}
 var players=[]
 var last_swing=[-2.0,-2.0,-2.0,-2.0,-2.0,-2.0]
@@ -18,8 +29,33 @@ var step=0
 var hits=0
 var frozen=false
 
+# Preferences are shared by the board and its battles, independent of campaign slots.
+static func load_options(path):
+	preferences_path=path
+	var cfg=ConfigFile.new()
+	if FileAccess.file_exists(path):
+		cfg.load(path)
+	enabled=cfg.get_value("sound","enabled",true)!=false
+	soft=cfg.get_value("sound","soft",false)==true
+	ambience=cfg.get_value("sound","ambience",true)!=false
+	reduced=cfg.get_value("display","reduced",false)==true
+	cinema=cfg.get_value("display","cinema",true)!=false
+
+static func save_options():
+	if preferences_path=="":return OK
+	var cfg=ConfigFile.new()
+	cfg.set_value("sound","enabled",enabled)
+	cfg.set_value("sound","soft",soft)
+	cfg.set_value("sound","ambience",ambience)
+	cfg.set_value("display","reduced",reduced)
+	cfg.set_value("display","cinema",cinema)
+	return cfg.save(preferences_path)
+
 func _ready():
-	for key in KEYS:
+	add_to_group("jingzhou_mix")
+	add_child(air_player)
+	tree_exiting.connect(silence)
+	for key in KEYS+FOLEY:
 		var path="res://skirmish/audio/"+key+".wav"
 		samples[key]=AudioStreamWAV.load_from_file(path)
 		fired[key]=0
@@ -28,19 +64,47 @@ func _ready():
 		add_child(player)
 		players.append(player)
 
+func environment(key,db):
+	target_db=db
+	if key=="" or not enabled or not ambience:
+		air_player.stop()
+		air_key=""
+		return
+	if key!=air_key:
+		air_key=key
+		var stream=samples[key]
+		stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end=roundi(stream.get_length()*stream.mix_rate)
+		air_player.stream=stream
+		air_player.volume_db=-60
+		air_player.play()
+	elif not air_player.playing:air_player.play()
+
+func _process(dt):
+	ui_delay=maxf(0.,ui_delay-dt)
+	if air_player.playing:
+		air_player.volume_db=move_toward(air_player.volume_db,target_db-(9. if soft else 0.),dt*42)
+
+func cue(key,db=-22.):
+	if key=="tick" and ui_delay>0:return
+	ui_delay=.11
+	play(key,db)
+
 func play(key,db,pitch=1.0):
 	if not enabled or frozen:
 		return
 	for voice in players:
 		if not voice.playing:
 			voice.stream=samples[key]
-			voice.volume_db=db
+			voice.volume_db=db-(9. if soft else 0.)
 			voice.pitch_scale=pitch
 			voice.play()
 			fired[key]+=1
 			return
 
 func silence():
+	air_player.stop()
+	air_key=""
 	for voice in players:
 		voice.stop()
 		voice.stream_paused=false
@@ -49,6 +113,7 @@ func freeze(value):
 	if value==frozen:
 		return
 	frozen=value
+	air_player.stream_paused=value
 	for voice in players:
 		if voice.playing or voice.stream_paused:
 			voice.stream_paused=value
@@ -56,7 +121,7 @@ func freeze(value):
 func toggle():
 	enabled=not enabled
 	if not enabled:
-		silence()
+		get_tree().call_group("jingzhou_mix","silence")
 
 func start():
 	freeze(false)
@@ -72,6 +137,9 @@ func finish(victory):
 
 func update(sim,close):
 	var t=sim.clock
+	if sim.joined>last_joined:
+		last_joined=sim.joined
+		play("order",-15)
 	var door=sim.siege if sim.siege else sim.gate
 	if door and door.impact>last_gate:
 		last_gate=door.impact

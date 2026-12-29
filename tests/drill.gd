@@ -87,7 +87,9 @@ func run():
 	await snap("success")
 	await key(KEY_SPACE)
 	check(board.panel=="lords" and not board.drilling and board.combat==null,"leave training")
-	await click(1266,688)
+	await click(1180,209)
+	await click(1120,468)
+	check(board.drilling and board.panel=="battle","open pass drill from chapter list")
 	await key(KEY_ESCAPE)
 	check(board.panel=="lords" and not FileAccess.file_exists(board.save_path),"escape drill without saving")
 	# Let the last battle viewport and its queued resources leave the scene

@@ -64,5 +64,6 @@ func run():
 	await key(KEY_ESCAPE)
 	board.queue_free()
 	await process_frame
+	await create_timer(.15).timeout
 	print("Economy UI ",count," failed ",errors)
 	quit(errors)

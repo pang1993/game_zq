@@ -21,7 +21,10 @@ const LIGHT_NAMES=["自动昼夜","清晨","白昼","夕照","夜灯"]
 const LIGHT_HOURS=[0.,6.75,10.5,17.65,22.]
 var light_preset=0
 
+var field_sound=Mix.new()
+
 func _ready():
+	add_child(field_sound)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	setup_fonts()
 	clip_contents=true
@@ -114,6 +117,7 @@ func _gui_input(event):
 				pointer=event.position
 				for j in range(hits.size()-1,-1,-1):
 					if hits[j][0].has_point(event.position):
+						press(hits[j][0],field_sound)
 						hits[j][1].call()
 						hits.clear()
 						return

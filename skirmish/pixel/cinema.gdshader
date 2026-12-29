@@ -3,6 +3,7 @@ render_mode unshaded, fog_disabled, cull_disabled, shadows_disabled, depth_test_
 uniform sampler2D view_color : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float distance_to_focus;
+#include "res://art/jianghan.gdshaderinc"
 uniform float opacity=1.;
 
 void vertex(){
@@ -43,6 +44,6 @@ void fragment(){
 	vec2 q=uv-.5;
 	float vignette=1.-0.43*smoothstep(.057,.49,dot(q,q));
 	float sun=pow(clamp(1.-length(uv-vec2(.17,-.12)),0.,1.),3.);
-	ALBEDO=c*vignette+vec3(.39,.285,.152)*sun;
+	ALBEDO=jianghan(c*mix(1.,vignette,.26)+vec3(.28,.207,.112)*sun,uv,1.);
 	ALPHA=opacity;
 }

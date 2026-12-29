@@ -52,7 +52,7 @@ func refresh(u):
 			ok=copy!=null
 			if ok:
 				var s=copy.s
-				label="%s  %s军  %s   %s  %d / %d"%[u.Scenarios.TITLES[s.scenario],War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
+				label="%s  %s军  %s   %s  %d / %d"%[War.Operations.TITLES[s.operations.chapter] if s.operations else u.Scenarios.TITLES[s.scenario],War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
 				if s.diplomacy.enabled:label+="   外交"
 				if copy.pending:label+="    交战前"
 			else:label="无法读取"
@@ -196,6 +196,19 @@ func objectives(u):
 	var s=u.war.s
 	var c=s.campaign
 	var f=s.player
+	if s.operations:
+		var op=s.operations
+		var rules=War.Operations
+		u.label(War.LORD[f]+"军    /    "+rules.TITLES[op.chapter],202,242,28,u.PAPER)
+		u.txt("战役目标    连续守住%s一日    %.1f / 24 时"%[rules.names(u.war,rules.goals(s,f)),op.hold[f]/10.],202,298,21,u.GOLD)
+		for i in 3:
+			u.txt("达成" if op.stage[f]>i else "第 %d 策"%(i+1),202,374+i*67,18,u.JADE if op.stage[f]>i else u.GOLD)
+			u.txt(rules.AIMS[f][i]+"     ·     "+rules.names(u.war,rules.STAGES[f][i]),313,374+i*67,18,u.PAPER)
+		u.rule(199,566,1040)
+		u.txt("战役结束后，方略与统一进度仍可继续。",202,621,18,u.DIM)
+		u.btn(Rect2(202,722,340,54),"前往军议",u.operations.open.bind(u),2)
+		u.btn(Rect2(873,722,358,54),"返回战局",u.back)
+		return
 	var titles=["据襄守峡","沿汉北上","宛城南征"] if u.view.region.north else C.NAMES
 	u.label(War.LORD[f]+"军    /    "+titles[f],202,242,28,u.PAPER)
 	u.txt("当前目标    "+mission(s),202,298,21,u.GOLD)

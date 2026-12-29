@@ -77,7 +77,7 @@ func track(ui,id):
 	ui.paused=false
 
 func orders(w):
-	return w.s.armies.filter(func(o):return o.has("task"))
+	return w.seen_armies().filter(func(o):return o.has("task"))
 
 func inspect(w,o):
 	selected=o.id

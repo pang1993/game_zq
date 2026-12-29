@@ -134,5 +134,7 @@ func run():
 	await process_frame
 	await tap(-1)
 	check(board.panel=="grain" and board.grain_board.watching and board.grain_board.selected==1,"inspect exact convoy")
+	board.queue_free()
+	await process_frame
 	print("Map commands ",count," checks, ",errors," errors")
 	quit(errors)

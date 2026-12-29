@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Operations=preload("res://jingzhou/operations.gd")
 const Fronts=preload("res://jingzhou/fronts.gd")
 const Story=preload("res://jingzhou/incidents.gd")
 const Navy=preload("res://jingzhou/navy.gd")
@@ -42,7 +43,7 @@ func _init(network,side=2,diplomatic=false,naval=false,living=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"version":14,"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"version":14,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -267,7 +268,7 @@ func recruit(i,side):
 	s.economy[i].trust-=Economy.DRAFT
 	s.men[i]+=limits[0]
 	s.recruited.append(i)
-	log_event("%s征兵 %d 人。"%[SITES[i][0],limits[0]])
+	if known(i):log_event("%s征兵 %d 人。"%[SITES[i][0],limits[0]])
 	return true
 
 func supply(path,men,urgent=false):
@@ -294,11 +295,22 @@ func affordable(path,urgent=false,reinforcements=0):
 
 # An intermediate post can fall while the column is on the move.
 # Forecast the first actual contact, even on a former friendly route.
+func known(i):
+	return Operations.known(self,i)
+
+func strength(i):
+	return str(s.men[i]) if known(i) else "？"
+
+func seen_armies():
+	if not s.operations:return s.armies
+	return s.armies.filter(func(o):return Operations.visible(self,o))
+
 func threats(side=-1):
 	if side<0:
 		side=s.player
 	var result=[]
 	for order in s.armies:
+		if side==s.player and not Operations.visible(self,order):continue
 		if not hostile(side,order.side) or order.men==0 or order.has("task"):
 			continue
 		var eta=-order.elapsed
@@ -423,7 +435,8 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	if urgent and routes.reception(path):
 		s.armies.back().relay=true
 	var action="率 %d 人"%men if men else "奉调"
-	log_event("%s%s从%s%s%s。"%[HERO[h].name,action,SITES[a][0],"驰援" if urgent else "前往",SITES[b][0]])
+	if Operations.visible(self,s.armies.back()):
+		log_event("%s%s从%s%s%s。"%[HERO[h].name,action,SITES[a][0],"驰援" if urgent else "前往",SITES[b][0]])
 	return true
 
 func travel_time(order,start=0):
@@ -466,9 +479,11 @@ func settle(order,b):
 		return
 	if previous==side:
 		s.men[b]+=order.men
+		if order.urgent:Operations.lift(self,b,Operations.RING,order.men)
+		Operations.lift(self,b,Operations.CUT,order.cargo)
 		Rations.receive(self,b,order.cargo)
 		station_column(order,b)
-		log_event("%s进驻%s，增兵 %d，运粮 %d。"%[name,place,order.men,order.cargo])
+		if known(b):log_event("%s进驻%s，增兵 %d，运粮 %d。"%[name,place,order.men,order.cargo])
 		return
 
 func retreat_order(order,b,men):
@@ -520,6 +535,7 @@ func meet(order,b,other=null):
 		pending.stock=s.grain[b]
 		pending.ram=Campaign.hp(self)>0 and order.cargo>=Siege.RAM_COST and (not interactive or s.player!=order.side)
 		pending.repair=auto_repair() and (not interactive or s.player!=opposite)
+	Operations.prepare(self)
 	if interactive and s.player in pending.sides:
 		return
 	apply_battle(strategic_result())
@@ -576,6 +592,7 @@ func strategic_result(plan=null):
 
 func apply_battle(result):
 	var clash=pending
+	Operations.settle(self,clash)
 	pending={}
 	var order=clash.order
 	var b=clash.at
@@ -609,6 +626,8 @@ func apply_battle(result):
 			joining.append(reinforcements)
 		else:
 			station_column(reinforcements,b)
+			Operations.lift(self,b,Operations.RING,reinforcements.men)
+			Operations.lift(self,b,Operations.CUT,reinforcements.cargo)
 		order.cargo+=reinforcements.cargo
 		s.armies.erase(reinforcements)
 		log_event("%s率 %d 人加入%s会战。"%[wave.name,wave.men,place])
@@ -769,6 +788,9 @@ func exposed(side,at):
 func computer(side):
 	Careers.council(self,side)
 	var goal=Strategy.prepare(self,side)
+	if s.operations and s.operations.rest[side]>s.tick:
+		Strategy.regional(self,side)
+		return false
 	var reinforced=Strategy.regional(self,side)
 	if not reinforced:reinforced=Strategy.redeploy(self,side)
 	if Harbour.computer(self,side):
@@ -887,6 +909,7 @@ func finish_tick():
 	if pending:return
 	Story.advance(self)
 	Fronts.advance(self)
+	Operations.advance(self)
 	if s.outcome!=0:
 		return
 	for side in 3:
@@ -904,7 +927,11 @@ func advance(seconds,watch=false):
 	while not pending and carry+1e-9>=TICK and s.outcome==0:
 		carry=maxf(0.0,carry-TICK)
 		var serial=s.serial
+		var score=s.operations.get("result",0)
 		step()
+		if s.operations and s.operations.result!=score:
+			carry=0.
+			break
 		if watch and s.serial!=serial and threats().any(func(a):return a.order.id>serial):
 			carry=0.0
 			return true
@@ -989,6 +1016,7 @@ func restore(path=SLOT):
 	if typeof(data)==TYPE_DICTIONARY and data.get("version")==13:
 		data.version=14
 		data.fronts=Fronts.initial()
+	if typeof(data)==TYPE_DICTIONARY and not data.has("operations"):data.operations={}
 	if not valid_save(data):
 		return false
 	s=data
@@ -1020,6 +1048,7 @@ func valid_save(data):
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
 	if not Story.valid(data,DAY) or not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
+	if not Operations.valid(data,routes.links):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:

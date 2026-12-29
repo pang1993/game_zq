@@ -55,7 +55,7 @@ func results(u):
 		var name=u.SITES[i][0]
 		if tab==2 or (tab==1 and w.s.owners[i]!=w.s.player) or (q and not q in name):continue
 		var kind=War.Region.Scenarios.ROLES.get(i,u.KIND_FULL[u.SITES[i][1]])
-		list.append({"name":name,"site":i,"side":w.s.owners[i],"info":"%s    %d 兵"%[kind,w.s.men[i]]})
+		list.append({"name":name,"site":i,"side":w.s.owners[i],"info":"%s    %s 兵"%[kind,w.strength(i)]})
 	if tab==1:return list
 	for h in War.HERO.size():
 		var name=War.HERO[h].name
@@ -70,11 +70,12 @@ func results(u):
 			i=w.s.careers[h].jail
 			info="被俘 · "+u.SITES[i][0]
 		elif i==-1:
-			for o in w.s.armies:
+			for o in w.seen_armies():
 				if not o.has("task") and h in w.Corps.heroes(o):
 					info="往 "+u.SITES[o.path[-1]][0]
 					order=o.id
 					break
+		elif i>=0 and not w.known(i):continue
 		elif i>=0: info="驻 "+u.SITES[i][0]
 		if i>=0 or order>=0:list.append({"name":name,"site":i,"side":w.s.factions[h],"info":info,"order":order})
 	return list
@@ -284,7 +285,7 @@ func pin(u,i,p):
 	u.box(Rect2(x+3,cy-14,26,28),tint)
 	u.label(War.SEAL[side],x+16,cy,16,C.PAPER,1)
 	u.txt(name,x+34,cy,16,C.PAPER if reachable else C.DIM)
-	if not title:u.txt(u.war.s.men[i],rect.end.x-5,cy,14,C.GOLD if reachable else C.DIM,2)
+	if not title:u.txt(u.war.strength(i),rect.end.x-5,cy,14,C.GOLD if reachable else C.DIM,2)
 	if u.panel=="target" and reachable and not selected:
 		u.line(x,cy+16,rect.end.x,cy+16,C.JADE if side==u.war.s.player else u.DANGER,3)
 	var site=u.war.facility(i)

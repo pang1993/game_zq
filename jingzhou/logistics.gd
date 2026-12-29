@@ -174,6 +174,7 @@ static func arrive(w,o,b):
 		var base=b if s.owners[b]==o.side else w.shelter(o.side,b)
 		if base>=0:
 			s.men[base]+=o.men
+			w.Operations.lift(w,base,w.Operations.CUT,o.cargo)
 			var stored=w.Rations.receive(w,base,o.cargo)
 			w.log_event("护粮船%s%s，增兵 %d，送达 %d 粮，入库 %d。"%["返回" if o.leg else "抵达",SITES[base][0],o.men,o.cargo,stored])
 		else:
@@ -208,6 +209,7 @@ static func arrive(w,o,b):
 			o.elapsed=0
 			return
 		else:
+			w.Operations.lift(w,b,w.Operations.CUT,o.cargo)
 			var stored=w.Rations.receive(w,b,o.cargo)
 			w.log_event("%s粮队抵达%s，送达 %d，入库 %d。"%[SITES[o.path[0]][0],SITES[b][0],o.cargo,stored])
 		w.Plans.delivered(w,o,ambush!=null or s.owners[b]!=o.side)
@@ -222,6 +224,7 @@ static func arrive(w,o,b):
 		var base=b if s.owners[b]==o.side else w.shelter(o.side,b)
 		if base>=0:
 			s.men[base]+=o.men
+			w.Operations.lift(w,base,w.Operations.CUT,o.cargo)
 			var stored=w.Rations.receive(w,base,o.cargo)
 			w.log_event("轻骑返回%s，归队 %d 人，入库 %d 粮。"%[SITES[base][0],o.men,stored])
 		else:

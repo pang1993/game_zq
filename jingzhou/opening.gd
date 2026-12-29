@@ -73,6 +73,7 @@ func draw(u):
 			var c=Color(u.GOLD,.36+.27*sin(j*17+u.time))
 			u.diamond(p.x,p.y,1+j%3,c)
 	u.txt("荆   州   风   云     /     V"+ProjectSettings.get_setting("application/config/version"),55,47,17,u.GOLD)
+	u.btn(Rect2(349,23,198,44),"荆襄战役   S",u.operations.open.bind(u),1,true,"",18)
 	u.btn(Rect2(558,23,128,44),"设置",toggle,2 if controls else 0,true,"环境音、音量、动效与镜头",17)
 	u.btn(Rect2(697,23,164,44),"峡江巡游  P",u.open_tour,0,true,"",17)
 	u.btn(Rect2(872,23,138,44),"存档   M",u.command.archive.bind(u),0,true,"",17)

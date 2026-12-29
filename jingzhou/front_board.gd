@@ -183,6 +183,7 @@ func chart(u,w,z,rows):
 		if absf(d.x)<35 and absf(d.y)<18:
 			var team=w.officers(i).map(func(h):return w.HERO[h].name)
 			hint="%s  ·  %s军    兵 %d    粮 %d    %s"%[w.SITES[i][0],w.SEAL[w.s.owners[i]],w.s.men[i],w.s.grain[i],"、".join(team.slice(0,3)) if team else "无驻将"]
+			if not w.known(i):hint=w.SITES[i][0]+"   ·   敌情未明，按 S 进入军议侦察"
 	u.txt(hint,84,669,16,u.GOLD)
 	u.txt("执行中，接管或撤令后可重新划分。" if z.active else "点击己方据点加入或移出，点敌方据点设为目标。",84,707,17,u.DIM)
 

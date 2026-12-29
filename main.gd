@@ -4,7 +4,9 @@ func _ready():
 	super()
 	get_tree().auto_accept_quit=false
 	var args=OS.get_cmdline_user_args()
-	if "--front" in args:
+	if "--operations" in args:
+		operations.open(self)
+	elif "--front" in args:
 		front_trial()
 	elif "--story" in args:
 		story_trial()
@@ -82,7 +84,7 @@ func _exit_tree():
 
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
-		if panel in ["lords","tour","end"]:
+		if panel in ["lords","chapters","tour","end"]:
 			shutdown()
 		else:
 			confirm_leave(true)

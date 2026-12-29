@@ -117,7 +117,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["operations","chapters","fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -268,7 +268,11 @@ func draw_hud():
 				var active=not s.story.current.is_empty()
 				btn(Rect2(338 if s.navy else 188,821,120 if s.navy else 270,46),"待议  T" if active else "纪事  T",annals.open.bind(self),1 if active else 2,true,"",17)
 			if s.diplomacy.enabled:envoys.ribbons(self)
-			btn(Rect2(1095,821,320,46),command.mission(s) if s.campaign.tutorial else "战役目标与史册",command.open.bind(self,1 if s.campaign.tutorial else 2),0,true,"",16)
+			if s.operations:
+				var goal=War.Operations.TITLES[s.operations.chapter]
+				var status="%.1f / 24 时"%(s.operations.hold[s.player]/10.) if not s.operations.result else ("告捷" if s.operations.result>0 else "失利")
+				btn(Rect2(1095,821,320,46),goal+"   "+status+"   军议 S",operations.open.bind(self),2,true,"",17)
+			else:btn(Rect2(1095,821,320,46),command.mission(s) if s.campaign.tutorial else "战役目标与史册",command.open.bind(self,1 if s.campaign.tutorial else 2),0,true,"",16)
 		else:
 			var order=current_order(following)
 			var inspectable=order!=null and (order.has("task") or War.Corps.editable(war,order))
@@ -344,8 +348,8 @@ func draw_commands():
 	frame(card)
 	bind_hit(card,func():pass)
 	box(Rect2(x+9,y+9,346,76),War.COLOR[side].darkened(.48))
-	var officers=war.officers(i)
-	var chief=war.governor(i)
+	var officers=war.officers(i) if war.known(i) else []
+	var chief=war.governor(i) if war.known(i) else -1
 	if chief<0 and officers:chief=officers.front()
 	if own and page=="officer":
 		if officer_id in officers:
@@ -375,17 +379,17 @@ func draw_commands():
 	var role="太守" if chief>=0 and chief==war.governor(i) else "驻将"
 	var title_text=role+"  "+(War.HERO[chief].name if chief>=0 else "无")
 	if own and officers:title_text+="    %d 将  ›"%officers.size()
-	txt(title_text,x+91,y+65,16,PAPER)
+	txt(title_text if war.known(i) else "敌情未明，按 S 侦察",x+91,y+65,16,PAPER)
 	btn(Rect2(x+303,y+19,41,41),"‹" if page else "×",dismiss,3,true,"",24)
 	for k in 3:
 		var cx=x+70+112*k
 		txt(["驻军","府钱","存粮"][k],cx,y+107,16,DIM,1)
-		label([s.men[i],s.money[i],s.grain[i]][k],cx,y+137,25,PAPER,1)
+		label([s.men[i],s.money[i],s.grain[i]][k] if war.known(i) else "？",cx,y+137,25,PAPER,1)
 		if k<2:line(cx+56,y+98,cx+56,y+149,EDGE)
 	if compact:
 		line(x+362,y+16,x+362,y+214)
 		rule(x+20,y+158,324)
-		txt("人口  %d       防守  %d"%[s.people[i],war.defense(i)],x+182,y+182,17,GOLD,1)
+		txt("人口  %d       防守  %d"%[s.people[i],war.defense(i)] if war.known(i) else "尚未侦察",x+182,y+182,17,GOLD,1)
 		txt("右键返回    ·    再点地名近观",x+182,y+207,15,DIM,1)
 		x+=350
 		y-=165
@@ -396,7 +400,7 @@ func draw_commands():
 			draw_origins(x,y,i)
 			return
 		btn(Rect2(x+20,y+181,87,49),"近观",zoom_to.bind(i),0,true,"",17)
-		btn(Rect2(x+114,y+181,96,49),"本阵",home,0,true,"",17)
+		btn(Rect2(x+114,y+181,96,49),"军议 S" if s.operations else "本阵",operations.open.bind(self) if s.operations else home,0,true,"",17)
 		if war.hostile(war.s.player,side):
 			btn(Rect2(x+217,y+181,127,49),"发兵攻取",attack_site,1,true,"",17)
 		else:btn(Rect2(x+217,y+181,127,49),"遣使交涉",envoys.open.bind(self,side),2,true,"",17)
@@ -519,6 +523,7 @@ func draw_officer(x,y,i,list):
 	btn(Rect2(x+186,y+336,158,45),"率军出征" if max_size()>0 else "调将",lead,1,max_size()>0 or war.s.owners.count(war.s.player)>1,"",17)
 
 func attack_site():
+	card_site=chosen_site
 	page="attack"
 	origin_page=0
 

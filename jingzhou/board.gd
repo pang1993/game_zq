@@ -9,6 +9,7 @@ var envoys=preload("res://jingzhou/envoys.gd").new()
 var diplomacy_on=true
 var navy_on=true
 var story_on=true
+var operations=preload("res://jingzhou/operations_board.gd").new()
 var fronts=preload("res://jingzhou/front_board.gd").new()
 var annals=preload("res://jingzhou/annals.gd").new()
 var admiralty=preload("res://jingzhou/admiralty.gd").new()
@@ -240,7 +241,7 @@ func resume_map(index):
 	if war.pending:
 		begin_combat()
 	else:
-		life.update(0,war.s.tick%War.DAY/10.0,war.s.armies)
+		life.update(0,war.s.tick%War.DAY/10.0,war.seen_armies())
 
 func restore_game(path=""):
 	var saved=read_slot(save_path if path=="" else path)
@@ -452,14 +453,14 @@ func return_from_combat():
 	panel="end" if war.s.outcome else ""
 	paused=true
 	reset_view()
-	life.update(0,war.s.tick%War.DAY/10.0,war.s.armies)
+	life.update(0,war.s.tick%War.DAY/10.0,war.seen_armies())
 	queue_redraw()
 
 func can_move():
 	return panel in ["","target","tour"]
 
 func current_order(id):
-	for order in war.s.armies:
+	for order in war.seen_armies():
 		if order.id==id:
 			return order
 	return null
@@ -482,7 +483,7 @@ func update_world(delta):
 	if panel=="tour":
 		super(delta)
 		return
-	if panel=="lords" or (panel=="confirm" and previous_panel=="lords"):
+	if panel in ["lords","chapters"] or (panel=="confirm" and previous_panel=="lords"):
 		opening.camera(self,delta)
 		return
 	var elapsed=minf(delta,0.25)*speed if not paused and panel=="" and war.s.outcome==0 else 0.0
@@ -490,6 +491,7 @@ func update_world(delta):
 		var tracked=current_order(following) if following>=0 else null
 		var day=war.s.tick/War.DAY
 		var old_issue=war.s.story.get("current",{})
+		var old_result=war.s.operations.get("result",0)
 		if war.advance(elapsed,auto_pause and war.interactive):
 			field_sound.cue("horn",-19)
 			paused=true
@@ -503,6 +505,10 @@ func update_world(delta):
 				notice("自动保存失败，请在军帐手动保存")
 		if war.pending:
 			begin_combat()
+			return
+		if war.s.operations and not old_result and war.s.operations.result and not war.s.outcome:
+			operations.open(self)
+			operations.journal=true
 			return
 		if tracked!=null:
 			# A captured stop can end a march before its planned destination.
@@ -524,7 +530,7 @@ func update_world(delta):
 			var p=order_pos(order)
 			view.eye=Vector2(p.x,p.z)
 			view.update_lens()
-	life.update(elapsed,(war.s.tick%War.DAY+war.carry/War.TICK)/10.0,war.s.armies,war.carry/War.TICK)
+	life.update(elapsed,(war.s.tick%War.DAY+war.carry/War.TICK)/10.0,war.seen_armies(),war.carry/War.TICK)
 	life.show_damage(war.s.campaign)
 
 func follow(id):
@@ -584,6 +590,8 @@ func back():
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"formation": panel="order"
+		"chapters":panel="lords"
+		"operations":panel=""
 		"fronts":fronts.back(self)
 		"annals":annals.back(self)
 		"armies","envoys","navy": panel=""
@@ -611,6 +619,14 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif event.keycode==KEY_S and panel in ["lords","chapters","","operations"]:
+		if panel in ["chapters","operations"]:back()
+		elif panel=="lords" or war.s.operations:operations.open(self)
+		else:notice("从主菜单选择荆襄战役，可开启军议与计策")
+	elif panel=="operations" and event.keycode in [KEY_D,KEY_W,KEY_J,KEY_L]:
+		operations.shortcut(self,event.keycode)
+	elif event.keycode==KEY_X and panel=="operations":
+		fronts.open(self)
 	elif event.keycode==KEY_X and panel in ["lords","","fronts"]:
 		if panel=="lords":front_trial()
 		elif panel=="fronts":back()
@@ -848,7 +864,7 @@ func draw_pin(i):
 	box(Rect2(x+4,center.y-18,34,36),War.COLOR[side],Color(GOLD,0.6))
 	label(War.SEAL[side],x+21,center.y,21,PAPER,1)
 	label(name,x+46,center.y,20,DEEP if active else (PAPER if available else DIM))
-	txt(war.s.men[i],rect.end.x-8,center.y,16,INK if active else (GOLD if available else DIM),2)
+	txt(war.strength(i),rect.end.x-8,center.y,16,INK if active else (GOLD if available else DIM),2)
 	if panel=="target" and available and not active:
 		line(x+2,rect.end.y-2,rect.end.x-2,rect.end.y-2,JADE if side==war.s.player else Color("ff9862"),3)
 	if alerts.any(func(a):return a.at==i):
@@ -883,7 +899,7 @@ func route_line(path,tint):
 				diamond(mark.x,mark.y,5,PAPER)
 
 func army_labels():
-	for order in war.s.armies:
+	for order in war.seen_armies():
 		var p=order_pos(order)
 		if view.lens.is_position_behind(p):
 			continue
@@ -1031,6 +1047,8 @@ func orders():
 	elif blocking:
 		var enemy=blocking[0].order
 		txt("迎击%s %d 人    /    战力 %d 对 %d    ·    胜后继续攻取%s"%[War.HERO[enemy.hero].name,enemy.men,power,war.column_power(enemy),SITES[destination][0]],290,635,19,DANGER)
+	elif not war.known(destination):
+		txt("我方战力 %d   /   敌情不明，可先在军议中侦察目标据点"%power,290,635,19,GOLD)
 	elif destination==War.Siege.SITE:
 		var siege=war.siege_estimate(hero,size_order,cargo,team)
 		var hint="待冲车" if siege.ram else "强攻（带 %d 粮可等冲车）"%War.Siege.RAM_COST
@@ -1184,6 +1202,9 @@ func _draw():
 		if time<expires:txt(note,720,110,16,GOLD,1)
 		return
 	alerts=war.threats()
+	if panel in ["chapters","operations"]:
+		operations.draw(self)
+		return
 	if panel=="fronts":
 		fronts.draw(self)
 		return
@@ -1432,7 +1453,7 @@ func front_detail():
 		var border=[]
 		for n in life.routes.links[at]:
 			if war.s.owners[n]!=war.s.player:
-				border.append("%s %d"%( [SITES[n][0],war.s.men[n]] ))
+				border.append("%s %s"%[SITES[n][0],war.strength(n)])
 		label("暂无敌军来袭",685,298,24,JADE)
 		txt("相邻敌军    "+"     ".join(border) if border else "相邻据点均在我方控制之下",685,345,17,PAPER)
 	var eta=incoming.front().eta if incoming else -1

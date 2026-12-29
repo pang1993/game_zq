@@ -21,6 +21,9 @@ static func choose(w,side):
 		if not w.hostile(side,s.owners[j]) or not w.routes.links[j].any(func(i):return s.owners[i]==side):
 			continue
 		var value=-w.defense(j)*0.35+(500 if request==j else 0)
+		if s.operations:
+			if not s.operations.result and j in w.Operations.goals(s,side):value+=260
+			if j in w.Operations.STAGES[side][mini(2,s.operations.stage[side])]:value+=120
 		if coalition:
 			# Break an allied supply link at a weak border, especially a port.
 			if w.routes.links[j].any(func(k):return s.owners[k]==3-side-s.owners[j]):value+=120
@@ -68,6 +71,7 @@ static func prepare(w,side):
 static func score(w,side,from,to):
 	var c=w.s.campaign
 	var value=55 if c.focus[side]==to else 0
+	if w.s.operations and not w.s.operations.result and to in w.Operations.goals(w.s,side):value+=200
 	if w.Diplomacy.objective(w,side)==to:value+=350
 	if c.last[to]>0 and w.s.tick-c.last[to]<=w.DAY*2:
 		value+=100

@@ -36,14 +36,15 @@ func _process(dt):
 	pointer=get_local_mouse_position()
 	skin_step(dt,phase,sounds,hud)
 	stage.cinema.set_shader_parameter("opacity",float(Mix.cinema))
-	sounds.environment("current" if phase in ["deploy","running"] else "",-27.)
+	climate.update(dt if phase in ["deploy","running"] else 0.,sounds,climate.hour,21.,true,true)
+	sounds.environment(("rain" if climate.rain>.48 else "current") if phase in ["deploy","running"] else "",-27.)
 	if phase=="running":
 		var tick=sim.tick
 		sim.advance(minf(dt,.18)*rate)
 		for shot in sim.shots:
 			if shot.tick>tick:
 				sounds.play("steel" if shot.close else "arrows",-23)
-				if tick<shot.due and shot.due<=sim.tick:sounds.cue("splash",-22)
+			if tick<shot.due and shot.due<=sim.tick:sounds.cue("splash",-22)
 		if sim.result:finish()
 	if phase in ["running","deploy"]:time+=dt
 	stage.update(dt if phase in ["running","deploy"] else 0.)
@@ -180,10 +181,20 @@ func effects():
 	for side in 2:
 		for k in range(sim.hulls[side].size()-1,-1,-1):
 			var h=sim.hulls[side][k]
-			if not h.hp:continue
+			if not h.hp:
+				var age=sim.tick-h.sunk
+				if age<18 and not Mix.reduced:
+					var center=project(stage.point(side,k,0)+Vector3.UP*minf(4.,age*.28))
+					for n in 22:
+						var angle=Vector2.from_angle(n*2.4)
+						var off=angle*Vector2(7.,2.8)*(age+2)
+						off.y-=sin(age*PI/18.)*float(8+n%6*5)
+						draw_rect(Rect2((center+off).snapped(Vector2(3,3)),Vector2(9,3)),Color(PAPER if n%3 else Color("854631"),1.-age/18.))
+				continue
 			if h.burn>sim.tick:
 				var offset=project(stage.point(side,k,.9)+Vector3(-.75 if side==0 else .75,0,0))
 				blaze(offset,k+side*2)
+				if h.hp*2<h.maxhp:blaze(offset+Vector2(36,-7),k+7)
 			if not hud:continue
 			var boxpos=project(stage.point(side,k,0))+Vector2(-47,15)
 			if h.lane==0 and sim.hulls[side].size()>1:
@@ -209,6 +220,7 @@ func _draw():
 	tooltip=""
 	hits.clear()
 	stage_image(stage.get_texture())
+	climate.draw(self)
 	effects()
 	if not hud:return
 	battle_trim()
@@ -277,7 +289,7 @@ func _draw():
 	txt(sim.note if sim.note else "时间结束时，剩余船体较多的一方获胜",1398,873,16,GOLD,2)
 
 func report():
-	frame(Rect2(326,181,788,536))
+	scroll(Rect2(326,181,788,536))
 	var win=sim.result.winner
 	label("水战告捷" if win==sim.player else "水战失利",720,242,35,PAPER,1)
 	txt("交锋 %.1f 秒    /    %s军取胜"%[sim.tick*.1,War.SEAL[sim.clash.sides[win]]],720,298,18,GOLD,1)

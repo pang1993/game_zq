@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform float clock=0.0;
+uniform bool ash=false;
 uniform float visibility=1.0;
 varying float phase;
 
@@ -18,6 +19,6 @@ void fragment() {
 	float width=0.04+0.27*y;
 	float drift=(noise-0.5)*y*0.42;
 	float alpha=1.0-smoothstep(0.0,width,abs(UV.x-0.34-shift+drift));
-	ALBEDO=vec3(0.862,0.857,0.784);
+	ALBEDO=ash ? vec3(.124,.092,.087) : vec3(0.862,0.857,0.784);
 	ALPHA=visibility*alpha*noise*0.97*smoothstep(0.0,0.1,y)*(1.0-smoothstep(0.16,0.97,y));
 }

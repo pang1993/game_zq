@@ -1,4 +1,5 @@
 // Water and floodplain use a shared distance to the river centreline.
+uniform float rainfall=0.;
 uniform float quay_focus=0.;
 uniform float night=0.;
 uniform vec4 ship;
@@ -75,6 +76,16 @@ vec3 channel(vec2 p, float shore, float broad, float fine, float glint, vec2 scr
 		for(int i = 0; i < wake_count; i++) {
 			wake = max(wake, hull_foam(p, flotilla[i], fine, froth));
 		}
+	}
+	float lace = 1.-smoothstep(.022,.096,abs(shore-1.72+.12*sin(TIME*1.35+p.x*2.)+.16*(fine-.5)));
+	water=mix(water,vec3(.49,.77,.68),.28*shallows*quay_focus);
+	water+=vec3(.42,.47,.39)*lace*froth*quay_focus;
+	if (rainfall>.01 && focus_depth<62.) {
+		vec2 tile=p*2.45;
+		float age=fract(TIME*1.6+fract(dot(floor(tile),vec2(.163,.425))));
+		vec2 offset=fract(sin(mat2(vec2(5.7,19.1),vec2(83.7,11.4))*floor(tile))*441.08);
+		float ring=abs(length(fract(tile)-.31-offset*.38)-age*.30);
+		water+=rainfall*(1.-age)*.24*(1.-smoothstep(.012,.047,ring));
 	}
 	return mix(water,vec3(0.879,0.902,0.831),min(wake,1.0));
 }

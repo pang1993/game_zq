@@ -32,6 +32,7 @@ var halos
 var quay_lamps=PackedVector3Array()
 var reeds
 var produce
+var fair=preload("res://jingzhou/jiangling/fair.gd").new()
 
 func ground(x,z):
 	var p=transform*Vector3(x,0,z)
@@ -49,6 +50,7 @@ func setup(view):
 	var g=Timberwork.new()
 	build_dock(g)
 	build_market(g)
+	fair.setup(self)
 	wall_hangings(g)
 	# Side posts, hanging lamps and brass fittings flank the main gate.
 	for side in [-1,1]:
@@ -309,6 +311,7 @@ func update(view,clock,daylight,hour):
 		cinema.material_override.set_shader_parameter("opacity",blend)
 	if not visible:
 		return
+	fair.animate(clock)
 	hull.position=mooring+Vector3.UP*(.018*sin(clock*1.91))
 	hull.rotation.z=.019*sin(clock*1.83)
 	count=0

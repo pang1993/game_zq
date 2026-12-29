@@ -173,10 +173,10 @@ func landscape(u):
 				poly.append(v.lens.unproject_position(pos))
 			if poly.size()<3:continue
 			var col=War.COLOR[owners[i]]
-			if Geometry2D.triangulate_polygon(poly).size():u.draw_colored_polygon(poly,Color(col,.19))
+			if Geometry2D.triangulate_polygon(poly).size():u.draw_colored_polygon(poly,Color(col,.135))
 			for j in cells[i].edges:
-				u.draw_line(poly[j-1],poly[j],Color(C.INK,.68),4,true)
-				u.draw_line(poly[j-1],poly[j],Color(C.GOLD,.9),1.7,true)
+				u.draw_line(poly[j-1],poly[j],Color(C.INK,.45),3,true)
+				u.draw_line(poly[j-1],poly[j],Color(C.GOLD,.75),1.4,true)
 	if flows:
 		for a in points.size():
 			for b in u.life.routes.links[a]:
@@ -188,7 +188,7 @@ func landscape(u):
 						if not v.lens.is_position_behind(p):line.append(v.lens.unproject_position(p))
 					if line.size()>1:
 						u.draw_polyline(line,Color(C.INK,.35),3.6,true)
-						u.draw_polyline(line,Color(SKY if water else ROAD,.88),1.7,true)
+						u.draw_polyline(line,Color(SKY if water else ROAD,.68),1.7,true)
 		for a in u.war.s.plans:
 			var plan=u.war.s.plans[a]
 			if u.war.s.owners[a]==u.war.s.player:u.route_line(plan.path,C.JADE if not plan.hold else u.DANGER)
@@ -291,3 +291,44 @@ func pin(u,i,p):
 	if site.kind>=0 and side==u.war.s.player:
 		u.line(x,cy-17,x+War.Works.progress(site)*w,cy-17,C.JADE,3)
 	u.bind_hit(rect,u.pick.bind(i))
+
+# Cartouche on the eastern paper margin. Never cover displaced site labels.
+func cartouche(u):
+	var v=u.view
+	if not v.region.north or v.distance<470 or u.opened or u.panel!="":return
+	var area=Rect2(1240,249,162,454)
+	for r in u.marker_rects.values():
+		if r.intersects(area):return
+	var p=Vector2(1320,345)
+	var dark=Color("48372b")
+	var brass=Color("94683d")
+	var cinnabar=Color("9c3924")
+	u.draw_circle(p,63,Color("edd7a6",.64))
+	for radius in [62,56,39,34,13]:
+		u.draw_arc(p,radius,0,TAU,80,dark if radius==56 else brass,1.35,true)
+	for k in 48:
+		var a=Vector2.from_angle(k*TAU/48.)
+		u.draw_line(p+a*51,p+a*(42 if k%3==0 else 47),dark,1.55,true)
+	# World north projected into the actual pitched camera basis.
+	var heading=Vector2(sin(v.yaw),-cos(v.yaw)*sin(v.pitch)).normalized()
+	for k in 8:
+		var a=heading.rotated(PI*k*.25)
+		var n=a.orthogonal()*(6 if k%2 else 10)
+		var tip=p+a*(28 if k%2 else (52 if not k else 39))
+		u.poly([p+n,tip,p],cinnabar if k==0 else dark)
+		u.poly([p-n,tip,p],Color("eeb659") if k==0 else brass)
+	u.draw_circle(p,6,dark)
+	u.diamond(p.x,p.y,4,Color("f1cb87"))
+	var north=p+heading*74
+	u.label("北",north.x,north.y,20,cinnabar,1)
+	for j in 4:
+		u.label("荆襄舆图"[j],1320,455+j*46,42,dark,1)
+	for x in [1281,1359]:
+		u.line(x,433,x,614,brass)
+		u.diamond(x,433,4,brass)
+		u.diamond(x,614,4,brass)
+	var seal=Rect2(1294,633,52,51)
+	u.box(seal,cinnabar)
+	u.box(seal.grow(-4),Color.TRANSPARENT,Color("f9d695"),1.3)
+	u.label(["晴","雾","雨"][2 if u.climate.rain>.4 else (1 if u.climate.mist>.4 else 0)],1320,657,30,C.PAPER,1)
+	u.bind_hit(seal,u.setting.bind(KEY_F6,u.field_sound),"切换天气   F6")

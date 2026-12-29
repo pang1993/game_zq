@@ -10,6 +10,7 @@ uniform float north_limit=246.0;
 uniform bool show_routes;
 uniform float dawn=0.0;
 uniform vec4 south_gate;
+uniform vec4 xiangyang;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 varying vec3 pos;
 varying vec3 face;
@@ -74,8 +75,11 @@ void fragment(){
 	float rock = smoothstep(0.15,0.506,slope+0.059*gorge+0.282*(rough-0.5)+0.18*detail);
 	vec2 strata_uv = vec2(p.x+p.y*0.68,pos.y+0.153*p.y+0.28*rough+0.115*(fine-0.5));
 	float strata = fb(strata_uv*vec2(0.121,0.305));
+	float ledge=abs(fract(strata_uv.y*2.73+strata*.69)-.5);
 	float fissure = fb(strata_uv*vec2(0.326,0.055));
 	vec3 stone = mix(vec3(0.169,0.189,0.175),vec3(0.574,0.584,0.521),strata*0.56+0.44*fissure+0.37*detail);
+	stone*=.82+.25*smoothstep(.012,.118,ledge+fwidth(ledge));
+	stone=mix(stone,vec3(.43,.49,.54),.24*smoothstep(.4,1.4,height));
 	albedo = mix(albedo,stone,max(rock,smoothstep(1.68,2.65,height+0.33*detail)));
 	// Damp shingle gives way to small colonising plants at the high water line.
 	float wet = smoothstep(1.92,2.37,bank+0.16*detail);
@@ -96,7 +100,7 @@ void fragment(){
 	vec3 color = mix(shadow,sunny,smoothstep(-0.22,1.0,light+0.124*detail));
 	color *= (1.0+0.13*detail+0.072*close*(granules-0.5))*COLOR.a;
 	// Large moving pools of light keep individual mountains legible.
-	color *= 0.743+0.216*smoothstep(0.21,0.69,fb(p*0.005+vec2(0.00065*TIME,0.0)));
+	color *= 0.735+0.32*smoothstep(0.21,0.69,fb(p*0.005+vec2(0.00065*TIME,0.0)));
 	vec2 track = texture(roads,(p-road_center)/road_extent+0.5).rg;
 	float lane = smoothstep(0.05,0.49,track.r+detail*0.195);
 	vec3 soil = mix(vec3(0.463,0.36,0.238),vec3(0.791,0.69,0.518),0.67+detail);
@@ -111,6 +115,9 @@ void fragment(){
 		float visibility = mix(smoothstep(0.02,0.144,track.g),verge,near_track);
 		color = mix(color,mix(marked,earth_path,near_track),visibility);
 	}
+	float cloud=fb(p*.012+vec2(.002*TIME,-.001*TIME));
+	color*=1.-.18*smoothstep(.44,.74,cloud);
+	color=mix(color,color*vec3(.69,.81,.88)+vec3(.035,.06,.09)*flatness,.83*rainfall);
 	float transition = max(0.04,0.66*min(fwidth(bank),0.35));
 	// Evaluate stroke derivatives on both sides of the bank. The grain follows
 	// the surface instead of the screen, with a slight current across the light.
@@ -120,6 +127,19 @@ void fragment(){
 		vec3 view_dir = normalize(CAMERA_POSITION_WORLD-pos);
 		vec3 water = channel(p,bank,broad,fine,glint,SCREEN_UV,view_dir);
 		color = mix(water,color,smoothstep(1.86-transition,1.86+transition,bank));
+	}
+	// Follow the rotated rampart; fade before this trench is sub-pixel.
+	if(xiangyang.z>0. && focus_depth<85. && distance(p,xiangyang.xy)<12.){
+		vec2 axis=p-xiangyang.xy;
+		vec2 q=abs(vec2(dot(axis,vec2(xiangyang.z,-xiangyang.w)),dot(axis,xiangyang.wz)));
+		vec2 corner=q-vec2(5.6,4.27);
+		float trench=length(max(corner,vec2(0.)))+min(max(corner.x,corner.y),0.);
+		float rim=abs(trench-1.09);
+		float boundary=(1.-smoothstep(.53,.73,rim))*(1.-smoothstep(40.,85.,focus_depth));
+		vec3 pool=mix(vec3(.094,.241,.265),vec3(.30,.55,.5),fb(ripple_uv*vec2(.42,1.2)));
+		pool+=glint*.19;
+		pool=mix(pool,vec3(.39,.338,.231),smoothstep(.39,.55,rim));
+		color=mix(color,pool,boundary);
 	}
 	// Soft contact below the loading platform on the exposed bank.
 	vec2 delta = p-south_gate.xy;
@@ -131,6 +151,7 @@ void fragment(){
 	float valley = smoothstep(0.26,0.72,fb(p*vec2(0.009,0.025)-vec2(TIME*0.0014,0.0)))*exp(-pos.y*0.347);
 	color = mix(color,vec3(0.765,0.744,0.603),valley*(0.031+mist*0.406+0.39*dawn)*smoothstep(1.92,3.5,bank));
 	color = aerial(color,mist);
+	color=mix(color,vec3(.57,.68,.72),.18*smoothstep(.48,.72,cloud)*forest*(1.-close));
 	float edge = smoothstep(0.75,0.995,max(abs(pos.x)/320.0,abs(pos.z)/(pos.z<0.0 ? north_limit : 246.0)));
 	ALBEDO = mix(color,vec3(0.865,0.847,0.764),edge);
 }

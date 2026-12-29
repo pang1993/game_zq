@@ -104,11 +104,15 @@ func create_sites():
 		var pole=Vector3(1.63,2.057,-0.422)
 		if kind==Region.CITY:
 			g.town(i)
+			if i==12:
+				var at=region.centers[i]
+				var angle=region.site_rotation(i)
+				region.earth.set_shader_parameter("xiangyang",Vector4(at.x,at.y,cos(angle),sin(angle)))
 			if i in [7,12,15]:
 				size_factor=2.54
 				pole.x=1.9
 		elif kind==Region.PASS:
-			g.pass_gate()
+			g.frontier(i)
 			pole=Vector3(1.061,2.312,0)
 		else:
 			g.wharf(i)

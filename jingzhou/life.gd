@@ -59,6 +59,7 @@ func setup(host,panorama):
 	for end in [5,6,7]:
 		carts.append(cart(end))
 	place_villages()
+	siege_detail()
 	populate_sites()
 	for local in [Vector3(3.86,2.41,2.47),Vector3(-3.28,2.48,-.36),Vector3(-1.36,2.48,2.86)]:
 		var plume=mesh_node(QuadMesh.new(),quay,smoke)
@@ -220,6 +221,7 @@ func sun(hour):
 	smoke.set_shader_parameter("visibility",0.23+daylight*0.46+amber*0.29)
 
 func lights(canvas):
+	canvas.climate.draw(canvas)
 	if daylight>0.92 or view.distance>115 or quay.blend>=1.:
 		return
 	for lamp in lamps:
@@ -476,3 +478,41 @@ func update(seconds,hour,orders,partial=0.0):
 			wheel.rotation.x=clock*4.46
 	for farmer in farmers:
 		farmer.visible=daylight>0.38
+
+# The south gate at Dangyang is the one destructible gate in campaign data.
+var damage_root
+var scaffolding
+var charcoal
+var breaches=[]
+func siege_detail():
+	var town=view.sites[War.Campaign.SITE]
+	damage_root=Node3D.new()
+	town.add_child(damage_root)
+	charcoal=smoke.duplicate()
+	charcoal.set_shader_parameter("ash",true)
+	var scaffold=preload("res://skirmish/armour.gd").new()
+	for side in [-1,1]:
+		for j in 3:
+			var p=Vector3(side*(.33+.26*j),0,1.71)
+			scaffold.box(p+Vector3.UP*.38,Vector3(.038,.82,.038),Color("854726"))
+			scaffold.link(p,p+Vector3(.26*side,.53,0),.018,.018,Color("daad68"),5)
+			var rubble=Geo.new()
+			for k in 15:
+				rubble.box(p+Vector3(.09*sin(k*5),.02+.023*(k%4),.11*cos(k)),Vector3(.098,.07,.075),Color("49403b") if k%2 else Color("84715b"),k*.8)
+			var node=rubble.build(damage_root,view.region.masonry)
+			var plume=mesh_node(QuadMesh.new(),node,charcoal)
+			plume.mesh.size=Vector2(2.3,4.)
+			plume.position=p+Vector3.UP*.94
+			plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			breaches.append(node)
+		for k in 2:scaffold.box(Vector3(side*.64,.24+k*.29,1.71),Vector3(.86,.035,.17),Color("c59256"))
+	scaffolding=scaffold.build(damage_root,view.region.masonry)
+	damage_root.hide()
+
+func show_damage(campaign):
+	damage_root.visible=campaign.damage>0 and view.distance<77.
+	if not damage_root.visible:return
+	scaffolding.visible=campaign.due>0
+	charcoal.set_shader_parameter("clock",clock)
+	charcoal.set_shader_parameter("visibility",.27 if campaign.due else .93)
+	for j in breaches.size():breaches[j].visible=j*16<campaign.damage

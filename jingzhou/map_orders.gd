@@ -222,6 +222,7 @@ func draw_map():
 		txt(note,682,112,16,PAPER,1)
 
 func draw_hud():
+	overview.cartouche(self)
 	overview.controls(self)
 	var s=war.s
 	box(Rect2(22,20,510,58),Color(INK,.96),EDGE)
@@ -434,7 +435,10 @@ func draw_actions(x,y,i):
 		var r=Rect2(x+20+166*(k%2),y+218+55*(k/2),157,47)
 		var enabled=(k!=2 or not reason) and (k!=5 or can_send)
 		if k==5 and not enabled:names[k]="无将可派" if not war.officers(i) else "兵力不足"
-		btn(r,names[k],actions[k],1 if k==5 else (2 if k==0 else 0),enabled,"",16 if names[k].length()>7 else 18)
+		var tips=["扩建据点，查看工期","查看驻将和人事安排","补充守军","从其他据点调入军粮","安置伤兵与整修","选定目标并编组军团"]
+		var mark=names[k].length()<=5
+		btn(r,("    " if mark else "")+names[k],actions[k],1 if k==5 else (2 if k==0 else 0),enabled,tips[k],16 if names[k].length()>7 else 18)
+		if mark:order_icon(r.position+Vector2(11,14),k,GOLD if enabled else DIM)
 
 func draw_projects(x,y,i):
 	var city=war.facility(i)

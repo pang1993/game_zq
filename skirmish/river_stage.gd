@@ -163,12 +163,24 @@ func update(delta):
 			var frame=(int(clock*6)+k)%4
 			ship.get_child(0).frame=frame
 			ship.get_child(1).frame=frame
+			var severity=2 if h.hp*3<h.maxhp else (1 if h.hp*3<2*h.maxhp else 0)
+			if ship.get_meta("damage",0)!=severity:
+				for j in 2:
+					ship.get_child(j).texture=flotilla.texture(h.kind,battle.clash.sides[side],j==1,severity)
+				ship.set_meta("damage",severity)
+			var impact=0.
 			var strike=false
 			for shot in battle.shots:
 				if shot.side==side and shot.source==k and battle.tick-shot.tick<5:strike=true
+				if shot.side!=side and shot.target==k and battle.tick>=shot.due:
+					impact=maxf(impact,1.-(battle.tick-shot.due)*.17)
+			if not preload("res://skirmish/sound.gd").reduced:
+				ship.rotate_object_local(Vector3.BACK,sign_x*(.024*sin(clock*1.85+k)+.089*impact+severity*.014))
+				ship.position.x-=sign_x*impact*.21
+			ship.position.y-=severity*.055
 			for j in ship.get_child_count()-2:
 				var sailor=ship.get_child(j+2)
-				sailor.material_override.set_shader_parameter("rider_pose",Vector4(0.,float(strike),0.,j*.3))
+				sailor.material_override.set_shader_parameter("rider_pose",Vector4(0.,float(strike),impact,j*.3))
 			wakes.append(Vector4(ship.position.x,ship.position.z,sign_x,(1.-sink)*size_factor))
 	wakes.resize(14)
 	surface.set_shader_parameter("fleet",wakes)

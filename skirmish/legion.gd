@@ -17,6 +17,8 @@ var fallen=[]
 var casualties=[]
 var counts=[0,0,0,0,0,0]
 var previous=[]
+var fleeing=[]
+var rout_time=[-1.,-1.,-1.,-1.,-1.,-1.]
 var arrows
 var effects=preload("res://skirmish/effects.gd").new()
 
@@ -90,6 +92,7 @@ func setup(stage,battle,noise,pixels):
 				line.append(batch(pixels.quad,kits[kit],20 if kit>=3 else CAP))
 			groups.append(line)
 			previous.append([])
+			fleeing.append(batch(pixels.quad,kits[1],8))
 			var flag=banner(world,Vector3(0,0,lane),dye,0.937)
 			flag.rotation.y=0.34
 			flags.append(flag)
@@ -193,6 +196,7 @@ func position_rider(rider,r,t):
 			var closed=1.0 if sim.gate.hp else 1.0-smoothstep(0.,0.84,t-sim.gate.breached)
 			anchor.x=lerpf(anchor.x,stop,approach*closed)
 		rider.move(r,anchor,dir,t)
+		rider.sprite.material_override.set_shader_parameter("salute",not sim.result.is_empty() and sim.result.winner==r.side)
 		effects.shade(rider.position,1.94,0.76)
 		if rider.sprite and rider.sprite.visible and rider.officer==0 and r.speed>0.0:
 			var pose=rider.sprite.material_override.get_shader_parameter("rider_pose")
@@ -241,6 +245,15 @@ func place(id,t):
 	var dir=Basis(Vector3.UP,atan2(r.facing.x,r.facing.y))
 	var p=front(r)
 	var old=previous[id]
+	# Departing survivors have no combat footprint and cannot affect replay.
+	var away=fleeing[id]
+	if r.routed and r.men>0 and counts[id]>0 and rout_time[id]<0:rout_time[id]=t
+	var elapsed=t-rout_time[id]
+	away.visible_instance_count=mini(8,r.men) if r.routed and rout_time[id]>=0 and elapsed<1.65 else 0
+	for j in away.visible_instance_count:
+		var point=p+dir*Vector3((j%4-1.5)*(1.+elapsed*.47),0,-(j/4)-elapsed*(3.4+.25*j))
+		away.set_instance_transform(j,Transform3D(dir*Basis(Vector3.UP,PI),point))
+		away.set_instance_custom_data(j,Color(1.,0.,0.,j*.11))
 	if count<counts[id] and r.hit>0 and not old.is_empty():
 		var pile=casualties[r.side]
 		for j in mini(5,counts[id]-count):

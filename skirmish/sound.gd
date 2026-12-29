@@ -2,13 +2,15 @@ extends Node
 
 # Local one-shots and a single loop per active scene.
 const KEYS=["horn","rally","drum","arrows","hoof","steel"]
-const FOLEY=["tick","seal","page","order","bell","splash","fire","wind","current"]
+const FOLEY=["tick","seal","page","order","bell","splash","fire","wind","current","lark","cricket","rain","thunder","watch","bazaar"]
 static var enabled=true
 static var soft=false
 static var ambience=true
 static var reduced=false
+static var weather=0
 static var cinema=true
 static var preferences_path=""
+const FIELD_CUES=["lark","watch","thunder","bazaar","cricket"]
 var air_player=AudioStreamPlayer.new()
 var air_key=""
 var target_db=-60.
@@ -39,6 +41,7 @@ static func load_options(path):
 	soft=cfg.get_value("sound","soft",false)==true
 	ambience=cfg.get_value("sound","ambience",true)!=false
 	reduced=cfg.get_value("display","reduced",false)==true
+	weather=clampi(int(cfg.get_value("display","weather",0)),0,3)
 	cinema=cfg.get_value("display","cinema",true)!=false
 
 static func save_options():
@@ -48,6 +51,7 @@ static func save_options():
 	cfg.set_value("sound","soft",soft)
 	cfg.set_value("sound","ambience",ambience)
 	cfg.set_value("display","reduced",reduced)
+	cfg.set_value("display","weather",weather)
 	cfg.set_value("display","cinema",cinema)
 	return cfg.save(preferences_path)
 
@@ -90,11 +94,18 @@ func cue(key,db=-22.):
 	ui_delay=.11
 	play(key,db)
 
+func stop_environment():
+	air_player.stop()
+	air_key=""
+	for player in players:
+		if player.playing and player.get_meta("environment",false):player.stop()
+
 func play(key,db,pitch=1.0):
 	if not enabled or frozen:
 		return
 	for voice in players:
 		if not voice.playing:
+			voice.set_meta("environment",key in FIELD_CUES)
 			voice.stream=samples[key]
 			voice.volume_db=db-(9. if soft else 0.)
 			voice.pitch_scale=pitch

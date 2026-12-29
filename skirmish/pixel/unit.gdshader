@@ -6,6 +6,8 @@ uniform vec4 rects[17];
 uniform float pivots[17];
 uniform float scale_px;
 uniform int kit;
+uniform int captain=-1;
+uniform bool salute=false;
 uniform int faction;
 uniform bool leader;
 uniform bool march=false;
@@ -45,13 +47,25 @@ void vertex(){
 		frame=3;
 	}
 	vec4 rect=rects[frame];
-	running=frame>=9 ? 1. : 0.;
+	float pivot=pivots[frame];
+	if(captain>=0){
+		frame=pose.x>.1 ? 1+min(7,int(pose.w*8.)) : 0;
+		if(pose.y>2.) frame=6+int(pose.y);
+		if(pose.z>.52) frame=13;
+		if(salute) frame=12;
+		vec2 off=vec2(float(frame)*128.,float(captain)*104.);
+		rect=vec4(off,off+vec2(128.,103.));
+		pivot=off.x+49.;
+	}
+	running=kit==5 && frame>=9 ? 1. : 0.;
 	source=mix(rect.xy,rect.zw,UV);
-	vec2 p=vec2((source.x-pivots[frame])*sign_x,rect.w-source.y)*scale_px*length(MODEL_MATRIX[0].xyz);
+	vec2 p=vec2((source.x-pivot)*sign_x,rect.w-source.y)*scale_px*length(MODEL_MATRIX[0].xyz);
 	float breath=clock==0. ? TIME*2.24+pose.w*4. : phase*0.31;
 	p.y*=1.+0.009*sin(breath);
 	if(running>0.5) p*=0.966;
-	if(frame==2 && kit>=3) p.y+=0.08;
+	if(frame==2 && kit>=3 && captain<0) p.y+=0.08;
+	p.x-=sign_x*pose.z*.13*p.y;
+	if(salute) p.y+=.095;
 	vec3 up=vec3(0.,1.,0.);
 	// Tip the plane slightly towards high cameras. Always orient to the main
 	// camera even in the sun's shadow pass, so the shadow matches the cutout.
@@ -72,7 +86,7 @@ void vertex(){
 
 void fragment(){
 	// Keep the same pixel grid through zoom, then mip-filter at a distance.
-	float block=kit>=4 ? 3.0 : 4.0;
+	float block=captain>=0 ? 1. : (kit>=4 ? 3.0 : 4.0);
 	float footprint=max(length(dFdx(source)),length(dFdy(source)));
 	vec2 px=mix((floor(source/block)+0.5)*block,source,smoothstep(block*0.54,block*1.4,footprint));
 	float lod=log2(max(block*0.60,footprint*0.81));
@@ -84,7 +98,7 @@ void fragment(){
 	}
 	if(c.a<0.48) discard;
 	vec3 col=c.rgb;
-	if(faction!=0 && kit<5){
+	if(faction!=0 && kit<5 && captain<0){
 		float green=smoothstep(0.008,0.065,col.g-max(col.r*0.88,col.b));
 		vec3 target=faction==1 ? vec3(1.57,0.32,0.25) : vec3(0.38,0.76,1.65);
 		col=mix(col,col.g*target,green);

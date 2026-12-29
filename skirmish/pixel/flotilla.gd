@@ -161,8 +161,8 @@ func rail(kind,frame):
 		rect(84,45,3,2,GOLD)
 		rect(85,46,1,1,INK)
 
-func texture(kind,faction,front):
-	var key=Vector3i(kind,faction,int(front))
+func texture(kind,faction,front,damage=0):
+	var key=Vector3i(kind,faction,int(front)+damage*2)
 	if sheets.has(key):return sheets[key]
 	dye=TEAMS[faction]
 	var atlas=Image.create(384,72,false,Image.FORMAT_RGBA8)
@@ -170,6 +170,22 @@ func texture(kind,faction,front):
 		ink=Image.create(96,72,false,Image.FORMAT_RGBA8)
 		if front:rail(kind,frame)
 		else:aft(kind,frame)
+		if damage:
+			if front:
+				for k in damage*3:
+					var x=19+k*11
+					stroke(x,51,x-4,55,INK)
+					stroke(x-4,55,x,59,DARK)
+					rect(x-3,53,2,2,Color("e67938"))
+			else:
+				for k in damage*3:
+					var x=25+(k*17)%30
+					var y=19+(k*7)%19
+					for dy in range(-3,4):
+						var w=4-absi(dy)
+						rect(x-w,y+dy,w*2,1,Color.TRANSPARENT)
+				if damage==2:
+					for y in 15:rect(0,y,79+(y%4),1,Color.TRANSPARENT)
 		atlas.blit_rect(ink,Rect2i(0,0,96,72),Vector2i(frame*96,0))
 	sheets[key]=ImageTexture.create_from_image(atlas)
 	return sheets[key]

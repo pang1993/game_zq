@@ -41,3 +41,24 @@ if __name__=='__main__':
     save("fire",air(t,24)*sin(pi*t/.92)**3+.32*dust(t,5,.18)+.14*air(t,1)*exp(-t*2))
     bed('wind',False)
     bed('current',True)
+
+    # Non-musical landscape cues, triggered separately from the wind loop.
+    t=timeline(2.8)
+    v=air(t,105)*exp(-t*1.14)*(1-exp(-t*12))+.23*dust(t,22,.73)
+    save('thunder',v+.74*np.roll(v,8500)+.49*np.roll(v,16200))
+    t=timeline(2.)
+    v=t*0
+    for start,f in [(.05,1920),(.28,2510),(.67,1850),(.78,2220),(1.2,2240)]:
+        u=np.maximum(0,t-start)
+        v+=np.sin(2*pi*(u*f+u*u*1640+4*sin(33*u)))*np.sin(np.minimum(pi,u*16))**2
+    save('lark',v)
+    save('cricket',sin(2*pi*4400*t)*np.maximum(0,sin(2*pi*21*t))**2*np.maximum(0,sin(2*pi*3*t))**2)
+    save('watch',hit(t,188,6)+.33*hit(t,470,5)+.23*hit(t,723,3))
+    save('bazaar',.092*air(t,20)+sum(np.roll(wood(t,f),j*9765) for j,f in enumerate([520,430,720,520])))
+    t=timeline(8.)
+    v=air(t,4)+.8*air(t,34)
+    for _ in range(380):
+        i=rng.integers(0,len(t)-930)
+        u=t[:930]
+        v[i:i+930]+=2.4*air(u,2)*exp(-130*u)
+    save('rain',v)

@@ -20,6 +20,7 @@ var hover_rect=Rect2()
 var hover_age=0.
 var click_age=1.
 var click_rect=Rect2()
+var climate=preload("res://art/weather.gd").new()
 var clock_ui=0.
 var veil=Control.new()
 var info=""
@@ -78,6 +79,9 @@ func press(r,sfx):
 
 func setting(key,sfx):
 	match key:
+		KEY_F6:
+			Mix.weather=(Mix.weather+1)%4
+			info="天气   "+climate.NAMES[Mix.weather]
 		KEY_F8:
 			if not Mix.enabled:
 				Mix.soft=false
@@ -93,6 +97,7 @@ func setting(key,sfx):
 			info="镜头效果   "+("开启" if Mix.cinema else "关闭")
 		KEY_F7:
 			Mix.ambience=not Mix.ambience
+			if not Mix.ambience:get_tree().call_group("jingzhou_mix","stop_environment")
 			info="环境音   "+("开启" if Mix.ambience else "关闭")
 		_:return false
 	sfx.cue("seal")
@@ -104,6 +109,7 @@ func volume_text():
 	return "静音" if not Mix.enabled else ("轻声" if Mix.soft else "标准")
 
 func overlay_feedback():
+	seal_feedback()
 	if not Mix.reduced and click_age<.19 and click_rect.has_area() and reveal>.8:
 		var f=click_age/.19
 		veil.draw_rect(click_rect.grow(f*4),Color(GOLD,(1.-f)*.86),false,2)
@@ -173,6 +179,7 @@ func frame(r):
 	draw_texture_rect(skin,Rect2(r.position,Vector2(r.size.x, minf(183.,r.size.y))),false,Color("263f50"))
 	box(r.grow(-6),Color.TRANSPARENT,Color(EDGE,0.56))
 	gild(r.grow(-2),GOLD,36)
+	if r.size.x>180 and r.size.y>100:fret(r.grow(-7),.45)
 	for side in [-1,1]:
 		var p=r.get_center()+Vector2(side*(r.size.x*.5-6),0)
 		diamond(p.x,p.y,6,EDGE)
@@ -225,7 +232,9 @@ func portrait(i,x,y,size):
 	var r=Rect2(x,y,size,size)
 	draw_texture_rect_region(texture,r,source.grow(-5))
 	box(r,Color.TRANSPARENT,EDGE,2)
-	if size>=64:gild(r,GOLD,minf(22,size*.12))
+	if size>=64:
+		gild(r,GOLD,minf(22,size*.12))
+		if size>90:fret(r,.84)
 
 func stage_image(tex):
 	var r=Rect2(0,0,1440,900)
@@ -236,6 +245,7 @@ func battle_trim():
 	box(Rect2(0,0,1440,111),Color(INK,.984))
 	draw_texture_rect(skin,Rect2(0,0,1440,110),false,Color(PANEL,.86))
 	line(0,110,1440,110,GOLD,2)
+	waves(Rect2(0,0,1440,28))
 	for x in [580,860]:
 		line(x,21,x,90,EDGE)
 		diamond(x,55,4,GOLD)
@@ -247,3 +257,65 @@ func strength_bar(x,left,current,total,dye):
 	box(Rect2(origin,59,w,9),dye.lightened(.29))
 	box(Rect2(origin,59,w,2),Color(PAPER,.42))
 	for k in range(1,10):line(x+42.9*k,59,x+42.9*k,68,Color(DEEP,.65))
+
+# Bronze return pattern along the corners; scales independently of panel width.
+func fret(r,alpha=.62):
+	for x in [-1,1]:
+		for y in [-1,1]:
+			var steps=PackedVector2Array()
+			var corner=r.get_center()+Vector2(r.size.x*x,r.size.y*y)*.5
+			for p in [Vector2(28,4),Vector2(13,4),Vector2(13,13),Vector2(4,13),Vector2(4,4),Vector2(9,4),Vector2(9,9),Vector2(4,9),Vector2(4,27)]:
+				steps.append(corner-p*Vector2(x,y))
+			draw_polyline(steps,Color(GOLD,alpha),1.6)
+
+func waves(r,a=.08):
+	for j in int(r.size.x/44.):
+		for k in 3:
+			draw_arc(r.position+Vector2(22+j*44,22),19-k*5,PI,TAU,14,Color(GOLD,a),1.4,true)
+
+const MARKS=[
+	[0x38,0x10,0x38,0x7c,0x1ff,0x44,0x54,0x54,0xff],
+	[0x10,0x38,0x38,0x10,0x7c,0xd6,0x155,0x54,0x44],
+	[0x101,0x82,0x44,0x28,0x10,0x28,0xee,0x82,0x101],
+	[0x10,0x28,0x54,0x10,0x38,0x7c,0x10,0x10,0x38],
+	[0x10,0x38,0x1ff,0x111,0x111,0x92,0x44,0x28,0x10],
+	[0x100,0x180,0x1c0,0xe0,0x70,0x3a,0x1c,0xe,0x11]]
+func order_icon(p,id,c):
+	for y in 9:
+		for x in 9:
+			if MARKS[id][y]&(1<<x):box(Rect2(p+Vector2(x,y)*2,Vector2(2,2)),c)
+
+var issued_at=-10.
+func issue_seal(sfx):
+	issued_at=clock_ui
+	sfx.cue("order",-17)
+
+func seal_feedback():
+	var age=clock_ui-issued_at
+	if age>=.88:return
+	var opacity=1.-smoothstep(.59,.88,age)
+	var k=1. if Mix.reduced else 1.55-.55*smoothstep(0.,.14,age)
+	veil.draw_set_transform(Vector2(720,193),-.12,Vector2.ONE*k)
+	var r=Rect2(-38,-38,76,76)
+	veil.draw_rect(r,Color(RED,opacity))
+	veil.draw_rect(r.grow(-4),Color(PAPER,opacity),false,2.5)
+	for j in 2:
+		veil.draw_string(title,Vector2(-30,-3+j*29),["军令","已发"][j],HORIZONTAL_ALIGNMENT_CENTER,60,26,Color(PAPER,opacity))
+	veil.draw_set_transform(Vector2.ZERO)
+
+func scroll(r):
+	frame(r)
+	# Twin rollers travel outwards over the paper. The action buttons remain
+	# live at their final positions for keyboard and rapid dismissal.
+	var travel=1. if Mix.reduced else smoothstep(0.,1.,reveal)
+	for s in [-1,1]:
+		var x=r.get_center().x+s*(r.size.x*.5-3)*travel
+		if travel<1.:
+			var outside=r.size.x*.5*(1.-travel)
+			box(Rect2(x if s>0 else x-outside,r.position.y,outside,r.size.y),Color(INK,1.-travel))
+		box(Rect2(x-10,r.position.y-8,20,r.size.y+16),Color("573a2b"),GOLD)
+		box(Rect2(x-6,r.position.y-8,7,r.size.y+16),Color("bb7747"))
+		for y in [r.position.y,r.end.y]:
+			box(Rect2(x-13,y-9,26,18),EDGE,GOLD)
+			diamond(x,y,6,INK)
+	waves(Rect2(r.position+Vector2(16,4),r.size-Vector2(32,8)),.22)

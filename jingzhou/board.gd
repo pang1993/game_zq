@@ -156,6 +156,7 @@ func refresh_district(i):
 	districts[i]={"signature":signature,"node":g.build(view.sites[i],view.region.masonry)}
 
 func paint_flags():
+	life.show_damage(war.s.campaign)
 	for i in war.s.cities:
 		view.update_town(i,war.s.cities[i].levels)
 	for i in SITES.size():
@@ -404,12 +405,14 @@ func begin_combat():
 		combat=preload("res://skirmish/water_battle.gd").new()
 		add_child(combat)
 		combat.setup(war,textures)
+		combat.climate=climate
 		combat.resolved.connect(war.complete_battle,CONNECT_ONE_SHOT)
 		combat.dismissed.connect(return_from_combat,CONNECT_ONE_SHOT)
 		return
 	combat=preload("res://skirmish/combat.gd").new()
 	add_child(combat)
 	combat.setup(war,textures,view)
+	combat.climate=climate
 	combat.training=drilling
 	if war.pending.has("exercise"):
 		combat.restart.connect(tactics_start.bind(war.pending.exercise),CONNECT_ONE_SHOT)
@@ -469,7 +472,13 @@ func order_pos(order,extra=0.0):
 func update_world(delta):
 	skin_step(delta,panel,field_sound,pins and panel!="battle")
 	var river=panel in ["lords","tour","navy"] or (view.distance<65 and SITES[chosen_site][1]==Region.PORT)
-	field_sound.environment("" if panel=="battle" else ("current" if river else "wind"),-28. if panel in ["","lords","tour"] else -37.)
+	var hour=(war.s.tick%War.DAY)/10.
+	if panel=="tour":hour=fposmod(9.+time/6.,24.) if light_preset==0 else LIGHT_HOURS[light_preset]
+	elif panel=="lords":hour=6.94
+	climate.front=1 if panel in ["tour","lords"] else [2,1,1,3,1,1,3,1,1,2,1,1,3][(war.s.tick/60)%13]
+	climate.update(delta,field_sound,hour,view.distance,river)
+	view.region.earth.set_shader_parameter("rainfall",climate.rain)
+	field_sound.environment("rain" if climate.rain>.48 else ("current" if river else "wind"),-28. if panel in ["","lords","tour"] else -37.)
 	if panel=="tour":
 		super(delta)
 		return
@@ -516,6 +525,7 @@ func update_world(delta):
 			view.eye=Vector2(p.x,p.z)
 			view.update_lens()
 	life.update(elapsed,(war.s.tick%War.DAY+war.carry/War.TICK)/10.0,war.s.armies,war.carry/War.TICK)
+	life.show_damage(war.s.campaign)
 
 func follow(id):
 	if following==id:
@@ -757,6 +767,7 @@ func deploying(h):
 
 func send(continuous=false):
 	if war.dispatch(war.s.player,chosen_site,destination,hero,size_order,cargo,urgent,formation.units):
+		issue_seal(field_sound)
 		panel=""
 		paused=continuous
 		if continuous:
@@ -1115,6 +1126,7 @@ func dialog_panel():
 		btn(Rect2(x,664,685,54),"返回战局",back)
 	elif panel=="menu":
 		label(theatre()+"军帐",x,200,32,PAPER)
+		btn(Rect2(x+440,176,245,44),"天气  "+climate.NAMES[Mix.weather]+"   F6",setting.bind(KEY_F6,field_sound),2,true,"",17)
 		txt("%s军    /    %s    /    据点 %d 处"%[War.LORD[war.s.player],war.date_text(),war.s.owners.count(war.s.player)],x,260,18,DIM)
 		btn(Rect2(x,310,330,57),"继续战局",back,1)
 		btn(Rect2(x+355,310,330,57),"前线军报",func():panel="log")

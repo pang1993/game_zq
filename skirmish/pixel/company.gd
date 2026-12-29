@@ -50,6 +50,11 @@ func mount(general,faction):
 	sprite.mesh=quad
 	var kit={0:5,6:6}.get(general.officer,3)
 	sprite.material_override=material(kit,faction,true)
+	if kit==3:
+		var mat=sprite.material_override
+		mat.set_shader_parameter("sheet",Patterns.texture("captains","pixel"))
+		mat.set_shader_parameter("captain",general.officer)
+		mat.set_shader_parameter("scale_px",.0385)
 	sprite.extra_cull_margin=4
 	general.add_child(sprite)
 	return sprite

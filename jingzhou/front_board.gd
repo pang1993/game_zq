@@ -118,8 +118,10 @@ func mode(z,k):
 	z.mode=k
 	note=""
 
-func start(w):
-	note="军令已下，按 X 返回地图，空格推进时间。" if F.start(w,index) else "未能发令，请核对辖区与兵粮。"
+func start(u):
+	var issued=F.start(u.war,index)
+	if issued:u.issue_seal(u.field_sound)
+	note="军令已下，按 X 返回地图，空格推进时间。" if issued else "未能发令，请核对辖区与兵粮。"
 
 func stop(w,recall):
 	if recall and not confirm:
@@ -245,7 +247,7 @@ func draw(u):
 			u.btn(Rect2(1131,764,219,54),"确认撤军" if confirm else "撤令并召回",stop.bind(w,true),1)
 		else:u.btn(Rect2(1120,764,230,54),"停止委任",stop.bind(w,false),1)
 	else:
-		u.btn(Rect2(1090,763,260,56),"下令合围" if z.mode==0 else "委任"+F.MODES[z.mode],start.bind(w),1,not why)
+		u.btn(Rect2(1090,763,260,56),"下令合围" if z.mode==0 else "委任"+F.MODES[z.mode],start.bind(u),1,not why)
 
 func cancel():
 	confirm=false

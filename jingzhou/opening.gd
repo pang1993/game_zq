@@ -30,12 +30,14 @@ func chapters(u):
 	var actions=[[u.front_trial,u.river_trial,u.story_trial],[u.tactics_start,u.practice.bind(0,true),u.practice],[u.careers_start,u.corps_start,u.economy_start]]
 	u.box(Rect2(986,173,399,366),Color(u.INK,.91),u.EDGE)
 	u.gild(Rect2(986,173,399,366),u.GOLD,24)
+	u.fret(Rect2(990,177,391,358))
 	if controls:
 		u.label("画面与声音",1020,215,25,u.PAPER)
 		for j in 4:
 			var caption=["环境音    "+("开" if u.Mix.ambience else "关"),"音量    "+u.volume_text(),"装饰动效    "+("简化" if u.Mix.reduced else "完整"),"镜头效果    "+("开" if u.Mix.cinema else "关")][j]
 			u.btn(Rect2(1011,252+j*55,350,45),caption+"      F"+str(j+7),u.setting.bind(KEY_F7+j,u.field_sound),0,true,"",17)
-		u.btn(Rect2(1011,477,350,40),"返回选篇",toggle,2)
+		u.btn(Rect2(1011,477,215,40),"天气   "+u.climate.NAMES[u.Mix.weather]+"  F6",u.setting.bind(KEY_F6,u.field_sound),0,true,"",16)
+		u.btn(Rect2(1234,477,127,40),"返回选篇",toggle,2,true,"",16)
 		return
 	for j in 3:
 		var r=Rect2(1001+j*124,186,121,48)
@@ -89,6 +91,7 @@ func draw(u):
 	chapters(u)
 	u.box(Rect2(0,582,1440,318),Color(u.INK,.955))
 	u.line(0,582,1440,582,u.GOLD,2)
+	u.waves(Rect2(0,584,1440,24),.13)
 	u.label("择 主 起 兵",53,630,26,u.PAPER)
 	u.txt("%d 处据点"%u.SITES.size(),241,631,17,u.GOLD)
 	u.btn(Rect2(367,607,194,46),"切换剧本   Tab",u.swap_story,0,true,"",17)

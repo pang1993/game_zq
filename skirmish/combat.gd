@@ -51,7 +51,8 @@ func _process(delta):
 	pointer=get_local_mouse_position()
 	skin_step(delta,phase,sounds,hud)
 	stage.cinema.set_shader_parameter("opacity",float(Mix.cinema))
-	sounds.environment("wind" if phase in ["deploy","running"] else "",-34.)
+	climate.update(delta if phase in ["deploy","running"] else 0.,sounds,climate.hour,21.,false,true)
+	sounds.environment(("rain" if climate.rain>.48 else "wind") if phase in ["deploy","running"] else "",-34.)
 	if phase=="running":
 		sim.advance(minf(0.2,delta)*rate)
 		sounds.update(sim,stage.tracking)
@@ -557,7 +558,7 @@ func brief(message,color):
 
 func report():
 	box(FULL,Color(0.018,0.032,0.03,0.58))
-	frame(Rect2(313,132,814,586))
+	scroll(Rect2(313,132,814,586))
 	var victory=sim.result.winner==sim.player
 	label("此 战 告 捷" if victory else "兵 败 退 守",720,185,38,GOLD,1)
 	var win=sim.result.winner
@@ -619,6 +620,7 @@ func _draw():
 		return
 	hits.clear()
 	stage_image(stage.get_texture())
+	climate.draw(self)
 	if not hud:
 		return
 	battle_trim()

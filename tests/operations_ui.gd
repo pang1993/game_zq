@@ -1,5 +1,25 @@
 extends "res://tests/jingzhou_ui.gd"
 
+func pinch():
+	var previous=board.view.distance
+	for i in 2:
+		var touch=InputEventScreenTouch.new()
+		touch.index=i
+		touch.pressed=true
+		touch.position=Vector2(620+200*i,450)
+		root.push_input(touch,true)
+	var drag=InputEventScreenDrag.new()
+	drag.index=1
+	drag.position=Vector2(920,450)
+	root.push_input(drag,true)
+	check(board.view.distance<previous and board.dragging==0,"pinch zoom")
+	for i in 2:
+		var up=InputEventScreenTouch.new()
+		up.index=i
+		up.pressed=false
+		root.push_input(up,true)
+	check(board.fingers.is_empty(),"release touches")
+
 func run():
 	board=load("res://main.tscn").instantiate()
 	board.save_path=OS.get_temp_dir().path_join("operations-%d.dat"%Time.get_ticks_usec())
@@ -25,6 +45,7 @@ func run():
 	await key(KEY_S)
 	check(board.panel=="" and board.paused,"back to map")
 	await snap("v20-map")
+	pinch()
 	await click(1232,846)
 	await click(1160,761)
 	check(board.opened and board.chosen_site==13 and board.page=="attack","attack from council")

@@ -82,7 +82,35 @@ func _exit_tree():
 	art.finish=null
 	art.Patterns.textures.clear()
 
+var fingers={}
+
+func _input(event):
+	if event is InputEventScreenTouch:
+		if event.pressed:fingers[event.index]=event.position
+		else:fingers.erase(event.index)
+	elif event is InputEventScreenDrag and event.index in fingers:
+		if fingers.size()==2 and panel in ["","target","tour"]:
+			var other=fingers.values()[1 if fingers.keys()[0]==event.index else 0]
+			var old_span=other.distance_to(fingers[event.index])
+			var span=other.distance_to(event.position)
+			if minf(old_span,span)>12.0:
+				dragging=0
+				following=-1
+				view.zoom(clampf(old_span/span,.7,1.4),(other+event.position)*.5)
+		fingers[event.index]=event.position
+	super(event)
+
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		fingers.clear()
+		dragging=0
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		var key=InputEventKey.new()
+		key.keycode=KEY_ESCAPE
+		key.pressed=true
+		get_viewport().push_input(key,true)
+		key.pressed=false
+		get_viewport().push_input(key,true)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if panel in ["lords","chapters","tour","end"]:
 			shutdown()

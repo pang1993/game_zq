@@ -78,7 +78,8 @@ func draw(u):
 	u.btn(Rect2(697,23,164,44),"峡江巡游  P",u.open_tour,0,true,"",17)
 	u.btn(Rect2(872,23,138,44),"存档   M",u.command.archive.bind(u),0,true,"",17)
 	u.btn(Rect2(1021,23,176,44),"继续战局",u.restore_game,2,FileAccess.file_exists(u.save_path))
-	u.btn(Rect2(1208,23,178,44),"退出   Esc",u.back,3,true,"",17)
+	if OS.has_feature("web"):u.btn(Rect2(1208,23,178,44),"切换全屏",u.fullscreen,2,true,"",17)
+	else:u.btn(Rect2(1208,23,178,44),"退出   Esc",u.back,3,true,"",17)
 	var title="荆襄争夺" if u.view.region.north else "荆州风云"
 	var intro=0. if u.Mix.reduced else 1.-smoothstep(0.,.7,u.time)
 	for j in 4:

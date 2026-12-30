@@ -8,6 +8,10 @@
 | Windows · x64 | Windows-x64.zip | Jingzhou.exe |
 | Linux · x64 | Linux-x64.tar.gz | Jingzhou，需要图形桌面和中文字体 |
 
+**安卓和网页试玩**　安卓选择 `Android-arm64.apk`，安装后横屏游玩。触摸地图空白处可拖动，双指捏合缩放，系统返回键对应 Esc。建议先体验战役或在平板上游玩，手机上仍使用原来的横屏布局。
+
+网页提供两种文件。用桌面 Chrome 直接打开 `Offline.html` 即可离线试玩。`Web.zip` 适合部署到静态网站，完整解压后在目录内运行 `python3 -m http.server 8765 --bind 127.0.0.1`，然后打开 [本机试玩页](http://127.0.0.1:8765/)。需要启用 WebGL 2。首次加载会编译着色器和生成地形，请稍候。存档保留在当前应用或浏览器中，不跨设备同步。清除浏览器站点数据可能同时删除存档。
+
 当前为本地试玩包。Mac 版使用临时签名，未做 Apple 公证。Windows 版未做发行商签名。
 
 **从源码运行**　在 macOS 上双击 `启动游戏.command`，或用 Godot 4.7 运行 `godot --path . -- --jingxiang`。开场取景于江陵码头。按 **Tab** 切换荆襄二十二地与峡江九地，按 **1 / 2 / 3** 选择刘备、孙权或曹操。卡片上的画像为各军主将。
@@ -724,3 +728,17 @@ python3 tools/export_desktop.py --templates "$HOME/Library/Application Support/G
 ```
 
 也可追加 `--platform macOS`、`--platform "Windows Desktop"` 或 `--platform Linux` 单独导出。若 Godot 不在 PATH 中，可用环境变量 `GODOT` 指定可执行文件。成品在 `build/releases/`。脚本使用临时项目保留原始 PNG、WAV、地形二进制和河道 CSV，防止河道误作翻译表导入。测试、预览图和本地存档不进入游戏包。
+
+## 生成网页版和安卓试玩包
+
+[导出脚本](tools/export_portable.py)复用桌面版资源准备流程，在隔离副本中打包。使用与 Godot 对应的 `web_nothreads_release.zip` 与 `android_release.apk`。网页使用单线程模板，[单文件打包器](tools/web_offline.py)针对 4.7.2 的加载器，升级模板后需复测音频和离线启动。
+
+中文字体取自 Google Fonts 的 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)。将原始可变字体和同目录的 OFL.txt 放在构建目录里，安装 Python 的 fonttools 后执行以下命令。裁剪工具从当前游戏文本收集字形，新增文本后需重新生成。许可文件将随包保留。
+
+```sh
+python3 tools/subset_font.py 'build/NotoSansSC[wght].ttf' build/han.ttf
+python3 tools/export_portable.py --templates build/templates/4.7.2.stable \
+  --font build/han.ttf --license build/OFL.txt
+```
+
+以上命令生成 `build/releases/` 下的站点目录、Web.zip 和独立 HTML。安卓还需要给 Godot 配置 Android SDK 及 JDK。在导出命令末尾追加 `--tools "$ANDROID_HOME/build-tools/35.0.0" --keystore "$KEYSTORE" --password-file "$PASSWORD_FILE" --version-code 2007`。签名库需含一个签名项。升级安装时保留同一签名库并递增版本号。密钥和口令请私下备份，勿放入 Git 或网页目录。

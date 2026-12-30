@@ -34,7 +34,7 @@ func setup(sim,panorama):
 	noise=panorama.region.grain
 	size=Vector2i(1440,900)
 	own_world_3d=true
-	msaa_3d=Viewport.MSAA_4X
+	msaa_3d=Viewport.MSAA_DISABLED if OS.has_feature("web") or OS.has_feature("android") else Viewport.MSAA_4X
 	render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	add_child(world)
 	world.add_child(lens)
@@ -252,8 +252,7 @@ func landscape(panorama):
 		var node=fort.build(world,stonework())
 		var plaque=Label3D.new()
 		fort_sign=plaque
-		var font=SystemFont.new()
-		font.font_names=PackedStringArray(["Songti SC","STSong","Noto Serif CJK SC"])
+		var font=preload("res://art/typeface.gd").signboard()
 		plaque.font=font
 		plaque.text=War.SITES[battle.clash.at][0]
 		plaque.font_size=40

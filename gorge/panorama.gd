@@ -37,7 +37,7 @@ func setup(id=Region.Scenarios.CLASSIC):
 	SITES=region.SITES
 	size=Vector2i(1440,900)
 	own_world_3d=true
-	msaa_3d=Viewport.MSAA_4X
+	msaa_3d=Viewport.MSAA_DISABLED if OS.has_feature("web") or OS.has_feature("android") else Viewport.MSAA_4X
 	render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	add_child(world)
 	world.add_child(lens)
@@ -154,8 +154,7 @@ func create_sites():
 		if kind!=Region.PORT and i!=7:
 			var nameplate=Label3D.new()
 			nameplate.text=SITES[i][0]
-			var font=SystemFont.new()
-			font.font_names=PackedStringArray(["Songti SC","STSong","Noto Serif CJK SC"])
+			var font=preload("res://art/typeface.gd").signboard()
 			nameplate.font=font
 			nameplate.font_size=64
 			var w=.83 if kind==Region.CITY else 1.62

@@ -1,0 +1,12 @@
+<style>
+body { background:#0a141e; overscroll-behavior:none; }
+#status { background:radial-gradient(ellipse at center,#213d42,#0a141e 78%); color:#f0cd8b; }
+#status::before { content:"荆 州 风 云"; font:700 clamp(30px,6vw,74px) serif; letter-spacing:.16em; }
+#status-progress { accent-color:#c28e52; bottom:26%; max-width:440px; }
+#status-notice { z-index:2; }
+#status-splash { display:none; }
+#canvas { touch-action:none; }
+@media (orientation:portrait) and (pointer:coarse) {
+  body::after { content:"请横屏游玩"; position:fixed; bottom:10%; width:100%; text-align:center; color:#f0cd8b; font:18px serif; pointer-events:none; }
+}
+</style>

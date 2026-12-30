@@ -93,8 +93,7 @@ func setup(view):
 	region.earth.set_shader_parameter("south_gate",Vector4(at.x,at.y,cos(rotation.y),sin(rotation.y)))
 	var sign_post=Label3D.new()
 	sign_post.text="江陵"
-	var font=SystemFont.new()
-	font.font_names=PackedStringArray(["Songti SC","STSong","Noto Serif CJK SC"])
+	var font=preload("res://art/typeface.gd").signboard()
 	sign_post.font=font
 	sign_post.font_size=56
 	sign_post.pixel_size=.00235

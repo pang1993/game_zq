@@ -48,9 +48,7 @@ func wartag():
 	field.position=Vector3(0,3.537,0.062)
 	staff.add_child(field)
 	flag=Label3D.new()
-	var font=SystemFont.new()
-	font.font_names=PackedStringArray(["Songti SC","STSong","Noto Serif CJK SC"])
-	font.font_weight=800
+	var font=preload("res://art/typeface.gd").signboard(true)
 	flag.font=font
 	flag.font_size=83
 	flag.outline_size=4

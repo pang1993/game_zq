@@ -21,7 +21,7 @@ def run(*args, cwd=None):
     subprocess.run(args, cwd=cwd, check=True)
 
 
-def stage(source, version, templates, targets):
+def prepare(source):
     for name in ("main.gd", "main.tscn", "project.godot", "canvas.gd"):
         shutil.copy2(ROOT / name, source)
     for directory in ("art", "gorge", "jingzhou", "skirmish"):
@@ -40,6 +40,10 @@ def stage(source, version, templates, targets):
 textures/vram_compression/import_etc2_astc=true"""))
     shutil.copy2(ROOT / "tools/fort.svg", source)
     run(ENGINE, "--headless", "--script", ROOT / "tools/export_notices.gd", cwd=source)
+
+
+def stage(source, version, templates, targets):
+    prepare(source)
     presets = []
     for index, target in enumerate(targets):
         template = templates / TEMPLATES[target]

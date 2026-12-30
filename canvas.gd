@@ -134,6 +134,13 @@ func gild(r,c=GOLD,span=14):
 
 func setup_fonts():
 	prepare_skin()
+	var bundled=preload("res://art/typeface.gd").embedded()
+	if bundled:
+		body=bundled
+		title=FontVariation.new()
+		title.base_font=body
+		title.variation_embolden=.45
+		return
 	body.font_names=PackedStringArray(["PingFang SC","Heiti SC","Microsoft YaHei","Noto Sans CJK SC"])
 	title.font_names=PackedStringArray(["Songti SC","STSong","SimSun","Noto Serif CJK SC"])
 	title.font_weight=800

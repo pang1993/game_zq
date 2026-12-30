@@ -261,6 +261,10 @@ func save_game(return_to_title=false):
 		choose_lord()
 	notice("已保存"+theatre()+"战局")
 
+func fullscreen():
+	var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
 func confirm_leave(exit_game):
 	if panel=="finder":overview.close(self)
 	if drilling:
@@ -582,7 +586,7 @@ func back():
 	match panel:
 		"lords":
 			if opening.controls:opening.controls=false
-			else:confirm_leave(true)
+			elif not OS.has_feature("web"):confirm_leave(true)
 		"confirm":
 			panel=previous_panel
 			if combat!=null:
@@ -1155,7 +1159,7 @@ func dialog_panel():
 		var opts=["环境音 "+("开" if Mix.ambience else "关"),"音量 "+volume_text(),"动效 "+("简化" if Mix.reduced else "完整"),"镜头 "+("开" if Mix.cinema else "关")]
 		for j in 4:
 			btn(Rect2(x+173*j,596,166,34),opts[j]+"  F"+str(7+j),setting.bind(KEY_F7+j,field_sound),0,true,"",16)
-		btn(Rect2(x,637,330,57),"退出游戏",confirm_leave.bind(true),3)
+		btn(Rect2(x,637,330,57),"切换全屏" if OS.has_feature("web") else "退出游戏",fullscreen if OS.has_feature("web") else confirm_leave.bind(true),3)
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
 		label(theatre()+"用兵",x,197,31)
@@ -1174,7 +1178,7 @@ func dialog_panel():
 		btn(Rect2(x,460,330 if war.s.story else 685,50),"查看征战史册",command.open.bind(self,2),2)
 		if war.s.story:btn(Rect2(x+345,460,340,50),"群英纪事  T",annals.open.bind(self,3),2)
 		btn(Rect2(x,532,685,57),"重选势力  Esc",choose_lord,1)
-		btn(Rect2(x,611,685,57),"退出游戏",confirm_leave.bind(true))
+		btn(Rect2(x,611,685,57),"切换全屏" if OS.has_feature("web") else "退出游戏",fullscreen if OS.has_feature("web") else confirm_leave.bind(true))
 
 func _draw():
 	tooltip=""

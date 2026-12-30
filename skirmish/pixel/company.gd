@@ -53,7 +53,7 @@ func mount(general,faction):
 	if kit==3:
 		var mat=sprite.material_override
 		mat.set_shader_parameter("sheet",Patterns.texture("captains","pixel"))
-		mat.set_shader_parameter("captain",general.officer)
+		mat.set_shader_parameter("captain",general.officer%20)
 		mat.set_shader_parameter("scale_px",.0385)
 	sprite.extra_cull_margin=4
 	general.add_child(sprite)

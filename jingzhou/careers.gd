@@ -7,9 +7,9 @@ const RANKS=["部曲将","校尉","中郎将","偏将军"]
 const LIMITS=[600,800,1100,1500]
 const MERIT=[0,60,160,320]
 const PATHS=["武勇","统御","治政"]
-const APT=[1,1,2,2,0,1,1,2,1,2,2,1,0,1,0,2,0,1,0,2]
+const APT=[1,1,2,2,0,1,1,2,1,2,2,1,0,1,0,2,0,1,0,2,0,0,2,0,0,2,0,3,3,0,0,0,2,0,1,2,2,3,0,0,1,3,2,3,0,0,1,2,2,1,2,3,0,2,0,2,0,1,1,0]
 const PASSIVES=["先登","坚阵","善骑","筹粮"]
-const TALENT=[0,3,0,2,3,0,1,2,1,3,2,1,3,1,3,2,3,0,3,0]
+const TALENT=[0,3,0,2,3,0,1,2,1,3,2,1,3,1,3,2,3,0,3,0,3,0,2,3,3,2,1,1,1,3,3,3,0,3,1,2,0,1,3,0,1,0,2,1,3,3,1,2,2,1,0,0,3,2,3,0,1,1,3,1]
 const PERKS=["胜仗多获 10 战功","二级起守备额外 +4","领轻骑时额外 +3%","二级起任太守日产粮 +4"]
 
 static func initial():
@@ -66,13 +66,13 @@ static func stat(w,h,key):
 	var index=["force","guard","politics"].find(key)
 	var gain=level(c)-1+c.study[index]*3
 	if index==1 and TALENT[h]==1 and level(c)>1:gain+=4
-	return w.HERO[h][key]+gain
+	return w.HERO[h][key]+gain+w.House.bonus(w.s,h,index)
 
 static func yield_bonus(w,h):
 	if h<0:return [0,0]
 	var c=w.s.careers[h]
 	var bonus=c.study[2]*3+level(c)-1
-	return [bonus+(4 if TALENT[h]==3 and level(c)>1 else 0),bonus]
+	return [bonus+(4 if w.House.equipped(w.s,h,5) else 0)+(4 if TALENT[h]==3 and level(c)>1 else 0),bonus]
 
 static func fitness(w,h):
 	var c=w.s.careers[h]

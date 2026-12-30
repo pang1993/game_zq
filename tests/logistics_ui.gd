@@ -84,5 +84,7 @@ func run():
 	check(board.panel=="grain" and g.at==board.intel_site,"supply from intelligence")
 	await key(KEY_ESCAPE)
 	check(board.panel=="intel","return to intelligence")
+	board.queue_free()
+	await process_frame
 	print("Logistics UI ",count," failed ",errors)
 	quit(errors)

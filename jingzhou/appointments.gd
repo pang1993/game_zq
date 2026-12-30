@@ -8,9 +8,11 @@ const SKILLS={"屯田":"每日额外产粮 8","理财":"每日额外收钱 8","�
 var at=-1
 var selected=-1
 var page=0
+var local_page=0
 
 func reset(w,i):
 	at=i
+	local_page=0
 	var list=w.officers(i)
 	selected=w.governor(i)
 	if selected<0:
@@ -61,7 +63,13 @@ func draw(ui):
 		officer_card(ui,officers[j],j,officers.size()>3,officers[j]==governor)
 	ui.rule(662,525,656)
 	ui.label("在野人才",663,566,24,C.PAPER)
-	ui.txt("招募后驻守本城，可任职或领兵",1318,567,16,C.DIM,2)
+	local_page=mini(local_page,maxi(0,(free.size()-1)/2))
+	if free.size()>2:
+		ui.btn(Rect2(1000,541,89,44),"前页",func():local_page-=1,0,local_page>0)
+		ui.btn(Rect2(1097,541,89,44),"后页",func():local_page+=1,0,(local_page+1)*2<free.size())
+	var can=w.House.undiscovered(w,at)>=0 and s.money[at]>=15 and s.house.searched.get(at,-1)!=s.tick/w.DAY
+	ui.btn(Rect2(1194,541,123,44),"寻访 15 钱",search.bind(w),2,can,"每城每天一次",16)
+	free=free.slice(local_page*2,local_page*2+2)
 	for j in free.size():
 		var h=free[j]
 		var hero=War.HERO[h]
@@ -80,6 +88,12 @@ func draw(ui):
 		profile(ui,w)
 	else:
 		ui.txt("暂无可选人选",355,460,20,C.DIM,1)
+
+func search(w):
+	var h=w.House.search(w,at,w.s.player)
+	if h>=0:
+		selected=h
+		local_page=w.candidates(at).find(h)/2
 
 func card(ui,r,h):
 	var focus=h==selected

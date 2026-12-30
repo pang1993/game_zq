@@ -98,7 +98,7 @@ func draw(ui):
 		ui.txt("武 %d    政 %d    疲劳 %d"%[War.Careers.stat(w,u.hero,"force"),War.Careers.stat(w,u.hero,"politics"),w.s.campaign.fatigue[u.hero]],x+126,349,16,C.DIM)
 		var boost=War.Careers.affinity(u.hero,u.troop)
 		ui.txt("擅长"+TROOPS[War.Careers.APT[u.hero]]+("   战力 +%d%%"%boost if boost else ""),x+126,378,16,C.JADE)
-		ui.btn(Rect2(x+19,398,134,45),TROOPS[u.troop]+"   切换",func():u.troop=(u.troop+1)%3,2,true,"",17)
+		ui.btn(Rect2(x+19,398,134,45),TROOPS[u.troop]+"   切换",func():u.troop=(u.troop+1)%TROOPS.size(),2,true,"",17)
 		if k:
 			ui.btn(Rect2(x+179,398,44,45),"−",transfer.bind(k,-10),0,u.men>10)
 			ui.btn(Rect2(x+304,398,44,45),"+",transfer.bind(k,10),0,draft[0].men>10)
@@ -122,7 +122,7 @@ func draw(ui):
 		ui.txt(officer.name,x+90,578,19,C.PAPER)
 		ui.txt(Corps.ROLES[pos] if pos>=0 else ("太守" if w.governor(ui.chosen_site)==h else "待命"),x+90,611,16,C.GOLD)
 	ui.rule(150,672,1140)
-	ui.txt("枪盾擅守，轻骑突阵，弓手远射。临战选中一路可发动该将的将技。",150,713,17,C.DIM)
+	ui.txt("枪盾拒骑，骑破刀盾，刀盾压弓，弓射枪阵。临战选中一路可发动该将的将技。",150,713,17,C.DIM)
 	ui.label("军团战力   %d"%Corps.power(w,draft[0].hero,ui.size_order,draft),150,772,24,C.JADE)
 	var harmony=w.Story.cohesion(w.s,draft)
 	if harmony:ui.txt("将领协同  %+d%%"%harmony,638,772,19,C.JADE if harmony>0 else ui.DANGER,2)

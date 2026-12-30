@@ -117,7 +117,7 @@ func volley(sim,gate,opening):
 		arrow.visible=gate.hp>0 and t>=0 and t<1
 		if arrow.visible:
 			var start=Vector3(0,4.1,(4.4+sin(i*4.3))*(1 if i%2 else -1))
-			var end=Vector3(-direction*((5.4 if gate.ram else 2.4)+i%4),0.88,sin(i*7.6)*3.4)
+			var end=Vector3(-direction*((8.8 if gate.stone else (5.4 if gate.ram else 2.4))+i%4),0.88,sin(i*7.6)*3.4)
 			arrow.position=start.lerp(end,t)+Vector3.UP*(8*t*(1-t))
 			arrow.look_at(arrow.position+end-start+Vector3.UP*(8-16*t))
 			arrow.rotate_object_local(Vector3.UP,PI/2)

@@ -123,7 +123,9 @@ func location(u,h):
 	var at=w.s.station[h]
 	if at==S.DEAD:return "已故"
 	if at==S.EXILED:return "流放中"
-	if at==w.People.FREE:return "在野 · "+w.SITES[w.scenario.talent[h-12]][0]
+	if at==w.People.FREE and h>=20 and h not in w.s.house.found:return "行踪未明"
+	if at>=0 and not w.known(at):return "驻地未明"
+	if at==w.People.FREE:return "在野 · "+w.SITES[w.birthplace(h)][0]
 	return u.ledger.station(w,h)
 
 func flip(n):
@@ -157,8 +159,8 @@ func person(u,w):
 		u.txt(location(u,h),224,259+j*102,16,u.DIM)
 		if s.factions[h]>=0:u.txt(w.SEAL[s.factions[h]],404,226+j*102,17,u.GOLD,2)
 	u.btn(Rect2(125,740,89,48),"上页",select.bind((page-1)*5),0,page>0)
-	u.txt("%d / 4"%(page+1),277,764,18,u.DIM,1)
-	u.btn(Rect2(342,740,89,48),"下页",select.bind((page+1)*5),0,page<3)
+	u.txt("%d / %d"%[page+1,S.N/5],277,764,18,u.DIM,1)
+	u.btn(Rect2(342,740,89,48),"下页",select.bind((page+1)*5),0,page<S.N/5-1)
 	u.line(461,198,461,792)
 	var c=s.careers[hero]
 	u.portrait(w.HERO[hero].portrait,494,202,175)
@@ -171,6 +173,9 @@ func person(u,w):
 	u.btn(Rect2(921,425,179,46),"返回关系" if history else "个人履历",subpage.bind(true),2)
 	u.btn(Rect2(1112,425,198,46),"返回关系" if selecting else "拜师  25 钱",subpage.bind(false),0,selecting or (w.Careers.local(w,hero,s.player) and not s.story.teachers.has(hero) and not s.outcome))
 	if history:
+		if s.operations and s.factions[hero]!=s.player and (s.station[hero]<0 or not w.known(s.station[hero])):
+			u.txt("未取得此将的行军情报。",495,513,17,u.DIM)
+			return
 		for j in mini(5,c.history.size()-offset):u.txt(c.history[j+offset],495,513+44*j,17,u.PAPER)
 		if not c.history:u.txt("尚无个人履历",494,545,18,u.DIM)
 		pages(u,c.history.size(),5,1064,747)

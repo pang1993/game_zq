@@ -32,7 +32,7 @@ func instances(mesh,material,cap):
 func setup(root,battle,noise):
 	world=root
 	sim=battle
-	for i in 6:
+	for i in 12:
 		var marker=MeshInstance3D.new()
 		marker.mesh=PlaneMesh.new()
 		marker.mesh.size=Vector2(8.87,5.64)
@@ -51,10 +51,10 @@ func setup(root,battle,noise):
 	flare.albedo_color=Color("ffe58a")
 	var ember=BoxMesh.new()
 	ember.size=Vector3(0.035,0.035,0.221)
-	sparks=instances(ember,flare,196)
+	sparks=instances(ember,flare,300)
 	var shade=ShaderMaterial.new()
 	shade.shader=preload("res://skirmish/contact.gdshader")
-	shadows=instances(PlaneMesh.new(),shade,480)
+	shadows=instances(PlaneMesh.new(),shade,1400)
 	var brazier=Art.new()
 	for x in [-1,1]:
 		var p=Vector3(x*5.5,0,-17.65)
@@ -122,6 +122,8 @@ func flank(p,dir,r,id,t):
 		marker.visible=true
 		marker.transform=Transform3D(dir,p+dir*Vector3(0,0.046,-0.73))
 		var tint=Color("70d3ec") if r.skill==sim.CHENG else Color("ffc671")
+		if r.skill>=20:
+			tint=[Color("ff784c"),Color("82d9ff"),Color("d69aff"),Color("90ebbc")][r.hero%4]
 		if r.skill==sim.ZHOU: tint=Color("ff6639")
 		marker.material_override.set_shader_parameter("ink",tint)
 		marker.material_override.set_shader_parameter("age",t-r.called)

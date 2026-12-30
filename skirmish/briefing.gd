@@ -70,7 +70,7 @@ static func draw(u):
 		var s=sim.siege
 		u.btn(Rect2(331,620,148,46),"盾车掩护" if s.cover else "疾进攻门",u.posture.bind(true),2 if s.cover else 0,u.training or side==0,"",17)
 		u.btn(Rect2(490,620,148,46),"集中放箭" if s.focus else "常规守备",u.posture.bind(false),1 if s.focus else 0,u.training or side==1,"",17)
-		u.btn(Rect2(650,620,149,46),"冲车 −20粮" if s.ram else "强攻",u.choose_siege.bind(true),1 if s.ram else 0,(u.training or side==0) and s.cargo>=20,"",16)
+		u.btn(Rect2(650,620,149,46),"霹雳车 −20粮" if s.stone else ("冲车 −20粮" if s.ram else "强攻"),u.choose_siege.bind(true),1 if s.ram else 0,(u.training or side==0) and s.cargo>=20,"",16)
 		u.btn(Rect2(812,620,149,46),"抢修 −20粮" if s.repair else "不抢修",u.choose_siege.bind(false),2 if s.repair else 0,(u.training or side==1) and s.stock>=20,"",16)
 		u.txt("盾车减箭伤，撞门更慢",1286,631,15,C.DIM,2)
 		u.txt("集射增伤，门损 +5   /   每轮损失 %d"%s.volley,1286,656,15,C.DIM,2)
@@ -105,4 +105,5 @@ static func review(u):
 	if s.siege:
 		line=("盾车掩护" if s.siege.cover else "疾进攻门")+"    ·    "+("集中放箭" if s.siege.focus else "常规守备")
 	u.txt(factor,353,834,16,C.JADE)
+	if r.has("duel"):line="单挑 · "+War.HERO[s.generals[r.duel.winner]].name+"胜  败方士气 −%d"%r.duel.shock
 	u.txt(line,1083,834,16,C.DIM,2)

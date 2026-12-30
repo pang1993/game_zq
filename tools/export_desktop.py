@@ -99,7 +99,8 @@ def release(source, output, target, version):
     shutil.copy2(ROOT / "gorge/SOURCES.md", folder / "Map-Attribution.txt")
     (folder / "开始游戏.txt").write_text(
         f"{GAME}   V{version}\n\n完整解压后，打开 {exe.name}。无需安装 Godot。\n"
-        "标题页按 S 选择荆襄战役，按 Tab 切换自由剧本。空格暂停或继续，Esc 返回。\n"
+        "标题页按 N 入门，S 选战役，Tab 切换自由剧本，A 进演武。空格暂停或继续，Esc 返回。\n"
+        "城中按 R 寻访，Y 打开将册。陆战按 D 临阵指挥，可部署、单挑、分军。\n"
         "在大地图右上角打开军帐，可以手动保存进度。\n"
         "Linux 需要桌面环境和中文字体。\n", encoding="utf-8-sig")
     if target == "macOS":

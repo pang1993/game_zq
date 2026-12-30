@@ -3,6 +3,7 @@ extends "res://canvas.gd"
 signal resolved(result)
 signal change_field(side,field)
 const Briefing=preload("res://skirmish/briefing.gd")
+var desk=preload("res://skirmish/field_desk.gd").new()
 var planning=false
 var swap=-1
 signal dismissed
@@ -197,7 +198,13 @@ func _input(event):
 		return
 	var key=event.keycode
 	if setting(key,sounds):return
-	if planning:
+	if desk.visible:
+		if key in [KEY_ESCAPE,KEY_D]:desk.toggle(self)
+		get_viewport().set_input_as_handled()
+		return
+	if key==KEY_D and phase in ["deploy","running","paused"]:
+		desk.toggle(self)
+	elif planning:
 		match key:
 			KEY_A,KEY_ESCAPE: plan()
 			KEY_SPACE,KEY_ENTER: toggle()
@@ -246,6 +253,7 @@ func _input(event):
 func _gui_input(event):
 	if event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			pointer=event.position
 			for j in range(hits.size()-1,-1,-1):
 				if hits[j][0].has_point(event.position):
 					press(hits[j][0],sounds)
@@ -253,7 +261,7 @@ func _gui_input(event):
 					hits.clear()
 					action.call()
 					return
-		if planning: return
+		if planning or desk.visible: return
 		if event.button_index==MOUSE_BUTTON_RIGHT:
 			turning=event.pressed
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
@@ -327,10 +335,28 @@ func overlay_ground():
 			var vector=points[-2].direction_to(end)*18
 			poly([end,end-vector.rotated(0.43),end-vector.rotated(-0.43)],GOLD)
 
+# Reserve the status strip as well as the text. When a second column arrives
+# in the same lane, keep both badges tappable even at the viewport edge.
+func badge_slot(p,used):
+	var center=p.clamp(Vector2(94,219),Vector2(1346,717))
+	for dx in [0.,172.,-172.]:
+		for j in 15:
+			var dy=float((j+1)/2)*74.*(-1 if j%2 else 1)
+			var q=center+Vector2(dx,dy)
+			if q.x<94 or q.x>1346 or q.y<219 or q.y>717:continue
+			var rect=Rect2(q-Vector2(85,49),Vector2(170,73))
+			if used.any(func(t):return t.intersects(rect)):continue
+			used.append(rect)
+			return q
+	return center
+
 func badges():
 	if stage.tracking:
 		return
-	for i in 6:
+	var used=[]
+	if sim.field.duel_result and sim.clock<3.6:used.append(Rect2(481,220,478,177))
+	if sim.joined<sim.waves.size():used.append(Rect2(490,159,640,80))
+	for i in sim.ranks.size():
 		var r=sim.ranks[i]
 		var own=r.side==sim.player
 		var age=sim.clock-r.hit
@@ -350,10 +376,16 @@ func badges():
 		var screen=stage.lens.unproject_position(p+Vector3.UP*1.6)
 		var x=screen.x+(-95 if own else 115)
 		var y=screen.y-7
-		if screen.x<0 or screen.x>1440 or y<111 or y>745:
+		if i>=6 and not stage.near:
+			screen=screen.clamp(Vector2(12,171),Vector2(1428,726))
+		elif screen.x<0 or screen.x>1440 or y<111 or y>745:
 			continue
 		x=clampf(x,92,1348)
 		y=clampf(y,226 if sim.siege and phase=="deploy" else (207 if sim.gate and 290<x and x<1150 else 158),717)
+		if sim.ranks.size()>6 or sim.field.duel_result:
+			var slot=badge_slot(Vector2(x,y),used)
+			x=slot.x
+			y=slot.y
 		var rect=Rect2(x-81,y-21,162,42)
 		var chosen=own and (selected==-1 or selected==r.lane)
 		var dye=War.COLOR[sim.clash.sides[r.side]]
@@ -371,7 +403,7 @@ func badges():
 		if sim.active(r) or urgent or r.delegate:
 			box(Rect2(x-81,y-47,162,26),RED if urgent or not own else Color("286754"),GOLD)
 			txt(status,x,y-34,16,PAPER,1)
-		var wing=War.HERO[r.hero].name if r.hero>=0 and sim.clash.get("lines",[[],[]])[r.side] else Battle.WINGS[r.lane]
+		var wing=War.HERO[r.hero].name if r.hero>=0 and (i>=6 or sim.clash.get("lines",[[],[]])[r.side]) else Battle.WINGS[r.lane]
 		txt(wing+" "+Battle.TROOPS[r.troop],x-76,y-2,14,PAPER)
 		txt(("迂回" if r.hook in [1,2,3] else ("合击" if r.hook==4 else Battle.ORDERS[r.mode])),x+5,y-2,15,GOLD)
 		txt(sim.deployed(r),x+70,y-2,16,PAPER,2)
@@ -391,6 +423,7 @@ func choose_siege(engine):
 	if phase!="deploy" or (not training and engine!=(sim.player==0)):
 		return
 	var s=sim.siege
+	if engine and s.stone:s.bombard(false)
 	if s.select(not s.ram if engine else s.ram,s.repair if engine else not s.repair):
 		sim.ranks[1].position.x=-sim.ranks[1].facing.x*(14.8 if s.ram else 10.0)
 		instant=campaign.fast_result(sim)
@@ -411,7 +444,8 @@ func siege_orders():
 			attack="强攻 · 缺随军粮"
 		if own_defense and not can_fix:
 			defend="守城 · 缺粮"
-		if s.cover: attack="盾车 + 冲车" if s.ram else "盾车掩护"
+		if s.stone:attack="霹雳车 · 20 粮"
+		elif s.cover: attack="盾车 + 冲车" if s.ram else "盾车掩护"
 		if s.focus: defend="集射 + 抢修" if s.repair else "集中放箭"
 		if not s.initial_hp:
 			attack="直接接战"
@@ -423,9 +457,10 @@ func siege_orders():
 		var win=instant.winner
 		txt("快算    %s    ·    破城前攻方损失 %d    ·    %s余 %d 人"%[breach,instant.siege_loss,["攻方胜，","守方胜，"][win],instant.left[win]],615,148,19,GOLD)
 		var control="演武可切换双方军令" if training else "点击切换我方军令"
-		txt(control+"   /   冲车等 10 秒，破坏翻倍   ·   抢修 +40   ·   各耗 20 粮",615,177,16,DIM)
+		txt(control+("   /   霹雳车远攻，箭伤减半   ·   抢修 +40" if s.stone else "   /   冲车等 10 秒，破坏翻倍   ·   抢修 +40   ·   各耗 20 粮"),615,177,16,DIM)
 	elif s.hp:
 		var state="冲车组装中  %d 秒"%ceili(War.Siege.ASSEMBLY-sim.clock) if s.ram and sim.clock<War.Siege.ASSEMBLY else ("冲车撞门" if s.ram else "强攻城门")
+		if s.stone:state="霹雳车投石"
 		if s.cover: state="盾车掩护  "+state
 		var guard="集中放箭" if s.focus else "常规箭击"
 		if s.repair: guard+="  已抢修" if s.repaired else "  待抢修"
@@ -436,6 +471,7 @@ func siege_report():
 	var breach="未破城，剩余耐久 %d"%r.wall_hp if r.wall_hp else "%.1f 秒破城"%r.breached
 	var repair="守军抢修 −20 粮" if r.repaired else "守军未抢修"
 	var attack="直接接战" if not sim.siege.initial_hp else ("冲车 −20 粮" if r.ram else "强攻")
+	if r.get("stone",false):attack="霹雳车 −20 粮"
 	txt("城防 %d 级    ·    %s    ·    %s"%[sim.siege.level,attack,repair],720,444,20,GOLD,1)
 	txt("%s    /    破城前攻军损失 %d 人（已计入总损失）"%[breach,r.siege_loss],720,492,18,PAPER,1)
 	var retreat=campaign.shelter(sim.clash.sides[1-r.winner],War.Siege.SITE)
@@ -511,7 +547,7 @@ func controls():
 	elif phase=="deploy" and Rect2(1272,770,144,51).has_point(pointer):
 		hint="按当前布阵和军令完整推演，含援军与自主指挥"
 	elif stage.tracking:
-		hint="%s · %s    G 远近    Z 细看    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]]]
+		hint="%s · %s    G 远近    Z 细看    H 隐藏界面"%[captain(sim.player),stage.legion.riders[sim.player].WEAPONS[sim.clash.heroes[sim.player]%20]]
 	elif stage.near:
 		hint="选择一路跟随，滚轮缩放，右键旋转，H 隐藏界面。"
 	if sim.gate and Rect2(674,839,217,43).has_point(pointer) and phase!="deploy":
@@ -633,7 +669,9 @@ func _draw():
 		gate_status()
 	else:
 		txt("%s   ·   %s   %02d 秒"%[KIND[sim.clash.kind],state,ceili(sim.clock if phase=="report" else Battle.LIMIT-sim.clock)],720,80,16,GOLD,1)
-	if planning:
+	if desk.visible:
+		desk.draw(self)
+	elif planning:
 		Briefing.draw(self)
 	elif phase=="report":
 		report()
@@ -658,5 +696,10 @@ func _draw():
 				var choice="原阵增援" if sim.reserve_lane<0 else "六成援"+Battle.WINGS[sim.reserve_lane]
 				btn(Rect2(952,y-18,174,37),choice+"   B",reserves,2,true,"切换后续援军的主援方向",16)
 		controls()
+		if campaign and campaign.s.campaign.get("guided",false) and campaign.s.campaign.tutorial and not campaign.s.campaign.battles[campaign.s.player]:
+			box(Rect2(345,662,750,44),Color(INK,.95),GOLD)
+			txt("首战    点开战后选择一路，突击克齐射，坚守克突击，齐射克坚守。" if phase=="deploy" else "点中军后按将技。士气低时击鼓，也可暂停后分路下令。",720,684,18,GOLD,1)
 		if sim.siege:
 			siege_orders()
+		btn(Rect2(1212,207 if sim.siege and phase=="deploy" else 121,206,46),"临阵指挥   D",desk.toggle.bind(self),2,true,"",17)
+		desk.duel_scene(self)

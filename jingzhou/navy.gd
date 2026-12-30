@@ -277,6 +277,7 @@ static func apply(w,r):
 	var data=w.pending
 	var s=w.s
 	var rows=consequences(data,r)
+	w.Operations.Book.naval(s,data,r,rows)
 	w.pending={}
 	s.navy.sortie=[]
 	for side in 2:

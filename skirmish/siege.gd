@@ -11,6 +11,7 @@ var maximum
 var hp
 var initial_hp
 var ram=false
+var stone=false
 var repair=false
 var repaired=false
 var impact=-100.0
@@ -36,10 +37,17 @@ func _init(data):
 func select(engine,patch):
 	if impact>=0 or (not initial_hp and (engine or patch)) or (engine and cargo<RAM_COST) or (patch and stock<REPAIR_COST):
 		return false
+	if engine:stone=false
 	ram=engine
 	repair=patch
 	hp=initial_hp
 	breached=-1.0 if hp else 0.0
+	return posture(cover,focus)
+
+func bombard(enabled):
+	if impact>=0 or not initial_hp or (enabled and cargo<RAM_COST):return false
+	stone=enabled
+	if enabled:ram=false
 	return posture(cover,focus)
 
 func posture(shields,concentrate):
@@ -49,6 +57,9 @@ func posture(shields,concentrate):
 	focus=concentrate
 	volley=maxi(1,ceili(base_volley*(0.60 if cover else 1.0)*(1.50 if focus else 1.0)))
 	next_hit=4+(ASSEMBLY if ram else 0)+(5 if cover else 0)
+	if stone:
+		volley=ceili(volley*.5)
+		next_hit=8+(5 if cover else 0)
 	return true
 
 func approach(clock):
@@ -57,11 +68,11 @@ func approach(clock):
 # Resolve one volley before each impact. A wiped-out assault cannot breach.
 func hit(men):
 	impact=float(next_hit)
-	next_hit+=3 if cover else 2
+	next_hit+=(5 if stone else 2)+int(cover)
 	casualties+=mini(volley,men)
 	if men<=volley:
 		return
-	hp=maxi(0,hp-(40 if ram else 20)-(5 if focus else 0))
+	hp=maxi(0,hp-(32 if stone else (40 if ram else 20))-(5 if focus else 0))
 	if hp==0:
 		breached=impact
 	elif repair and not repaired and initial_hp-hp>=PATCH:
@@ -77,6 +88,7 @@ func record(result):
 	result.cover=cover
 	result.focus=focus
 	result.ram=ram
+	result.stone=stone
 	result.repaired=repaired
 	result.breached=breached
 	result.wall_hp=hp
@@ -86,8 +98,8 @@ func record(result):
 func advance(sim):
 	var line=sim.ranks[1]
 	var fraction=approach(sim.clock)
-	line.position.x=-line.facing.x*lerpf(14.8 if ram else 10.0,5.1 if ram else 2.4,fraction)
-	line.speed=(2.425 if ram else 1.9) if fraction>0 and fraction<1 else 0.0
+	line.position.x=-line.facing.x*(9.5 if stone else lerpf(14.8 if ram else 10.0,5.1 if ram else 2.4,fraction))
+	line.speed=(2.425 if ram else 1.9) if not stone and fraction>0 and fraction<1 else 0.0
 	if sim.clock<next_hit:
 		return
 	var before=casualties

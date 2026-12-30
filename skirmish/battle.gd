@@ -1,6 +1,8 @@
 extends RefCounted
 
 # Formation coordinates are the front rank's midpoint on the XZ plane.
+const Field=preload("res://skirmish/field_orders.gd")
+var field=Field.new()
 const Pass=preload("res://skirmish/pass.gd")
 var gate
 const Maneuvers=preload("res://skirmish/maneuvers.gd")
@@ -33,13 +35,13 @@ var officer_ready={}
 const ARCHER=0
 const GUARD=1
 const HORSE=2
-const TROOPS=["弓手","枪盾","轻骑"]
+const TROOPS=["弓手","枪盾","轻骑","刀盾"]
 const GUAN=0
 const ZHANG=2
 const ZHAO=3
 const ZHOU=4
 const CHENG=6
-const RALLY=20
+const RALLY=-2
 # The data after the cooldown is morale, attack multiplier, damage taken,
 # duration and whether nearby friendly wings receive the morale boost.
 const SKILLS={
@@ -58,6 +60,46 @@ const SKILLS={
 	17:["长驱","士气 +15，持续五秒强攻",19.,15,1.3,1.,5.,false],
 	18:["奇策","全军士气 +8，本阵伤害 +40%",20.,8,1.4,1.,4.,true],
 	19:["破围","本阵士气 +25，伤害 +25%",19.,25,1.25,1.,4.,false],
+	20:["八阵奇谋","全军士气 +17，本阵攻 +25% 减伤 0% · 4.7 秒",20.0,17,1.25,1,4.7,true],
+	21:["百步穿杨","士气 +13，本阵攻 +53% 减伤 0% · 4.7 秒",18.0,13,1.53,1,4.7,false],
+	22:["西凉铁骑","士气 +12，本阵攻 +35% 减伤 13% · 4.6 秒",18.0,12,1.35,0.87,4.6,false],
+	23:["识阵","全军士气 +17，本阵攻 +23% 减伤 0% · 4.5 秒",19.0,17,1.23,1,4.5,true],
+	24:["险计","全军士气 +17，本阵攻 +23% 减伤 0% · 4.4 秒",16.0,17,1.23,1,4.4,true],
+	25:["潜骑","士气 +13，本阵攻 +35% 减伤 13% · 4.6 秒",18.0,13,1.35,0.87,4.6,false],
+	26:["机巧连弩","士气 +17，本阵攻 +0% 减伤 41% · 4.6 秒",21.0,17,1,0.59,4.6,false],
+	27:["护旗","士气 +13，本阵攻 +0% 减伤 41% · 4.6 秒",17.0,13,1,0.59,4.6,false],
+	28:["久战","士气 +14，本阵攻 +0% 减伤 42% · 4.7 秒",21.0,14,1,0.58,4.7,false],
+	29:["据险","全军士气 +16，本阵攻 +21% 减伤 0% · 4.2 秒",20.0,16,1.21,1,4.2,true],
+	30:["从容说军","全军士气 +16，本阵攻 +21% 减伤 0% · 4.1 秒",20.0,16,1.21,1,4.1,true],
+	31:["怀柔","全军士气 +16，本阵攻 +22% 减伤 0% · 4.2 秒",17.0,16,1.22,1,4.2,true],
+	32:["江东先锋","士气 +15，本阵攻 +53% 减伤 0% · 4.6 秒",16.0,15,1.53,1,4.6,false],
+	33:["联营济师","全军士气 +17，本阵攻 +24% 减伤 0% · 4.6 秒",19.0,17,1.24,1,4.6,true],
+	34:["白衣潜渡","士气 +16，本阵攻 +0% 减伤 46% · 4.8 秒",17.0,16,1,0.54,4.8,false],
+	35:["双戟疾驰","士气 +13，本阵攻 +35% 减伤 13% · 4.7 秒",19.0,13,1.35,0.87,4.7,false],
+	36:["陷锋","士气 +13，本阵攻 +50% 减伤 0% · 4.6 秒",21.0,13,1.5,1,4.6,false],
+	37:["舍身护卫","士气 +12，本阵攻 +0% 减伤 45% · 4.8 秒",20.0,12,1,0.55,4.8,false],
+	38:["定策安军","全军士气 +17，本阵攻 +24% 减伤 0% · 4.3 秒",21.0,17,1.24,1,4.3,true],
+	39:["江上劲弩","士气 +14，本阵攻 +47% 减伤 0% · 4.6 秒",18.0,14,1.47,1,4.6,false],
+	40:["疑城","士气 +14，本阵攻 +0% 减伤 45% · 4.8 秒",20.0,14,1,0.55,4.8,false],
+	41:["雪中短兵","士气 +13，本阵攻 +49% 减伤 0% · 4.7 秒",18.0,13,1.49,1,4.7,false],
+	42:["逍遥津威震","士气 +15，本阵攻 +35% 减伤 13% · 4.8 秒",19.0,15,1.35,0.87,4.8,false],
+	43:["虎卫","士气 +11，本阵攻 +0% 减伤 43% · 4.7 秒",19.0,11,1,0.57,4.7,false],
+	44:["料敌","全军士气 +17，本阵攻 +23% 减伤 0% · 4.4 秒",20.0,17,1.23,1,4.4,true],
+	45:["王佐","全军士气 +17，本阵攻 +25% 减伤 0% · 4.4 秒",17.0,17,1.25,1,4.4,true],
+	46:["深垒","士气 +17，本阵攻 +0% 减伤 47% · 4.9 秒",19.0,17,1,0.53,4.9,false],
+	47:["疾行破军","士气 +14，本阵攻 +35% 减伤 13% · 4.6 秒",16.0,14,1.35,0.87,4.6,false],
+	48:["巧变","士气 +14，本阵攻 +35% 减伤 13% · 4.8 秒",21.0,14,1.35,0.87,4.8,false],
+	49:["严整","士气 +14，本阵攻 +0% 减伤 45% · 4.8 秒",21.0,14,1,0.55,4.8,false],
+	50:["突围救主","士气 +13，本阵攻 +48% 减伤 0% · 4.6 秒",19.0,13,1.48,1,4.6,false],
+	51:["白马决死","士气 +13，本阵攻 +52% 减伤 0% · 4.7 秒",20.0,13,1.52,1,4.7,false],
+	52:["反间奇策","全军士气 +17，本阵攻 +24% 减伤 0% · 4.6 秒",20.0,17,1.24,1,4.6,true],
+	53:["飞将无前","士气 +10，本阵攻 +35% 减伤 13% · 4.5 秒",19.0,10,1.35,0.87,4.5,false],
+	54:["孤城奇谋","全军士气 +16，本阵攻 +22% 减伤 0% · 4.6 秒",18.0,16,1.22,1,4.6,true],
+	55:["关前搦战","士气 +11，本阵攻 +52% 减伤 0% · 4.5 秒",21.0,11,1.52,1,4.5,false],
+	56:["伏弩","士气 +14，本阵攻 +0% 减伤 46% · 4.8 秒",16.0,14,1,0.54,4.8,false],
+	57:["老将持城","士气 +14，本阵攻 +0% 减伤 45% · 4.8 秒",21.0,14,1,0.55,4.8,false],
+	58:["荆襄士望","全军士气 +16，本阵攻 +22% 减伤 0% · 4.5 秒",16.0,16,1.22,1,4.5,true],
+	59:["横锁江流","士气 +13，本阵攻 +0% 减伤 41% · 4.6 秒",17.0,13,1,0.59,4.6,false],
 	GUAN:["青龙破阵","蓄力后突击，破齐射，避开坚守",17.0],
 	CHENG:["铁壁坚守","锁定坚守 3.5 秒，反制突阵，惧齐射",18.0],
 	ZHANG:["怒喝震军","震慑近敌，削减士气并延迟攻击",16.0],
@@ -78,7 +120,7 @@ var special_log=[]
 # Fixed armies and power isolate the effects of ground, doors and formation.
 static func exercise(side,field):
 	var data={"exercise":field,"player":side,"kind":[3,1,0][field],"at":[5,4,8][field],
-		"title":["江汉平原","南津关","当阳城下"][field]+" · 三将演武",
+		"contest":[78,91],"title":["江汉平原","南津关","当阳城下"][field]+" · 三将演武",
 		"men":[290,230],"power":[342,311],"heroes":[4,10],"sides":[1,2],
 		"lines":[[{"hero":6,"men":80,"troop":0,"morale":100},{"hero":4,"men":120,"troop":1,"morale":100},
 			{"hero":5,"men":90,"troop":2,"morale":100}],[]],
@@ -117,17 +159,18 @@ func log_action(r,message):
 	events.append({"time":clock,"text":text,"side":r.side})
 	special_log.append("%02d秒  %s"%[floori(clock),text])
 
-func blocked(side,choice):
+func blocked(side,choice,column=null):
 	if siege and siege.hp:
 		return "破城后可用"
-	var id=skill(side,choice)
+	var id=column.hero if column!=null else skill(side,choice)
 	if id==-1 or result:
 		return "无主将"
-	var r=ranks[side*3+focus_lane(side,choice)]
+	var r=column if column!=null else ranks[side*3+focus_lane(side,choice)]
 	if r.routed:
 		return "已经溃退"
-	if clock<ready_at(side,choice):
-		return "冷却 %d 秒"%ceili(ready_at(side,choice)-clock)
+	var ready=officer_ready.get(r.hero,0.) if column!=null else ready_at(side,choice)
+	if clock<ready:
+		return "冷却 %d 秒"%ceili(ready-clock)
 	var target=pick_target(r)
 	if target<0:
 		return "无目标"
@@ -135,12 +178,12 @@ func blocked(side,choice):
 		return "需近敌"
 	return ""
 
-func cast(side,choice):
-	if not blocked(side,choice).is_empty():
+func cast(side,choice,column=null):
+	if not blocked(side,choice,column).is_empty():
 		return false
-	var id=skill(side,choice)
+	var id=column.hero if column!=null else skill(side,choice)
 	var lane=focus_lane(side,choice)
-	var r=ranks[side*3+lane]
+	var r=column if column!=null else ranks[side*3+lane]
 	last_cast[side]=clock
 	led[side]=lane
 	if r.hero==generals[side]:
@@ -182,6 +225,9 @@ func observe():
 	if clock<next_read or generals[side]==-1:
 		return
 	next_read=clock+0.35
+	for idx in range(6,ranks.size()):
+		var wing=ranks[idx]
+		if wing.side==side and wing.morale<68 and cast(side,wing.lane,wing):return
 	var best=-1
 	var priority=0.0
 	for lane in [1,0,2]:
@@ -281,7 +327,7 @@ func _init(data):
 				h=row.hero
 				count=row.men
 				morale=row.morale
-				stance=[VOLLEY,CHARGE if side==player else BRACE,CHARGE][troop]
+				stance=[VOLLEY,CHARGE if side==player else BRACE,CHARGE,CHARGE][troop]
 			ranks.append({"side":side,"lane":lane,"troop":troop,"hero":h,
 				"hook":0,"delegate":false,"shaken":0.0,"skill":-1,"called":-100.0,"until":0.0,"recover":0.0,
 				"shock":-100.0,"burn":-100.0,"impact":-100.0,"start":count,"men":count,
@@ -296,6 +342,8 @@ func _init(data):
 func formation(index):
 	if clock or result or index not in [0,1,2]:
 		return false
+	for r in ranks:
+		if r.side==player:r.erase("concealed")
 	tactics.forms[player]=index
 	tactics.arrange(self,player)
 	return true
@@ -336,11 +384,16 @@ func predict():
 		return {}
 	var copy=get_script().new(clash)
 	copy.ranks=ranks.duplicate(true)
+	copy.waves=waves
 	copy.reserve_lane=reserve_lane
+	copy.field.detached=field.detached
+	copy.field.duel=field.duel
+	copy.field.landing=field.landing
 	copy.tactics.forms=tactics.forms.duplicate()
 	copy.tactics.pursue=tactics.pursue.duplicate()
 	if siege:
 		copy.siege.select(siege.ram,siege.repair)
+		if siege.stone:copy.siege.bombard(true)
 		copy.siege.posture(siege.cover,siege.focus)
 	copy.advance(LIMIT)
 	return copy.result
@@ -382,6 +435,9 @@ func order(lane,mode):
 	for r in ranks:
 		if r.side==player and not r.routed and lane in [-1,r.lane] and not locked(r):
 			r.mode=mode
+			r.erase("waypoint")
+			r.erase("aim")
+			r.erase("guard_dir")
 			r.delegate=false
 			r.hook=0
 
@@ -399,20 +455,23 @@ func pick_target(r):
 		return (1-r.side)*3+1
 	var best=-1
 	var cost=INF
-	for id in 6:
+	for id in ranks.size():
 		var enemy=ranks[id]
 		if enemy.side==r.side or enemy.routed:
 			continue
 		var d=r.position.distance_squared_to(enemy.position)
 		if enemy.lane==r.lane:
-			return id
+			if ranks.size()==6 and not r.has("aim"):return id
+			d*=.78
+		if r.get("aim",-1)==id:return id
 		if d<cost:
 			best=id
 			cost=d
 	return best
 
 func think():
-	if clock<(siege.breached if siege else 0.0)+6.0+ai_turn*6.5:
+	var level=clash.get("ai_level",1)
+	if clock<(siege.breached if siege else 0.0)+[8.,6.,4.][level]+ai_turn*[8.,6.5,5.][level]:
 		return
 	ai_turn+=1
 	for r in ranks:
@@ -427,6 +486,12 @@ func think():
 		var far=foe.position.distance_to(r.position)>4
 		if active(foe) and foe.skill==CHENG:
 			r.mode=VOLLEY
+		elif level==2 and not (gate and gate.hp):
+			# Respond to the last visible order, with a full five seconds
+			# between decisions so a player can bait the counter.
+			if foe.mode==CHARGE:r.mode=VOLLEY if r.troop==ARCHER and r.position.distance_to(foe.position)>9 else BRACE
+			elif foe.mode==BRACE:r.mode=VOLLEY
+			else:r.mode=CHARGE
 		elif far and (foe.mode!=CHARGE or ai_turn%2==0):
 			r.mode=CHARGE
 		elif (ai_turn+r.lane)%3==0:
@@ -437,6 +502,7 @@ func think():
 func strike(r,target,distance):
 	var foe=ranks[target]
 	var ratio=float(clash.power[r.side])/clash.men[r.side]
+	if r.has("ratio"):ratio=r.ratio
 	var damage=pow(deployed(r),0.88)*0.135*ratio
 	if active(r) and SKILLS[r.skill].size()>3:damage*=SKILLS[r.skill][4]
 	if r.side==player and clock<drum_until:
@@ -445,6 +511,7 @@ func strike(r,target,distance):
 		damage*=1.48
 	elif foe.mode==(r.mode+1)%3:
 		damage*=0.68
+	damage*=Field.factor(self,r,foe)
 	damage=tactics.modify(self,r,foe,damage)
 	r.swing=clock
 	if r.mode==VOLLEY:
@@ -453,13 +520,13 @@ func strike(r,target,distance):
 			damage*=2.15
 			r.until=clock
 			r.impact=clock
-		damage*=[1.24,0.83,0.88][r.troop]
+		damage*=[1.24,0.83,0.88,.72][r.troop]
 		var flight=clampf(distance/20,0.44,1.25)
 		shots.append({"start":r.position,"end":foe.position,"target":target,
 			"fire":fire,"from":clock,"to":clock+flight,"damage":damage*(0.55 if distance<3.5 else 0.84)})
 		r.ready=clock+(2.08 if r.troop==ARCHER else 2.45)
 	else:
-		damage*=[0.82,1.0,1.14][r.troop]
+		damage*=[0.82,1.0,1.14,1.08][r.troop]
 		if r.troop==GUARD and r.mode==BRACE and foe.troop==HORSE:
 			damage*=1.32
 		if gate and gate.hp and r.lane==1:
@@ -480,6 +547,7 @@ func hurt(r,amount,melee=false):
 		amount*=0.74
 	elif active(r) and SKILLS[r.skill].size()>3:
 		amount*=SKILLS[r.skill][5]
+	if r.troop==3 and not melee:amount*=.72
 	if r.troop==GUARD and r.mode==BRACE and melee:
 		amount*=0.79
 	r.hit=clock
@@ -496,6 +564,8 @@ func march(r):
 	r.speed=0
 	if r.routed:
 		return
+	if r.get("concealed",false) and tactics.ground(r)!=Maneuvers.WOOD:r.concealed=false
+	if field.move(self,r):return
 	if tactics.detour(self,r):
 		return
 	var target=pick_target(r)
@@ -518,10 +588,12 @@ func march(r):
 		return
 	var delta=foe.position-r.position
 	var d=delta.length()
-	if d>0.1:
+	if r.mode==BRACE and r.has("guard_dir"):
+		r.facing=r.guard_dir
+	elif d>0.1:
 		r.facing=r.facing.slerp(delta/d,0.21).normalized()
 	var limit=2.18
-	var speed=[3.23,3.55,4.82][r.troop]
+	var speed=[3.23,3.55,4.82,3.9][r.troop]
 	if active(r) and r.skill in [GUAN,ZHAO]:
 		if clock<r.ready:
 			return
@@ -544,8 +616,12 @@ func march(r):
 
 func reinforce(wave):
 	var side=wave.side
+	if field.detached and not gate and not siege and wave.has("hero") and ranks.size()<12:
+		for r in ranks:
+			if r.side==side and not r.has("ratio"):r.ratio=float(clash.power[side])/clash.men[side]
 	clash.men[side]+=wave.men
 	clash.power[side]+=wave.power
+	if field.join(self,wave):return
 	var wing=roundi(wave.men*0.3)
 	for lane in 3:
 		var r=ranks[side*3+lane]
@@ -580,6 +656,7 @@ func reinforce(wave):
 func step():
 	if result:
 		return
+	if clock==0:field.opening(self)
 	clock=snappedf(clock+STEP,STEP)
 	while joined<waves.size() and clock>=waves[joined].time:
 		reinforce(waves[joined])
@@ -596,6 +673,7 @@ func step():
 	# Alternate initiative for orders that land during the same step.
 	for i in 6:
 		march(ranks[(i+3*(roundi(clock/STEP)%2))%6])
+	for j in range(6,ranks.size()):march(ranks[j])
 	if gate:
 		for r in ranks:
 			gate.reinforce(r,clock)
@@ -617,6 +695,7 @@ func finish(winner,reason):
 		"forms":tactics.forms.duplicate(),"flanks":tactics.flanks.duplicate(),"rear":tactics.rear.duplicate(),
 		"chased":tactics.chased.duplicate(),"orders":tactics.directed.duplicate(),"first_break":first_break,
 		"lanes":ranks.map(func(r):return r.start-r.men)}
+	if field.duel_result:result.duel=field.duel_result.duplicate()
 	if waves:
 		result.joined=joined
 		result.elapsed=clock
@@ -630,6 +709,7 @@ func finish(winner,reason):
 		result.elapsed=clock
 		if clock==0:
 			result.ram=false
+			result.stone=false
 	if gate:
 		result.gate_hp=gate.hp
 		result.breached=gate.breached

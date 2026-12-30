@@ -64,7 +64,8 @@ func results(u):
 		var info=""
 		var order=-1
 		if i==War.People.FREE:
-			i=w.scenario.talent[h-War.People.RETAINERS]
+			if h>=20 and h not in w.s.house.found:continue
+			i=w.birthplace(h)
 			info="在野 · "+u.SITES[i][0]
 		elif i==War.Careers.CAPTIVE:
 			i=w.s.careers[h].jail

@@ -6,7 +6,9 @@ const Art=preload("res://skirmish/armour.gd")
 const Rider=preload("res://skirmish/rider.gd")
 const BRASS=Color("d9ad5b")
 const FILES=8
-const CAP=72
+const CAP=108
+var palette
+var materials=[]
 var world
 var sim
 var groups=[]
@@ -67,6 +69,7 @@ func batch(mesh,material,cap):
 
 func setup(stage,battle,noise,pixels):
 	world=stage
+	palette=pixels
 	sim=battle
 	effects.setup(stage,sim,noise)
 	var arrow=Geo.new()
@@ -77,19 +80,20 @@ func setup(stage,battle,noise,pixels):
 	material.vertex_color_use_as_albedo=true
 	material.vertex_color_is_srgb=true
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
-	arrows=batch(arrow.mesh(),material,144)
+	arrows=batch(arrow.mesh(),material,320)
 	for team in 2:
 		var faction=sim.clash.sides[team]
 		var dye=War.COLOR[faction].lightened(0.064)
 		var kits=[]
 		for kit in 5:
 			kits.append(pixels.material(kit,faction))
+		materials.append(kits)
 		fallen.append(batch(pixels.quad,kits[1],26))
 		casualties.append([])
 		for lane in 3:
 			var line=[]
 			for kit in 5:
-				line.append(batch(pixels.quad,kits[kit],20 if kit>=3 else CAP))
+				line.append(batch(pixels.quad,kits[kit],42 if kit>=3 else CAP))
 			groups.append(line)
 			previous.append([])
 			fleeing.append(batch(pixels.quad,kits[1],8))
@@ -123,12 +127,30 @@ func exchange(a,b):
 	if deputy: deputies[second]=deputy
 	else: deputies.erase(second)
 
+func add_column(id):
+	var r=sim.ranks[id]
+	var faction=sim.clash.sides[r.side]
+	var kits=materials[r.side]
+	var line=[]
+	for kit in 5:line.append(batch(palette.quad,kits[kit],42 if kit>=3 else CAP))
+	groups.append(line)
+	counts.append(0)
+	previous.append([])
+	rout_time.append(-1.)
+	fleeing.append(batch(palette.quad,kits[1],8))
+	flags.append(banner(world,Vector3.ZERO,War.COLOR[faction],.85))
+	var rider=Rider.new()
+	world.add_child(rider)
+	rider.setup(r.hero,faction,r.side==sim.player,palette)
+	deputies[id]=rider
+
 func update():
 	var t=sim.clock+sim.carry
 	if sim.result:
 		t=sim.clock
 	effects.begin(t)
-	for id in 6:
+	while groups.size()<sim.ranks.size():add_column(groups.size())
+	for id in sim.ranks.size():
 		place(id,t)
 	for team in 2:
 		mount(team,t)
@@ -142,6 +164,7 @@ func update():
 		var h=1.2+delta.length()*0.17
 		var pos=shot.start.lerp(shot.end,f)
 		for i in 21:
+			if count>=arrows.instance_count:break
 			var spread=Vector3(sin(i*33.8)*1.44,0.25*cos(i*3.5),cos(19.3*i)*2.9)
 			var trajectory=h+0.545*sin(i*7.8)
 			var p=Vector3(pos.x,1.55*(1-f)+0.63*f+4*trajectory*f*(1-f),pos.y)+spread
@@ -227,14 +250,15 @@ func place(id,t):
 	var r=sim.ranks[id]
 	var group=groups[id]
 	var mounted=r.troop==sim.HORSE
-	var files=5 if mounted else FILES
+	var massed=r.start>=140 and not sim.gate
+	var files=(7 if mounted else 11) if massed else (5 if mounted else FILES)
 	var spacing=2.58 if mounted else 0.905
 	if sim.gate and sim.gate.hp:
 		files=4 if mounted else 6
 	elif sim.tactics.ground(r)==sim.Maneuvers.NARROW:
 		files=4 if mounted else 6
 	var form=sim.tactics.forms[r.side]
-	var full=mini(r.start,clampi(ceili(r.start*0.8),12,20 if mounted else CAP))
+	var full=mini(r.start,clampi(ceili(r.start*0.8),12,(42 if mounted else CAP) if massed else (20 if mounted else 72)))
 	var count=0 if r.routed else ceili(float(full)*r.men/maxi(1,r.start))
 	var deployed=count
 	var surge=0.0
@@ -304,6 +328,7 @@ func place(id,t):
 		var basis=dir*Basis(Vector3.UP,angle)
 		var tr=Transform3D(basis.scaled(Vector3.ONE*(0.946+0.108*seed)),p+dir*local)
 		var kit=2 if ranged else (1 if row==0 and file%2==1 else 0)
+		if r.troop==3 and not ranged:kit=1
 		if mounted:
 			kit=4 if ranged else 3
 		var slot=visible_counts[kit]

@@ -69,5 +69,7 @@ func run():
 	await key(KEY_L)
 	await click(830,126)
 	check(panel.source==1 and board.war.s.grain[1]==24 and board.war.s.plans[1].cart>0,"three trips on time")
+	board.queue_free()
+	await process_frame
 	print("Plans UI ",count," failed ",errors)
 	quit(errors)

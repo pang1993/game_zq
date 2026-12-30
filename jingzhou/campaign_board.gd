@@ -186,6 +186,13 @@ static func mission(s):
 	if c.peak[f]<ceili(s.owners.size()*.5):return "立足  ·  控制 %d 处据点"%ceili(s.owners.size()*.5)
 	return "统一  ·  占领全境并肃清在途敌军"
 
+func drill(u):
+	var w=u.war
+	var s=w.s
+	var base=w.scenario.home[s.player]
+	if s.owners[base]==s.player and w.recruit(base,s.player):
+		u.notice(w.SITES[base][0]+"征兵完成，可试拟首令")
+
 func guide_order(u):
 	var side=u.war.s.player
 	u.panel=""
@@ -222,7 +229,15 @@ func objectives(u):
 		u.txt("达成" if done[i] else "第 %d 步"%(i+1),202,y,18,u.JADE if done[i] else u.GOLD)
 		u.txt(steps[i],313,y,18,u.PAPER)
 	u.rule(199,612,1040)
-	u.txt("开局建议    "+u.guide(f)+"。   空格控制时间，右键返回，点军帐保存。",203,660,18,u.GOLD)
+	var base=u.war.scenario.home[f]
+	if c.get("guided",false) and not c.battles[f] and c.tutorial:
+		if not c.get("mustered",false) and s.owners[base]==f and not u.war.recruit_reason(base):
+			var terms=u.war.levy(base)
+			u.btn(Rect2(202,632,385,52),"%s征兵 %d   钱 %d  粮 %d"%[War.SITES[base][0],terms[0],terms[1],terms[2]],drill.bind(u),2)
+			u.txt("先补充驻军，消耗人口与民心。也可以直接试拟首令。",612,659,17,u.GOLD)
+		else:
+			u.txt("军令已发，返回战局继续行军。遇敌时点开战，选一路下令。" if c.orders[f] else "兵力已备。点试拟首令，核对兵粮后出征，留兵防守本城。",203,660,19,u.JADE)
+	else:u.txt("开局建议    "+u.guide(f)+"。   空格控制时间，右键返回，点军帐保存。",203,660,18,u.GOLD)
 	u.btn(Rect2(202,722,340,54),"关闭地图引导" if c.tutorial else "打开地图引导",func():c.tutorial=not c.tutorial)
 	if not c.orders[f] and not s.outcome and s.owners[u.war.scenario.home[f]]==f and u.war.officers(u.war.scenario.home[f]) and u.war.capacity(u.war.scenario.home[f])>0:
 		u.btn(Rect2(555,722,305,54),"试拟首令  ·  "+War.SITES[u.war.scenario.first[f]][0],guide_order.bind(u),1)

@@ -89,14 +89,23 @@ func _input(event):
 		if event.pressed:fingers[event.index]=event.position
 		else:fingers.erase(event.index)
 	elif event is InputEventScreenDrag and event.index in fingers:
-		if fingers.size()==2 and panel in ["","target","tour"]:
+		if fingers.size()==2 and panel in ["","target","tour","battle"]:
 			var other=fingers.values()[1 if fingers.keys()[0]==event.index else 0]
 			var old_span=other.distance_to(fingers[event.index])
 			var span=other.distance_to(event.position)
 			if minf(old_span,span)>12.0:
-				dragging=0
-				following=-1
-				view.zoom(clampf(old_span/span,.7,1.4),(other+event.position)*.5)
+				var factor=clampf(old_span/span,.7,1.4)
+				if panel!="battle":
+					dragging=0
+					following=-1
+					view.zoom(factor,(other+event.position)*.5)
+				elif combat and combat.phase in ["deploy","running","paused"]:
+					if combat.stage.has_method("zoom"):
+						if not combat.desk.visible and not combat.planning:
+							combat.stage.zoom(factor)
+							combat.dirty=true
+					elif absf(span-old_span)>2:
+						combat.stage.near=span>old_span
 		fingers[event.index]=event.position
 	super(event)
 

@@ -2,6 +2,7 @@ extends RefCounted
 
 # Operations use the ordinary map, officers, granaries and marching clock.
 # A chapter scores once. The same world can then be played to unification.
+const Book=preload("res://jingzhou/debrief.gd")
 const Council=preload("res://jingzhou/war_council.gd")
 const TITLES=["襄樊攻防","汉水争渡","江陵争夺"]
 const DAYS=[10,12,14]
@@ -34,7 +35,7 @@ const HOLD=240
 static func start(w,chapter):
 	var s=w.s
 	if w.count_sites!=22 or s.serial or w.pending or not s.navy or not s.diplomacy.enabled or s.tick!=80 or s.operations or chapter not in [0,1,2]:return false
-	s.operations={"chapter":chapter,"stage":[0,0,0],"steady":[0,0,0],"hold":[0,0,0],"result":0,"ended":0,
+	s.operations={"book":Book.initial(),"chapter":chapter,"stage":[0,0,0],"steady":[0,0,0],"hold":[0,0,0],"result":0,"ended":0,
 		"orders":[],"reports":[],"cool":[0,0,0],"last":[0,0,0],"rest":[0,0,0],"spent":[0,0,0]}
 	s.campaign.tutorial=false
 	match chapter:
@@ -66,6 +67,7 @@ static func start(w,chapter):
 			s.grain[6]=190
 			s.grain[9]=75
 	for side in 3:s.campaign.peak[side]=s.owners.count(side)
+	Book.sample(s)
 	report(w,TITLES[chapter]+"开战，守住两处要地一日。")
 	return true
 
@@ -138,7 +140,7 @@ static func quote(w,side,kind,at):
 	if kind==TRAP and s.owners[at]!=side:q.reason="限己方据点"
 	elif kind!=TRAP and s.owners[at]==side:q.reason="请选择他方据点"
 	elif kind not in [TRAP,SCOUT] and not w.hostile(side,s.owners[at]):q.reason="盟约生效中"
-	elif find(w,kind,at):q.reason="计策已在执行"
+	elif find(w,kind,at,side if kind==SCOUT else -1):q.reason="计策已在执行"
 	elif op.cool[side]>s.tick:q.reason="%.1f 时后可再行计"%((op.cool[side]-s.tick)/10.)
 	if q.reason:return q
 	var sites=w.routes.links[at]
@@ -160,6 +162,7 @@ static func issue(w,side,kind,at):
 	var op=s.operations
 	var o={"kind":kind,"side":side,"base":q.base,"at":at,"enemy":s.owners[at],"until":s.tick+SPAN[kind]}
 	op.orders.append(o)
+	if kind==SCOUT and side==s.player:Book.observe(s,at)
 	op.cool[side]=s.tick+30
 	if not op.result:op.spent[side]+=PRICE[kind]
 	s.grain[q.base]-=PRICE[kind]
@@ -188,6 +191,7 @@ static func pressure(w,o):
 	if s.unfed[i]:rate+=12
 	var loss=mini(s.men[i]-1,ceili(s.men[i]*rate*.01))
 	s.men[i]-=loss
+	if not s.operations.result:s.operations.book.attrition[o.enemy]+=loss
 	if s.player in [o.side,o.enemy]:
 		report(w,"%s%s，损粮 %d，减员 %d。"%[w.SITES[i][0],"合围" if ring and encircled else ACTIONS[o.kind],lost,loss])
 
@@ -219,14 +223,18 @@ static func advance(w):
 			if s.player==o.side or (s.player==o.enemy and o.kind not in [SCOUT,TRAP]):report(w,w.SITES[o.at][0]+ACTIONS[o.kind]+"结束。")
 		elif o.kind in [RING,CUT] and (o.until-s.tick)%60==0:
 			pressure(w,o)
+		if o.kind==SCOUT and o.side==s.player and active(w,o):Book.observe(s,o.at)
+	var running=not op.result
 	score(w)
-	if s.tick%20==0 and not s.outcome:
+	if running and (op.result or (s.tick-80)%60==0):Book.sample(s)
+	if s.tick%[40,20,10][s.campaign.level]==0 and not s.outcome:
 		for side in 3:
 			if side!=s.player and side in s.owners:Council.react(w,side)
 
 static func valid(s,links):
 	var op=s.operations
 	if not op:return true
+	if not Book.valid(s):return false
 	if links.size()!=22 or not s.navy or not s.diplomacy.enabled:return false
 	for k in ["chapter","result","ended"]:
 		if typeof(op.get(k))!=TYPE_INT:return false

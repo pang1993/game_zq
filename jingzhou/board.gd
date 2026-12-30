@@ -217,6 +217,7 @@ func economy_start():
 
 func guided_start():
 	begin(0)
+	war.s.campaign["guided"]=true
 	command.open(self,1)
 
 func begin(side,normal=true):
@@ -1074,7 +1075,10 @@ func orders():
 			txt("抵达后  "+R.summary(to),1147,666,16,DANGER if to.debt or to.net<0 else JADE,2)
 	btn(Rect2(291,691,204,60),"返回军情  Esc" if from_intel else "重选目标  Esc",back,0)
 	btn(Rect2(509,691,236,60),"连续发令  ⇧ 回车",send.bind(true),2,cost+cargo<=grain,"",18)
-	if size_order>0:txt(War.Navy.warning(war,path),720,774,17,DANGER,1)
+	var warning=War.Navy.warning(war,path) if size_order>0 else ""
+	if warning:txt(warning,720,774,17,DANGER,1)
+	elif war.s.campaign.get("guided",false) and war.s.campaign.tutorial and not war.s.campaign.orders[war.s.player]:
+		txt("首令    留兵守城，点右侧出征按钮即开始行军。遇敌自动暂停。",720,774,17,GOLD,1)
 	var order_text="下令并随军   /   回车"
 	if actors.size()>4:
 		order_text="派遣%s并随军   /   回车"%War.HERO[hero].name

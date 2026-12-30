@@ -15,11 +15,13 @@ static func reserves(w,side,i,rush):
 	var list=[]
 	for a in w.count_sites:
 		if a==i or s.owners[a]!=side or s.men[a]<KEEP[side]+80 or w.exposed(side,a) or s.campaign.rest[a]:continue
+		if side!=s.player and s.campaign.level==2 and not s.operations.result and a in w.Operations.goals(s,side) and s.men[a]<300:continue
 		var h=w.Strategy.commander(w,a,side)
 		if h<0:continue
 		var path=w.routes.find(a,i,s.owners)
 		if not path:continue
-		var n=mini(180,mini((s.men[a]-KEEP[side])/10*10,w.affordable(path,rush)))
+		var cap=180 if side==s.player else [130,180,230][s.campaign.level]
+		var n=mini(cap,mini((s.men[a]-KEEP[side])/10*10,w.affordable(path,rush)))
 		if n>=80:list.append({"a":a,"h":h,"n":n,"eta":w.routes.travel(path)})
 	list.sort_custom(func(a,b):return a.eta<b.eta)
 	return list
@@ -120,7 +122,13 @@ static func react(w,side):
 	var s=w.s
 	var op=s.operations
 	var rules=w.Operations
-	if op.rest[side]>s.tick or coordinate(w,side):return
+	if op.rest[side]>s.tick:return
+	# On hard, screen objective posts before sending a column away. A trap
+	# still costs grain, shares the tactic cooldown and can be scouted.
+	if s.campaign.level==2 and not op.result:
+		for a in w.threats(side):
+			if a.at in rules.goals(s,side) and a.order.men*2>=s.men[a.at] and rules.issue(w,side,rules.TRAP,a.at):return
+	if coordinate(w,side):return
 	if op.last[side]>s.tick or withdraw(w,side):return
 	# A feint is not a phantom army. Whoever takes the bait must pay for
 	# a real march, and may expose their own garrison.
@@ -134,7 +142,7 @@ static func react(w,side):
 		if o.kind==rules.RING and reinforce(w,side,o.at,"发现围军"):return
 	if intercept(w,side):return
 	for a in w.threats(side):
-		if a.order.men>=220 and reinforce(w,side,a.at,"发现主力进军"):return
+		if a.order.men>=[280,220,160][s.campaign.level] and reinforce(w,side,a.at,"发现主力进军"):return
 		if s.men[a.at]<a.order.men and rules.issue(w,side,rules.TRAP,a.at):return
 	for i in w.count_sites:
 		if s.owners[i]!=side:continue

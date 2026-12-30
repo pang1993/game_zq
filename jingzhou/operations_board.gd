@@ -11,6 +11,7 @@ var lord=0
 var at=13
 var kind=0
 var page=0
+var review=false
 var journal=false
 var message=""
 
@@ -23,6 +24,7 @@ func open(u):
 	u.paused=true
 	u.dragging=0
 	u.hits.clear()
+	review=false
 	journal=false
 	page=0
 	message=""
@@ -65,7 +67,7 @@ func choose(u):
 		for k in 2:u.txt(STORY[j][1+k],x+26,394+29*k,16,u.PAPER)
 		u.bind_hit(r,select.bind(j))
 	u.label("择主领兵",193,516,23,u.PAPER)
-	u.txt("上方战法按推荐势力撰写，可任选一方改写战局。",340,517,17,u.DIM)
+	u.txt(["从容    城池征兵 +10    行军粮耗 −20%    敌军每 4 时应变","标准    常规征兵与粮耗    敌军每 2 时应变","劲敌    城池征兵 −5    行军粮耗 +15%    敌军每时应变"][u.command.level],340,517,17,u.DIM)
 	for f in 3:
 		var x=191+357*f
 		var r=Rect2(x,553,341,102)
@@ -87,7 +89,7 @@ func choose(u):
 func pick(w,i):
 	at=i
 	kind=O.TRAP if w.s.owners[i]==w.s.player else O.SCOUT
-	if O.find(w,O.SCOUT,i):kind=O.RING
+	if O.find(w,O.SCOUT,i,w.s.player):kind=O.RING
 	message=""
 
 func act(u):
@@ -110,6 +112,7 @@ func shortcut(u,key):
 		KEY_L:u.grain_board.open(u)
 
 func toggle():
+	review=false
 	journal=not journal
 	page=0
 
@@ -180,7 +183,7 @@ func detail(u,w):
 		u.txt(("已成   " if j<stage else "")+O.AIMS[s.player][j],x+96,274,16,u.JADE if j<stage else u.PAPER,1)
 		u.txt(O.names(w,O.STAGES[s.player][j]),x+96,304,15,u.DIM,1)
 	u.label(w.SITES[at][0],731,373,27,u.PAPER)
-	var info="守军不明，遣斥候侦察"
+	var info=O.Book.old_report(s,at)
 	if w.known(at):info="驻军 %d    粮 %d    守备 %d"%[s.men[at],s.grain[at],w.defense(at)]
 	u.txt(w.SEAL[s.owners[at]]+"军   ·   "+info,1330,375,18,u.GOLD,2)
 	var statuses=[]
@@ -239,10 +242,16 @@ func draw(u):
 	u.label(O.TITLES[op.chapter],92,116,32,u.PAPER)
 	var time="余 %.1f 时"%((O.deadline(s)-s.tick)/10.) if not op.result else ("告捷" if op.result>0 else "失利")
 	u.txt("守住%s    %.1f / 24 时    ·    %s"%[O.names(w,O.goals(s,s.player)),op.hold[s.player]/10.,time],306,118,20,u.GOLD)
+	u.btn(Rect2(820,90,140,50),"返回军议" if review else "战役复盘",func():review=not review;journal=false;page=0,1,true,"",17)
 	u.btn(Rect2(972,90,191,50),"军议行计" if journal else "三军战报",toggle,2)
 	u.btn(Rect2(1180,90,150,50),"返回  S",u.back)
 	u.rule(90,166,1240)
-	if journal:reports(u,w)
+	if review:
+		O.Book.draw(u,w,page)
+		u.btn(Rect2(949,738,115,48),"前一报",func():page+=1,0,page+1<op.book.trend.size())
+		u.btn(Rect2(1076,738,115,48),"后一报",func():page-=1,0,page>0)
+		u.btn(Rect2(1203,738,115,48),"最新",func():page=0,2)
+	elif journal:reports(u,w)
 	else:
 		chart(u,w)
 		detail(u,w)

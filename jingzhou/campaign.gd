@@ -24,6 +24,7 @@ static func initial(n,heroes):
 static func valid(data,heroes):
 	var c=data.campaign
 	var n=data.owners.size()
+	if typeof(c.get("mustered",false))!=TYPE_BOOL or typeof(c.get("guided",false))!=TYPE_BOOL:return false
 	var template=initial(n,heroes)
 	for k in template:
 		if typeof(c.get(k))!=typeof(template[k]):

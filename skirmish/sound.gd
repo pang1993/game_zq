@@ -170,7 +170,8 @@ func update(sim,close):
 		play("drum",-12 if rally else -19,1.04 if rally else 0.93)
 		next_drum=t+(0.463 if rally else 1.87)
 	var moving=false
-	for id in 6:
+	while last_swing.size()<sim.ranks.size():last_swing.append(-2.)
+	for id in sim.ranks.size():
 		var r=sim.ranks[id]
 		if r.speed>0 and (r.troop==sim.HORSE or (sim.clash.heroes[r.side]>=0 and r.lane==1)):
 			moving=true

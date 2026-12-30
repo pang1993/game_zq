@@ -71,7 +71,7 @@ func draw(u):
 	for k in 2:
 		var text=["本军","俘虏营"][k]+"   "+str(roster(w,k==1).size())
 		u.btn(Rect2(361+168*k,88,154,47),text,tab.bind(w,k==1),2 if k==int(captive) else 0)
-	u.txt(w.date_text(),1113,111,18,C.DIM,2)
+	if captive or h<0:u.txt(w.date_text(),1113,111,18,C.DIM,2)
 	u.btn(Rect2(1150,88,164,47),"返回   Esc",u.back)
 	u.rule(126,157,1188)
 	var list=roster(w,captive)
@@ -103,7 +103,8 @@ func draw(u):
 	u.line(476,185,476,800)
 	profile(u)
 	u.rule(509,423,805)
-	if detail in ["流放","处决"]:confirm_sentence(u)
+	if detail=="军资":equipment(u)
+	elif detail in ["流放","处决"]:confirm_sentence(u)
 	elif detail:records(u)
 	elif captive:prison(u)
 	else:training(u)
@@ -124,6 +125,7 @@ func profile(u):
 		u.txt(["武力","守备","内政"][k],x,323,18,C.DIM)
 		u.label(Book.stat(w,h,["force","guard","politics"][k]),x+60,323,28,C.PAPER)
 	u.txt("战功  %d      参战  %d      胜  %d"%[c.merit,c.battles,c.wins],750,378,18,C.JADE)
+	if not captive:u.btn(Rect2(890,89,130,45),"装备与离间",show_detail.bind("军资"),2 if detail=="军资" else 0,true,"",17)
 	if w.s.story:u.btn(Rect2(724,89,153,45),"人物关系",u.annals.open.bind(u,1,h),2)
 	u.btn(Rect2(1149,355,165,45),"返回详情" if detail else "个人履历",show_detail.bind("" if detail else "history"),0)
 
@@ -212,3 +214,40 @@ func records(u):
 			u.btn(Rect2(510,502+60*k,804,50),text,act.bind(w,"换防",item),0)
 	u.btn(Rect2(510,757,126,44),"上一页",func():offset-=rows,0,offset>0)
 	u.btn(Rect2(1188,757,126,44),"下一页",func():offset+=rows,0,offset+rows<list.size())
+
+func outfit(w,j):
+	if w.House.equip(w,h,j):
+		message=w.HERO[h].name+"已"+("装备" if w.House.equipped(w.s,h,j) else "卸下")+w.House.ITEMS[j][0]
+
+func sow(w,k):
+	if w.House.intrigue(w,h,k):
+		message=w.HERO[k].name+("已来投" if w.s.factions[k]==w.s.player else "忠诚降至 %d"%w.s.careers[k].loyalty)
+		offset=0
+
+func equipment(u):
+	var w=u.war
+	var s=w.s
+	var here=Book.local(w,h,s.player)
+	var money=s.money[s.station[h]] if here else 0
+	u.txt("兵器、坐骑、宝物各选一件。购入后可免费换装。",510,455,17,C.PAPER)
+	u.txt("驻地府钱 %d"%money if here else "须回营置办",1310,455,17,C.GOLD,2)
+	for j in 6:
+		var item=w.House.ITEMS[j]
+		var r=Rect2(510+(j%2)*404,480+j/2*66,395,58)
+		var active=w.House.equipped(s,h,j)
+		var cost=w.House.price(s,h,j)
+		var hint="卸下" if active else ("%d 钱"%cost if cost else "装备")
+		u.btn(Rect2(r.position,Vector2(157,55)),item[0]+"  "+hint,outfit.bind(w,j),2 if active else 0,here and cost<=money,"",16)
+		u.txt(item[1],r.position.x+168,r.position.y+27,15,C.JADE if active else C.DIM)
+	u.rule(510,681,802)
+	var targets=w.House.targets(w,h)
+	if targets:
+		offset=offset%targets.size()
+		var k=targets[offset]
+		var c=s.careers[k]
+		u.txt("%s · %s   忠 %d   离间 −%d"%[w.SITES[s.station[k]][0],w.HERO[k].name,c.loyalty,w.House.damage(w,h,k)],510,728,17,C.PAPER)
+		u.btn(Rect2(927,704,132,47),"换目标",func():offset+=1,0,targets.size()>1)
+		var ready=s.house.spy.get(k,-1)!=s.tick/w.DAY
+		u.btn(Rect2(1071,704,240,47),"离间    25 钱" if ready else "今日已行计",sow.bind(w,k),1,ready and money>=25)
+	else:u.txt("请选邻接敌境的驻将。战役中须先侦察邻城，君主和太守不受离间。",510,728,17,C.DIM)
+	u.txt(message if message else "每名目标每日一次，忠诚低于 35 即来投。内政、野心与交情影响离间效果。",510,790,17,C.GOLD)

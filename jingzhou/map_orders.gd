@@ -379,7 +379,11 @@ func draw_commands():
 	var role="太守" if chief>=0 and chief==war.governor(i) else "驻将"
 	var title_text=role+"  "+(War.HERO[chief].name if chief>=0 else "无")
 	if own and officers:title_text+="    %d 将  ›"%officers.size()
-	txt(title_text if war.known(i) else "敌情未明，按 S 侦察",x+91,y+65,16,PAPER)
+	if war.known(i):txt(title_text,x+91,y+65,16,PAPER)
+	else:
+		var q=War.Operations.quote(war,s.player,War.Operations.SCOUT,i)
+		var hint=War.Operations.Book.old_report(s,i) if i in s.operations.book.intel else "点此侦察   ·   8 粮"
+		btn(Rect2(x+87,y+48,253,36),hint,scout_here.bind(i),2,not q.reason,q.reason if q.reason else "遣斥候侦察 36 时，耗粮 8",14)
 	btn(Rect2(x+303,y+19,41,41),"‹" if page else "×",dismiss,3,true,"",24)
 	for k in 3:
 		var cx=x+70+112*k
@@ -410,6 +414,11 @@ func draw_commands():
 		"works":draw_projects(x,y,i)
 		"levy":draw_levy(x,y,i)
 		_:draw_actions(x,y,i)
+
+func scout_here(i):
+	if War.Operations.issue(war,war.s.player,War.Operations.SCOUT,i):
+		field_sound.cue("horn",-19)
+		notice(SITES[i][0]+"驻军 %d 人，粮 %d。情报维持 36 时。"%[war.s.men[i],war.s.grain[i]])
 
 func draw_actions(x,y,i):
 	var city=war.facility(i)

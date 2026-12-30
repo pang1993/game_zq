@@ -1,5 +1,6 @@
 extends RefCounted
 
+const House=preload("res://jingzhou/house.gd")
 const Operations=preload("res://jingzhou/operations.gd")
 const Fronts=preload("res://jingzhou/fronts.gd")
 const Story=preload("res://jingzhou/incidents.gd")
@@ -43,7 +44,7 @@ func _init(network,side=2,diplomatic=false,naval=false,living=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"version":14,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"house":House.initial(),"version":14,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -80,10 +81,14 @@ func officers(at):
 func governor(i):
 	return s.cities[i].governor if i in s.cities else -1
 
+func birthplace(h):
+	if h<20:return scenario.talent[h-People.RETAINERS]
+	return HERO[h].home if count_sites==22 else [3,5,7,8][h%4]
+
 func candidates(i):
 	var result=[]
 	for h in range(People.RETAINERS,HERO.size()):
-		if s.station[h]==People.FREE and scenario.talent[h-People.RETAINERS]==i:
+		if s.station[h]==People.FREE and birthplace(h)==i and (h<20 or h in s.house.found):
 			result.append(h)
 	return result
 
@@ -141,6 +146,7 @@ func computer_staff(side):
 			continue
 		var city=s.cities[i]
 		if s.tick>=DAY*2:
+			if s.operations and not candidates(i) and s.money[i]>=175:House.search(self,i,side)
 			for h in candidates(i):
 				if s.money[i]>=HERO[h].fee+60 and hire(i,h,side):
 					break
@@ -235,7 +241,8 @@ func income(i):
 
 func levy(i):
 	if SITES[i][1]==Region.CITY:
-		return [RECRUIT+scenario.bonuses.get(i,{}).get("recruits",0)+Economy.bonus(s,i,3)+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
+		var boost=[10,0,-5][s.campaign.level] if s.operations and s.owners[i]==s.player else 0
+		return [RECRUIT+boost+scenario.bonuses.get(i,{}).get("recruits",0)+Economy.bonus(s,i,3)+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
 	var trained=building_bonus(i,Works.BARRACKS)
 	if trained:
 		return [trained,18,6*facility(i).levels[Works.BARRACKS]]
@@ -268,6 +275,7 @@ func recruit(i,side):
 	s.economy[i].trust-=Economy.DRAFT
 	s.men[i]+=limits[0]
 	s.recruited.append(i)
+	if side==s.player:s.campaign["mustered"]=true
 	if known(i):log_event("%s征兵 %d 人。"%[SITES[i][0],limits[0]])
 	return true
 
@@ -275,6 +283,8 @@ func supply(path,men,urgent=false):
 	var cost=ceili(men*(0.022+routes.travel(path)*0.00048))*(2 if urgent else 1)
 	if path.size()>1 and SITES[path[0]][1]==Region.PORT and routes.afloat(path[0],path[1]):
 		cost-=cost*building_bonus(path[0],Works.SPECIAL)/100
+	if s.operations and s.owners[path[0]]==s.player:
+		cost=roundi(cost*[.8,1.,1.15][s.campaign.level])
 	return cost
 
 func capacity(at):
@@ -425,7 +435,7 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	for id in team:
 		s.station[id]=-1
 		Careers.note(self,id,SITES[a][0]+"出发，赴"+SITES[b][0])
-		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+(22 if urgent else 10))
+		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+(22 if urgent else 10)-House.mount(s,id))
 	s.campaign.orders[side]+=1
 	s.campaign.rest[a]=0
 	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
@@ -536,6 +546,7 @@ func meet(order,b,other=null):
 		pending.ram=Campaign.hp(self)>0 and order.cargo>=Siege.RAM_COST and (not interactive or s.player!=order.side)
 		pending.repair=auto_repair() and (not interactive or s.player!=opposite)
 	Operations.prepare(self)
+	Battle.Field.prepare(self,pending)
 	if interactive and s.player in pending.sides:
 		return
 	apply_battle(strategic_result())
@@ -556,6 +567,7 @@ func fast_result(plan=null):
 	var fight=Battle.new(pending)
 	if plan:
 		fight.siege.select(plan.ram,plan.repair)
+		if plan.stone:fight.siege.bombard(true)
 		fight.siege.posture(plan.cover,plan.focus)
 	fight.advance(Battle.LIMIT)
 	return fight.result
@@ -593,6 +605,7 @@ func strategic_result(plan=null):
 func apply_battle(result):
 	var clash=pending
 	Operations.settle(self,clash)
+	Battle.Field.settle(self,clash,result)
 	pending={}
 	var order=clash.order
 	var b=clash.at
@@ -601,12 +614,12 @@ func apply_battle(result):
 	var place=SITES[b][0]
 	var victor=result.winner
 	if clash.has("wall"):
-		if result.get("ram",false):
+		if result.get("ram",false) or result.get("stone",false):
 			order.cargo-=Siege.RAM_COST
 		if result.get("repaired",false):
 			s.grain[b]-=Siege.REPAIR_COST
 		var breach="%.1f 秒破城"%result.breached if result.get("breached",-1)>=0 else "城门未破"
-		log_event("当阳%s%s，%s，城下损失 %d 人。"%["冲车攻城" if result.get("ram",false) else "强攻","，守军抢修" if result.get("repaired",false) else "",breach,result.get("siege_loss",0)])
+		log_event("当阳%s%s，%s，城下损失 %d 人。"%["霹雳车" if result.get("stone",false) else ("冲车攻城" if result.get("ram",false) else "强攻"),"，守军抢修" if result.get("repaired",false) else "",breach,result.get("siege_loss",0)])
 	if clash.other!=null:
 		var victor_order=order if victor==0 else clash.other
 		var loser=clash.other if victor==0 else order
@@ -679,10 +692,13 @@ func complete_battle(result):
 	if not pending or result.get("winner") not in [0,1] or result.get("left",[]).size()!=2:
 		return false
 	if pending.has("wall"):
-		if result.get("ram",false) and pending.order.cargo<Siege.RAM_COST:
+		if result.get("stone",false) and result.get("ram",false):return false
+		if (result.get("ram",false) or result.get("stone",false)) and pending.order.cargo<Siege.RAM_COST:
 			return false
 		if result.get("repaired",false) and (pending.hungry or s.grain[pending.at]<Siege.REPAIR_COST):
 			return false
+	if result.get("duel",{}):
+		if not pending.has("contest") or typeof(result.duel)!=TYPE_DICTIONARY or result.duel.get("winner") not in [0,1]:return false
 	var joined=result.get("joined",0)
 	if typeof(joined)!=TYPE_INT or joined<0 or joined>pending.waves.size():
 		return false
@@ -817,7 +833,7 @@ func computer(side):
 		if s.tick>=2*DAY:
 			fraction=[0.77,0.65,0.72][side]+(s.campaign.level-1)*0.04
 		var count=mini(Careers.limit(self,h),floori(s.men[i]*fraction/10)*10)
-		if (i in [GatePlan.SITE,Harbour.SITE] or s.tick>=DAY*2) and exposed(side,i):
+		if (i in [GatePlan.SITE,Harbour.SITE] or s.tick>=DAY*2 or (s.operations and s.campaign.level==2)) and exposed(side,i):
 			continue
 		for j in routes.links[i]:
 			if Diplomacy.status(s,side,s.owners[j]) or committed(side,j):
@@ -1017,7 +1033,9 @@ func restore(path=SLOT):
 		data.version=14
 		data.fronts=Fronts.initial()
 	if typeof(data)==TYPE_DICTIONARY and not data.has("operations"):data.operations={}
-	if not valid_save(data):
+	if typeof(data)==TYPE_DICTIONARY and typeof(data.operations)==TYPE_DICTIONARY and data.operations and not data.operations.has("book"):
+		data.operations.book=Operations.Book.initial()
+	if not House.upgrade(self,data) or not valid_save(data):
 		return false
 	s=data
 	pending={}
@@ -1048,7 +1066,7 @@ func valid_save(data):
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
 	if not Story.valid(data,DAY) or not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
-	if not Operations.valid(data,routes.links):return false
+	if not House.valid(data) or not Operations.valid(data,routes.links):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:

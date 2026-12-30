@@ -22,7 +22,7 @@ static func valid(units,h,total,deploy=false):
 	for u in units:
 		if typeof(u)!=TYPE_DICTIONARY or typeof(u.get("hero"))!=TYPE_INT or typeof(u.get("men"))!=TYPE_INT:
 			return false
-		if u.hero in seen or u.men<0 or typeof(u.get("troop"))!=TYPE_INT or u.troop not in [0,1,2]:
+		if u.hero in seen or u.men<0 or typeof(u.get("troop"))!=TYPE_INT or u.troop not in [0,1,2,3]:
 			return false
 		if deploy and (u.men<10 or u.men%10):
 			return false
@@ -141,7 +141,7 @@ static func waves(w,first,at):
 		if eta<0 or eta>WINDOW:
 			continue
 		result.append({"id":o.id,"side":side,"time":3.0+eta*0.5,"men":o.men,
-			"name":w.HERO[o.hero].name,"power":w.column_power(o),"lines":lines(w,o.get("units",[]))})
+			"hero":o.hero,"name":w.HERO[o.hero].name,"power":w.column_power(o),"lines":lines(w,o.get("units",[]))})
 	result.sort_custom(func(a,b):return a.time<b.time if a.time!=b.time else a.id<b.id)
 	return result
 

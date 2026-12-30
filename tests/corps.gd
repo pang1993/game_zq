@@ -63,7 +63,7 @@ func commands():
 	w.appoint(7,16,2)
 	var team=[Corps.unit(8,150,1),Corps.unit(9,80,2),Corps.unit(16,70,0)]
 	var initial=w.s.duplicate(true)
-	for invalid in [team+[team.front()],[team[0],team[0]],[Corps.unit(8,300,3)],[Corps.unit(8,100,1)],[Corps.unit(8,100,1),Corps.unit(0,200,2)]]:
+	for invalid in [team+[team.front()],[team[0],team[0]],[Corps.unit(8,300,War.Battle.TROOPS.size())],[Corps.unit(8,100,1)],[Corps.unit(8,100,1),Corps.unit(0,200,2)]]:
 		check(not w.dispatch(2,7,6,8,300,30,false,invalid) and w.s==initial,"atomic invalid formation")
 	check(w.dispatch(2,7,6,8,300,30,false,team),"launch three")
 	team[0].men=999

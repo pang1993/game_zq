@@ -51,8 +51,12 @@ func arrange(sim,side):
 	for lane in 3:
 		var r=sim.ranks[3*side+lane]
 		r.lane=lane
+		r.erase("concealed")
+		r.erase("aim")
+		r.erase("waypoint")
 		r.target=3*(1-side)+lane
 		var spread=9.2 if sim.gate else SPACING[form]
+		r.facing=Vector2(1 if side==sim.player else -1,0)
 		r.position=Vector2(-r.facing.x*DEPTH[form][lane],(lane-1)*spread)
 		if sim.gate:
 			sim.gate.initialize(r)

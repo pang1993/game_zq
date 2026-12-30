@@ -1,0 +1,95 @@
+extends "res://tests/jingzhou_ui.gd"
+
+func run():
+	board=load("res://main.tscn").instantiate()
+	board.save_path=OS.get_temp_dir().path_join("field-ui-%d.dat"%Time.get_ticks_usec())
+	root.add_child(board)
+	await process_frame
+	await key(KEY_N)
+	await click(315,651)
+	check(board.war.s.campaign.get("mustered",false),"recruit from tutor")
+	await snap("v23-guide")
+	board.choose_lord()
+	await key(KEY_S)
+	await click(1088,731)
+	var w=board.war
+	await click(1230,601)
+	await click(891,109)
+	check(board.operations.review,"chapter graph")
+	# Move forward with the modal closed, then return for a past sample.
+	await key(KEY_ESCAPE)
+	for i in 65:w.step()
+	await key(KEY_S)
+	await click(891,109)
+	await snap("v23-trend")
+	await click(1005,762)
+	check(board.operations.page==1,"previous snapshot")
+	await key(KEY_ESCAPE)
+	board.choose(12)
+	await key(KEY_R)
+	await click(1245,564)
+	check(20 in w.s.house.found,"find adviser")
+	await snap("v23-recruit")
+	await click(285,763)
+	check(w.s.station[20]==12,"appoint adviser")
+	await key(KEY_ESCAPE)
+	board.ledger.open(board,20)
+	await snap("v23-profile")
+	await click(942,107)
+	await click(603,504)
+	check(w.House.equipped(w.s,20,0),"equip")
+	await snap("v23-gear")
+	board.choose_lord()
+	board.tactics_start(0,0)
+	var f=board.combat
+	await key(KEY_D)
+	check(f.desk.visible,"open desk")
+	await click(1040,482)
+	await click(391,532)
+	await snap("v23-field")
+	check(f.sim.field.duel==1 and f.sim.ranks[1].position.y>5,"deployment")
+	await click(1180,135)
+	await key(KEY_SPACE)
+	await key(KEY_SPACE)
+	f.sim.advance(1.25)
+	f.dirty=true
+	await snap("v23-duel")
+	check(not f.sim.field.duel_result.is_empty(),"duel animation")
+	board.tactics_start(0,2)
+	f=board.combat
+	await key(KEY_D)
+	await click(1246,632)
+	check(f.sim.siege.stone,"artillery")
+	await key(KEY_D)
+	f.sim.advance(7.4)
+	f.dirty=true
+	await snap("v23-catapult")
+	board.tactics_start(0,0)
+	f=board.combat
+	await key(KEY_D)
+	await click(1210,633)
+	check(f.sim.field.detached and f.sim.waves.size()==2,"enable relief training")
+	await key(KEY_D)
+	await key(KEY_SPACE)
+	await key(KEY_SPACE)
+	f.sim.advance(5.2)
+	f.dirty=true
+	await snap("v23-relief")
+	await key(KEY_D)
+	if f.sim.ranks.size()>6:
+		f.desk.choose(f,6)
+		await process_frame
+		await process_frame
+		await click(990,392)
+		check(f.sim.ranks[6].skill==35,"reinforcement ability")
+	await key(KEY_D)
+	check(f.stage.legion.groups.size()==8 and f.sim.ranks.size()==8,"separate relief")
+	var used=[]
+	for j in 12:f.badge_slot(Vector2(50,201),used)
+	check(used.size()==12,"packed edge badges")
+	for a in used:
+		check(used.all(func(b):return a==b or not a.intersects(b)),"clear tap area")
+	board.queue_free()
+	await process_frame
+	print("Field UI ",count," failed ",errors)
+	quit(errors)

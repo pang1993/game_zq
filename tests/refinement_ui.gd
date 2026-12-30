@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
@@ -24,7 +24,6 @@ func run():
 	await key(KEY_F7)
 	await key(KEY_F6)
 	await key(KEY_ESCAPE)
-	board.switch_story(board.Scenarios.NORTH)
 	board.begin(2)
 	var w=board.war
 	var snapshot=w.s.duplicate(true)

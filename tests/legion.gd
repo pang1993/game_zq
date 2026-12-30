@@ -5,7 +5,8 @@ func run():
 	board.save_path=OS.get_temp_dir().path_join("jz-sound-"+str(Time.get_ticks_usec())+".dat")
 	root.add_child(board)
 	await process_frame
-	board.begin(0)
+	board.begin(0,false)
+	board.war.drill_at(4)
 	board.war.dispatch(0,3,4,0,410)
 	board.paused=false
 	await enter()
@@ -109,7 +110,8 @@ func run():
 	await key(KEY_SPACE)
 	check(board.panel=="" and board.combat==null,"leave battle")
 	# No officer is available after the defending general has left the pass.
-	board.begin(0)
+	board.begin(0,false)
+	board.war.drill_at(4)
 	board.war.dispatch(1,4,5,6,0)
 	board.war.dispatch(0,3,4,1,240)
 	board.paused=false

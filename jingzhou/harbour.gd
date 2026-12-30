@@ -25,10 +25,23 @@ static func strength(w,side,alert,columns):
 	var midnight=w.DAY-w.s.tick%w.DAY
 	var pop=w.s.people[SITE]
 	var trust=w.s.economy[SITE].trust
+	var security=w.s.province[SITE].order
+	var farm=w.facility(SITE)
+	var level=farm.levels[w.Works.FARM]
 	var base=w.income(SITE)[0]-w.Rations.harvest(pop)
 	arrivals.append({"eta":alert.eta,"hero":-1,"men":0,"cargo":0})
 	for a in arrivals:
 		while midnight<=a.eta:
+			var tick=w.s.tick+midnight
+			if farm.kind==w.Works.FARM and farm.due<=tick and level==farm.levels[w.Works.FARM]:
+				level+=1
+				base+=w.catalog(SITE)[w.Works.FARM].gain+int(w.s.economy[SITE].sector==1)*8
+			if tick%(w.DAY*w.Province.DAYS)==0:
+				var q=tick/w.DAY/w.Province.DAYS-1
+				var income=w.Province.estimate(w,SITE,q,level,trust,security)
+				balance=maxi(0,balance)+income.food
+				trust=income.trust
+				security=income.order
 			var harvest=base+w.Rations.harvest(pop)
 			balance=maxi(0,balance)+harvest-w.Rations.upkeep(men)
 			pop+=w.Economy.population(pop,harvest,trust,balance<0)

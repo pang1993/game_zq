@@ -86,7 +86,7 @@ func plant(q,h,r,pine,autumn):
 
 func place(parent,region,outskirts):
 	rng.seed=217
-	for i in (7560 if region.north else 3660):
+	for i in 7560:
 		var p=Vector2(rng.randf_range(-179,178),rng.randf_range(-106,103))
 		if i>=3660: p=Vector2(rng.randf_range(-150,255),rng.randf_range(-290,-95))
 		var h=region.ground(p)

@@ -56,6 +56,7 @@ static func quote(w,i,k):
 	var damage=0
 	for h in f.ships:damage+=River.HP[h.kind]-h.hp
 	var cost=COST[k] if k<3 else maxi(6,ceili(damage*.18))
+	if k<3 and w.s.province[i].bins[3]:cost-=16
 	var ticks=BUILD[k] if k<3 else 40
 	var reason=""
 	if f.due:reason="船坞忙碌"
@@ -71,6 +72,7 @@ static func build(w,side,i,k):
 	var terms=quote(w,i,k)
 	if terms.reason:return false
 	var f=w.s.navy.bases[i]
+	if k<3:w.Province.consume(w,i,3,"造船省 16 钱")
 	w.s.money[i]-=terms.money
 	f.job=k
 	f.due=w.s.tick+terms.ticks

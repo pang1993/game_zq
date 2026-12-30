@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func check_fleet():
 	# Fill all four berths plus three transports on both sides. Also

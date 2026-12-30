@@ -35,22 +35,10 @@ const SITES=[
 	["沙洋港",PORT,Vector2(112.60,30.70),Vector2(70,17),"汉水下游","连接江陵陆路与汉水航线。"],
 	["湖阳",CITY,Vector2(112.96,32.48),Vector2(50,36),"南阳东道","东路村镇，为绿林山道储粮。"]
 ]
-const CLASSIC="jingzhou"
-const NORTH="jingxiang"
-const TITLES={CLASSIC:"荆州风云",NORTH:"荆襄争夺"}
-# Stable site indices are shared. Each scenario owns its active prefix, links,
-# placements and targets. Water legs are recorded in downstream order.
-const BASE={
-	"owners":[0,0,0,0,1,1,1,2,2],
-	"men":[80,90,130,420,140,430,160,490,230],
-	"people":[500,1300,1500,5400,700,6200,2000,7200,4800],
-	"grain":[48,82,90,160,64,165,95,175,140],
-	"money":[30,55,50,150,40,145,70,150,100],
-	"station":[3,3,2,1,5,5,4,6,7,7,8,8],
-	"talent":[3,3,5,5,7,7,8,8],
-	"home":[3,5,7],"first":[4,8,6],"priority":[[4,5,8],[6,8,7],[8,6,5]],
-	"land":[[8,5],[8,6],[8,7]],"water":[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7]]
-}
+const ID="jingxiang"
+const TITLE="荆襄争夺"
+# Water legs run downstream. The first nine sites belong to the Yangtze basin.
+const HAN_START=9
 const CAPITAL={"tax":10,"recruits":10}
 const STOCKADE={"wall":12}
 const FRONT={
@@ -64,26 +52,19 @@ const FRONT={
 	"talent":[3,12,5,7,11,15,8,14],
 	"home":[12,7,15],"first":[13,10,13],
 	"priority":[[13,9,16],[10,11,3],[12,20,17]],
-	"land":[[8,9],[7,9],[7,20],[9,20],[9,11],[13,14],[14,15],[14,21],[15,21],[16,17],[17,18],[18,12],[18,2],[18,8],[19,10],[19,21]],
-	"water":[[16,13],[12,11],[11,10],[10,20]],"ferry":[[13,12]]
+	"land":[[8,5],[8,6],[8,7],[8,9],[7,9],[7,20],[9,20],[9,11],[13,14],[14,15],[14,21],[15,21],[16,17],[17,18],[18,12],[18,2],[18,8],[19,10],[19,21]],
+	"water":[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[16,13],[12,11],[11,10],[10,20]],"ferry":[[13,12]]
 }
 const SETBACK=[5.75,3.2,3.2,8.97,7.3,8.96,3.2,8.26,0.,0.,1.94,8.,9.,8.4,0.,0.,1.94,0.,0.,0.,1.94,0.]
 const SOUTH_BANK=[0,2,4,11,12,16,20]
 const ROLES={9:"关隘",10:"渡口",12:"大城",15:"大城",18:"军寨",19:"军寨",21:"村镇"}
 
-static func profile(id):
-	assert(id in TITLES)
-	var config=(FRONT if id==NORTH else BASE).duplicate(true)
-	if id==NORTH:
-		config.land=BASE.land+config.land
-		config.water=BASE.water+config.water
-	else:
-		config.ferry=[]
-		config.bonuses={}
+static func profile():
+	var config=FRONT.duplicate(true)
 	config.field=[M.HEIGHT,M.PLAIN,M.PLAIN]
-	config.id=id
-	config.sites=SITES.slice(0,config.owners.size())
+	config.id=ID
+	config.sites=SITES
 	config.terrain=config.sites.map(func(site):return BANDS[site[1]])
-	# Dangyang uses the siege approach on both maps.
+	# Dangyang uses the siege approach.
 	config.terrain[8]=[M.WOOD,M.NARROW,M.HEIGHT]
 	return config

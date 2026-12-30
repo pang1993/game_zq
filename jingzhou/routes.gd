@@ -11,8 +11,8 @@ var region
 var links=[]
 var lengths={}
 
-static func offline(id):
-	var terrain=preload("res://gorge/region.gd").new(id)
+static func offline():
+	var terrain=preload("res://gorge/region.gd").new()
 	terrain.build(null)
 	preload("res://gorge/outskirts.gd").new().place(null,terrain)
 	return terrain
@@ -33,7 +33,7 @@ func _init(data):
 		var mid=region.stream(a).sample_baked((region.station[a]+region.station[b])*.5)
 		ferries[Vector2i(a,b)]=Vector2(mid.x,mid.z)
 		ferries[Vector2i(b,a)]=Vector2(mid.x,mid.z)
-		connect_sites(a,b,region.centers[a].distance_to(region.centers[b]))
+		connect_sites(a,b,region.approaches[a].distance_to(region.approaches[b]))
 	for key in region.tracks:
 		var curve=region.tracks[key]
 		curves[key]=[curve,false]
@@ -107,7 +107,7 @@ func sample(a,b,ratio):
 	var t=clampf(ratio,0,1)
 	var key=Vector2i(a,b)
 	if key in ferries:
-		var point=region.centers[a].lerp(ferries[key],2*t) if t<.5 else ferries[key].lerp(region.centers[b],2*t-1)
+		var point=region.approaches[a].lerp(ferries[key],2*t) if t<.5 else ferries[key].lerp(region.approaches[b],2*t-1)
 		return Vector3(point.x,region.ground(point),point.y)
 	if key in waterways:
 		return region.stream(a).sample_baked(lerpf(region.station[a],region.station[b],t))

@@ -70,3 +70,28 @@ func create(i,sector,tier,wall):
 				pavilion(p+Vector3.UP*.7,.76,2,TILE)
 				continue
 		yard(p,sector,port)
+
+# Keep the main gate and the existing industrial yards clear.
+func workshops(i,level,watch):
+	var kind=E.kind(i)
+	var x=[1.99,2.26,1.52][kind]
+	var z=[2.07,.63,.91][kind]
+	var y=.1 if kind==Region.PORT else .03
+	if watch:
+		var post=Vector3(-x,y,z)
+		box(post-Vector3.UP*.08,Vector3(.48,.22,.42),BASE)
+		box(post+Vector3.UP*.34,Vector3(.064,.73,.064),TIMBER)
+		box(post+Vector3.UP*.58,Vector3(.19,.22,.19),GRAIN)
+		crown(post+Vector3.UP*.7,.21,.16,RED,4)
+	if not level:return
+	var at=Vector3(x,y,z)
+	box(at-Vector3.UP*.09,Vector3(.96,.23,.73),BASE)
+	pavilion(at+Vector3.UP*.02,.73,level,TILE)
+	var forge=at+Vector3(.32,0,.16)
+	box(forge+Vector3.UP*.18,Vector3(.29,.36,.27),WALL)
+	box(forge+Vector3(0,.14,.14),Vector3(.17,.14,.03),Color("f19242"))
+	var height=.68+.23*level
+	box(forge+Vector3.UP*height*.5,Vector3(.16,height,.16),BASE)
+	box(forge+Vector3.UP*height,Vector3(.21,.07,.21),SLATE)
+	for k in level+1:
+		box(at+Vector3(-.31+.15*k,.11,.31),Vector3(.12,.15,.12),CLOTH if k%2 else GRAIN)

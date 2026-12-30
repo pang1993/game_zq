@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
@@ -43,8 +43,10 @@ func run():
 	check(board.combat.sim.siege and board.combat.sim.player==1,"repeat as defender")
 	await key(KEY_ESCAPE)
 	check(board.panel=="lords" and not FileAccess.file_exists(board.save_path),"return without save")
-	await key(KEY_2)
+	board.begin(1,false)
 	var w=board.war
+	w.drill_at(8)
+	board.choose(5)
 	board.prepare(8)
 	await snap("siege-march")
 	await key(KEY_ESCAPE)

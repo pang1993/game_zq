@@ -133,6 +133,7 @@ func draw(u):
 		var name="全队修船" if k==3 else "造"+R.NAMES[k]
 		u.btn(Rect2(515+202*k,361,189,47),name+"  %d 钱"%q.money,dispatch.bind(u,5+k),0,not q.reason,q.reason if q.reason else "%.1f 时完成"%(q.ticks/10.),16)
 	var status="艨艟善冲撞，斗舰善齐射。港口可造楼船，升级船坞可缩短工期。"
+	if s.province[at].bins[3]:status="船材库存 %d 批，造船自动用一批。报价已减 16 钱，修船不用船材。"%s.province[at].bins[3]
 	if fleet.job>=0:status=("修船" if fleet.job==3 else "建造"+R.NAMES[fleet.job])+"    还需 %.1f 时"%((fleet.due-s.tick)/10.)
 	if fleet.ready>s.tick:status="战后整备    还需 %.1f 时"%((fleet.ready-s.tick)/10.)
 	u.txt(status,516,438,17,u.DIM)

@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
@@ -65,8 +65,9 @@ func run():
 	c.retreat()
 	c.give_up()
 	await key(KEY_SPACE)
-	await key(KEY_2)
+	board.begin(1,false)
 	var w=board.war
+	w.drill_at(8)
 	w.build(8,w.Works.WALL,2)
 	w.dispatch(1,5,8,4,290,20)
 	w.advance(113*w.TICK)

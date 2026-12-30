@@ -52,7 +52,7 @@ func refresh(u):
 			ok=copy!=null
 			if ok:
 				var s=copy.s
-				label="%s  %s军  %s   %s  %d / %d"%[War.Operations.TITLES[s.operations.chapter] if s.operations else u.Scenarios.TITLES[s.scenario],War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
+				label="%s  %s军  %s   %s  %d / %d"%[War.Operations.TITLES[s.operations.chapter] if s.operations else u.Scenarios.TITLE,War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
 				if s.diplomacy.enabled:label+="   外交"
 				if copy.pending:label+="    交战前"
 			else:label="无法读取"
@@ -216,7 +216,7 @@ func objectives(u):
 		u.btn(Rect2(202,722,340,54),"前往军议",u.operations.open.bind(u),2)
 		u.btn(Rect2(873,722,358,54),"返回战局",u.back)
 		return
-	var titles=["据襄守峡","沿汉北上","宛城南征"] if u.view.region.north else C.NAMES
+	var titles=C.NAMES
 	u.label(War.LORD[f]+"军    /    "+titles[f],202,242,28,u.PAPER)
 	u.txt("当前目标    "+mission(s),202,298,21,u.GOLD)
 	var steps=["点己方据点，选「出征」后点目的地。也可先点驻将头像，再选「率军出征」。",

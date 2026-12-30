@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 
 const R=preload("res://jingzhou/routes.gd")
 const N=War.Navy
@@ -64,7 +64,9 @@ func land(cross):
 
 func zhijiang():
 	# The original 40-man escort can fight alongside the resident squadron.
-	var w=War.new(R.new(R.offline("jingzhou")),1,false,true)
+	var w=War.new(routes,1,false,true)
+	w.s.owners[7]=2
+	w.s.station[4]=5
 	w.interactive=true
 	check(N.assign(w,2,7,N.BLOCK,6) and w.Logistics.send(w,1,5,6,40,true),"Yangtze escort")
 	var garrison=w.s.men[6]
@@ -108,16 +110,9 @@ func fleets():
 	w.s.tick+=2*w.DAY
 	N.advance(w)
 	check(w.s.navy.bases[11].mode==N.ESCORT,"blockade expires")
-	var old=w.s.duplicate(true)
-	old.version=11
-	old.erase("navy")
-	var file=FileAccess.open(slot,FileAccess.WRITE)
-	file.store_var(old)
-	file.close()
-	check(w.restore(slot) and not w.s.navy and w.s.version==14,"migration keeps former rules")
 
 func run():
-	routes=R.new(R.offline("jingxiang"))
+	routes=R.new(R.offline())
 	slot=OS.get_temp_dir().path_join("jz-ships-%d.dat"%Time.get_ticks_usec())
 	fleets()
 	zhijiang()

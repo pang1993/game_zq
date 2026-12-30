@@ -143,6 +143,7 @@ static func handover(w,to):
 	city.kind=-1
 	city.work=0
 	city.due=0
+	w.Province.capture(w,7)
 	s.owners[7]=to
 	s.campaign.rest[7]=0
 	s.campaign.peak[to]=maxi(s.campaign.peak[to],s.owners.count(to))

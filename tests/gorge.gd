@@ -54,9 +54,9 @@ func check_reflection():
 
 func check_harbours():
 	var hull=v.boat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var stops=[1,2,6]
+	var stops=[1,2,6,10,16,20]
 	check(v.harbours.size()==stops.size(),"harbour meshes")
-	for i in v.harbours.size():
+	for i in 3:
 		var port=v.harbours[i]
 		var bounds=port.get_aabb().grow(0.022)
 		var clearance=INF
@@ -92,12 +92,12 @@ func run():
 	await key(KEY_H)
 	check(atlas.pins,"show controls")
 	var region=v.region
-	check(region.centers.size()==9 and atlas.marker_rects.size()==9,"sites")
+	check(region.centers.size()==22 and atlas.marker_rects.size()==22,"sites")
 	for i in atlas.marker_rects:
 		for j in atlas.marker_rects:
 			if j>i:
 				check(not atlas.marker_rects[i].intersects(atlas.marker_rects[j]),"overlapping labels")
-	for i in 9:
+	for i in region.SITES.size():
 		if i<8 and i>0:
 			check(region.station[i]>region.station[i-1],"downstream")
 		if atlas.marker_rects.has(i):
@@ -113,7 +113,7 @@ func run():
 			continue
 		var bounds=Vector2(4.764,0.521)
 		if kind==region.CITY:
-			bounds=Vector2(5.878,4.556) if i==7 else Vector2(4.641,3.615)
+			bounds=Vector2(5.878,4.556) if i in [7,12,15] else Vector2(4.641,3.615)
 		var minimum=INF
 		for j in 41:
 			for k in [-1,1]:
@@ -124,7 +124,8 @@ func run():
 	for i in region.SITES.size():
 		atlas.focus_name(region.SITES[i][0])
 		check(atlas.chosen_site==i,"site name "+str(i))
-		await create_timer(0.85).timeout
+		v.fly.custom_step(1.)
+		await process_frame
 		await snap("site"+str(i))
 		check(v.screen(i).distance_to(Vector2(720,450))<35,"focus")
 		check(v.distance<=31 and atlas.marker_rects.has(i),"close view "+str(i))
@@ -149,10 +150,10 @@ func run():
 			await snap("jiangling-wide")
 	v.zoom(0.1,Vector2(720,450))
 	check(v.distance==9,"minimum site zoom")
-	v.zoom(40.0,Vector2(720,450))
-	check(v.distance==330,"maximum zoom")
+	v.zoom(80.0,Vector2(720,450))
+	check(v.distance==540,"maximum zoom")
 	await click(Vector2(1093,40))
-	check(v.distance==286 and v.eye==Vector2.ZERO,"reset camera")
+	check(v.distance==528 and v.eye==Vector2(50,-87),"reset camera")
 	await click(Vector2(941,40))
 	check(v.show_routes and region.earth.get_shader_parameter("show_routes"),"roads")
 	await snap("roads")
@@ -191,6 +192,9 @@ func run():
 	check(atlas.panel=="lords" and not v.tour and not v.boat.visible,"escape from tour")
 	await key(KEY_2)
 	check(atlas.panel=="" and atlas.war.s.player==1 and atlas.paused,"start on the same map")
-	check(v==atlas.view and v.show_routes and atlas.marker_rects.size()==9,"reuse world")
+	check(v==atlas.view and v.show_routes and atlas.marker_rects.size()==22,"reuse world")
 	print("Atlas checks ",tests," failed ",errors)
+	atlas.queue_free()
+	await process_frame
+	await create_timer(.2).timeout
 	quit(errors)

@@ -1,9 +1,8 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 const D=War.Diplomacy
 const L=War.Logistics
 const Network=preload("res://jingzhou/routes.gd")
 var north
-var classic
 var slot
 
 func allied():
@@ -37,13 +36,6 @@ func troops():
 	w.s.tick+=1
 	D.advance(w)
 	check(w.hostile(1,0) and w.s.diplomacy.honor==[4,4,0] and not D.act(w,0,1,D.TRUCE),"expiry and cooldown")
-	w=War.new(classic,1,true)
-	check(L.send(w,2,7,8,40) and L.raid(w,1,5,w.s.serial),"riders sent")
-	w.advance(15*w.TICK)
-	check(D.act(w,1,2,D.TRUCE) and not L.options(w,1,w.s.armies[0]),"peace blocks raid")
-	check(w.s.armies[1].leg==1 and w.valid_save(w.s),"riders turn back")
-	w.advance(40*w.TICK)
-	check(w.s.men[5]==430 and not L.raid_for(w,1),"riders return empty")
 
 func supplies():
 	var w=allied()
@@ -106,17 +98,9 @@ func politics():
 	bad=w.s.duplicate(true)
 	bad.armies[0].recipient=0
 	check(not w.valid_save(bad),"reject invalid freight")
-	var old=base.s.duplicate(true)
-	old.erase("diplomacy")
-	old.version=10
-	var f=FileAccess.open(slot,FileAccess.WRITE)
-	f.store_var(old)
-	f.close()
-	check(w.restore(slot) and w.s==base.s,"v10 resumes with diplomacy disabled")
 
 func run():
-	north=Network.new(Network.offline("jingxiang"))
-	classic=Network.new(Network.offline("jingzhou"))
+	north=Network.new(Network.offline())
 	slot=OS.get_temp_dir().path_join("diplomacy-%d.dat"%Time.get_ticks_usec())
 	troops()
 	supplies()

@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 const O=War.Operations
 const R=preload("res://jingzhou/routes.gd")
 var network
@@ -10,7 +10,7 @@ func trial(c=0,f=0):
 	return w
 
 func run():
-	network=R.new(R.offline("jingxiang"))
+	network=R.new(R.offline())
 	for c in 3:
 		for f in 3:
 			var w=trial(c,f)
@@ -194,9 +194,3 @@ func files():
 		var bad=w.s.duplicate(true)
 		bad.operations[key]=null
 		check(not w.valid_save(bad),"reject malformed "+key)
-	var old=War.new(network)
-	var file=FileAccess.open(slot,FileAccess.WRITE)
-	old.s.erase("operations")
-	file.store_var(old.s)
-	file.close()
-	check(w.restore(slot) and not w.s.operations and w.known(15),"v19 migration")

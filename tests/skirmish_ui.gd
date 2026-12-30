@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func enter():
 	for i in 200:
@@ -14,8 +14,9 @@ func run():
 	board.save_path=OS.get_temp_dir().path_join("jz-screen-"+str(Time.get_ticks_usec())+".dat")
 	root.add_child(board)
 	await process_frame
-	board.begin(2)
+	board.begin(2,false)
 	var w=board.war
+	w.drill_at(8)
 	w.dispatch(1,5,8,4,300,10)
 	w.dispatch(2,8,5,10,210)
 	board.paused=false
@@ -48,8 +49,9 @@ func run():
 	check(board.combat.phase=="report" and w.s.owners[8]==1,"fast-result defense")
 	await key(KEY_ENTER)
 	check(board.panel=="" and board.combat==null,"return after quick result")
-	board.begin(2)
-	board.war.dispatch(2,7,6,9,300)
+	board.begin(2,false)
+	board.war.s.men[10]=350
+	board.war.dispatch(2,10,20,11,300)
 	board.paused=false
 	await enter()
 	await snap("port-battle")
@@ -83,7 +85,7 @@ func run():
 	check(board.panel=="battle" and board.combat.phase=="deploy" and board.war.pending==saved,"reload battle from start")
 	await click(1342,793)
 	await key(KEY_SPACE)
-	check(board.war.s.owners[6]==2 and board.war.s.station[9]==6,"return from port")
+	check(board.war.s.owners[20]==2 and board.war.s.station[11]==20,"return from port")
 	DirAccess.remove_absolute(board.save_path)
 	print("Combat UI ",count," failed ",errors)
 	quit(errors)

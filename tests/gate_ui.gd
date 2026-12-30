@@ -50,4 +50,7 @@ func run():
 	await key(KEY_SPACE)
 	check(not FileAccess.file_exists(board.save_path),"no campaign changes")
 	print("Gate UI ",count," failed ",errors)
+	board.queue_free()
+	await process_frame
+	await create_timer(.2).timeout
 	quit(errors)

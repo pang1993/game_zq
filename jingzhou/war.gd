@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Province=preload("res://jingzhou/province.gd")
 const House=preload("res://jingzhou/house.gd")
 const Operations=preload("res://jingzhou/operations.gd")
 const Fronts=preload("res://jingzhou/fronts.gd")
@@ -26,7 +27,8 @@ const SEAL=["刘","孙","曹"]
 const COLOR=[Color("25785a"),Color("b34b31"),Color("325d96")]
 const People=preload("res://jingzhou/personnel.gd")
 const HERO=People.HERO
-const SLOT="user://jingzhou_050.dat"
+const SLOT="user://jingxiang.dat"
+const SAVE_VERSION=15
 const DAY=240
 const TICK=0.15
 const RECRUIT=50
@@ -44,7 +46,7 @@ func _init(network,side=2,diplomatic=false,naval=false,living=false):
 	routes=network
 	scenario=network.scenario
 	count_sites=scenario.sites.size()
-	s={"house":House.initial(),"version":14,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+	s={"province":Province.initial(count_sites),"house":House.initial(),"version":SAVE_VERSION,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
 		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
@@ -59,6 +61,20 @@ func _init(network,side=2,diplomatic=false,naval=false,living=false):
 		Story.add(self,0,side,scenario.home[side],LORD[side]+"起兵，领有 %d 地。"%s.owners.count(side))
 		Story.seek(self)
 	log_event("统领%s军，夺取全境 %d 处据点。"%[LORD[side],count_sites])
+
+# Local battle exercises keep the full campaign terrain and road graph.
+func drill_at(at):
+	match at:
+		4:
+			s.station[0]=3
+			s.station[6]=4
+			s.men[3]=420
+		8:
+			s.owners[8]=2
+			s.station[10]=8
+			s.station[4]=5
+			s.men[8]=230
+			s.men[5]=430
 
 func hostile(a,b):
 	return a!=b and Diplomacy.status(s,a,b)==Diplomacy.WAR
@@ -83,7 +99,7 @@ func governor(i):
 
 func birthplace(h):
 	if h<20:return scenario.talent[h-People.RETAINERS]
-	return HERO[h].home if count_sites==22 else [3,5,7,8][h%4]
+	return HERO[h].home
 
 func candidates(i):
 	var result=[]
@@ -240,6 +256,11 @@ func income(i):
 	return [food+bonus.grain+growth[0]+Economy.bonus(s,i,1),Economy.taxes(tax+Economy.bonus(s,i,2),s.economy[i].trust)+bonus.money+growth[1]]
 
 func levy(i):
+	var terms=base_levy(i)
+	if terms and s.province[i].bins[1]:terms[1]-=12
+	return terms
+
+func base_levy(i):
 	if SITES[i][1]==Region.CITY:
 		var boost=[10,0,-5][s.campaign.level] if s.operations and s.owners[i]==s.player else 0
 		return [RECRUIT+boost+scenario.bonuses.get(i,{}).get("recruits",0)+Economy.bonus(s,i,3)+building_bonus(i,Works.BARRACKS)+People.effects(governor(i)).troops,40,12+4*s.cities[i].levels[Works.BARRACKS]]
@@ -269,6 +290,7 @@ func recruit(i,side):
 	if s.owners[i]!=side or recruit_reason(i)!="":
 		return false
 	var limits=levy(i)
+	Province.consume(self,i,1,"征兵省 12 钱")
 	s.money[i]-=limits[1]
 	s.grain[i]-=limits[2]
 	s.people[i]-=limits[0]
@@ -406,6 +428,9 @@ func station_column(o,at):
 	for id in Corps.heroes(o):
 		s.station[id]=at
 
+func march_fatigue(h,urgent,mounted):
+	return maxi(0,(22 if urgent else 10)-House.mount(s,h)-(6 if mounted else 0))
+
 func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	if pending or s.outcome!=0 or a<0 or a>=count_sites or s.owners[a]!=side or h not in officers(a):
 		return false
@@ -432,10 +457,11 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	s.serial+=1
 	s.grain[a]-=cost+cargo
 	s.men[a]-=men
+	var mounted=men>0 and Province.consume(self,a,2,"行军疲劳少 6")
 	for id in team:
 		s.station[id]=-1
 		Careers.note(self,id,SITES[a][0]+"出发，赴"+SITES[b][0])
-		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+(22 if urgent else 10)-House.mount(s,id))
+		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+march_fatigue(id,urgent,mounted))
 	s.campaign.orders[side]+=1
 	s.campaign.rest[a]=0
 	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
@@ -657,6 +683,7 @@ func apply_battle(result):
 		site.governor=-1
 		site.appointed=false
 		Economy.capture(self,b)
+		Province.capture(self,b)
 		s.owners[b]=order.side
 		if s.navy and b in s.navy.bases:
 			s.navy.bases[b]=Navy.empty()
@@ -772,7 +799,10 @@ func daily():
 	s.recruited.clear()
 	for i in s.cities:
 		s.cities[i].appointed=false
-	for i in count_sites:settle_local(i)
+	Province.harvest(self)
+	for i in count_sites:
+		settle_local(i)
+		Province.computer(self,i)
 
 func settle_local(i):
 	var yields=income(i)
@@ -787,12 +817,21 @@ func outlook(i,plan):
 	var data=trial.s
 	data.tick=(s.tick/DAY+1)*DAY
 	data.recruited.clear()
-	var project=trial.facility(i)
-	if project.kind>=0 and project.due<=data.tick:
-		project.work=1
-		trial.finish_works()
+	for j in count_sites:
+		var project=trial.facility(j)
+		if project.kind<0:continue
+		if project.due<=data.tick:project.work=1
+		else:project.work+=100+People.effects(project.governor).speed
+	trial.finish_works()
+	Province.advance(trial)
+	Province.harvest(trial)
 	Economy.configure(trial,i,s.player,plan.mode,plan.budget,plan.cash,plan.stock)
-	return trial.settle_local(i)
+	var reserve=data.grain[i]-s.grain[i]
+	var receipts=data.money[i]-s.money[i]
+	var result=trial.settle_local(i)
+	result.extra_food=reserve
+	result.extra_money=receipts
+	return result
 
 func committed(side,at):
 	return s.armies.any(func(o):return not o.has("task") and o.side==side and o.path[-1]==at)
@@ -879,7 +918,7 @@ func computer(side):
 			return Logistics.raid(self,side,best.from,best.id)
 		var team=Strategy.formation(self,best.from,best.hero,best.men) if best.kind=="march" and s.owners[best.to]!=side else []
 		if dispatch(side,best.from,best.to,best.hero,best.men,best.get("cargo",0),false,team):
-			if best.kind=="march" and s.owners[best.to]!=side and s.tick>=2*DAY and not reinforced and (routes.region.north or side==2 or s.campaign.level==2):
+			if best.kind=="march" and s.owners[best.to]!=side and s.tick>=2*DAY and not reinforced:
 				if not Strategy.flank(self,side,best):
 					Strategy.support(self,side,best.from,best.to)
 			if best.kind=="muster":
@@ -910,6 +949,7 @@ func step():
 	s.tick+=1
 	Diplomacy.advance(self)
 	Navy.advance(self)
+	Province.advance(self)
 	# Buildings finished at midnight or enemy arrival count immediately.
 	finish_works()
 	if s.tick%DAY==0:
@@ -969,73 +1009,13 @@ func save(path=SLOT):
 	file.close()
 	return written and DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
 
-static func saved_map(path):
-	var file=FileAccess.open(path,FileAccess.READ)
-	if not file:return ""
-	var data=file.get_var()
-	return data.get("scenario",Region.Scenarios.CLASSIC) if typeof(data)==TYPE_DICTIONARY and typeof(data.get("scenario",""))==TYPE_STRING else ""
-
 func restore(path=SLOT):
 	var file=FileAccess.open(path,FileAccess.READ)
 	if file==null:
 		return false
 	var data=file.get_var()
 	file.close()
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==1 and not data.has("cities"):
-		data.version=2
-		data.cities=Works.initial()
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==2:
-		if typeof(data.get("station"))!=TYPE_ARRAY or data.station.size()!=People.RETAINERS or typeof(data.get("cities"))!=TYPE_DICTIONARY or typeof(data.get("tick"))!=TYPE_INT:
-			return false
-		data.version=3
-		data.factions=People.factions()
-		for h in range(People.RETAINERS,HERO.size()):
-			data.station.append(People.FREE)
-		for city in data.cities.values():
-			if typeof(city)!=TYPE_DICTIONARY or typeof(city.get("due"))!=TYPE_INT:
-				return false
-			city.governor=-1
-			city.appointed=false
-			city.work=(city.due-data.tick)*100 if city.due else 0
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==3:
-		data.version=4
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==4:
-		data.version=5
-		data.unfed=[0,0,0,0,0,0,0,0,0]
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==5:
-		data.version=6
-		data.plans={}
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==6:
-		data.version=7
-		if not data.has("campaign"):
-			data.campaign=Campaign.initial(count_sites,HERO.size())
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==7:
-		data.version=8
-		data.posts=Works.initial(true)
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==8:
-		data.version=9
-		data.careers=Careers.initial()
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==9:
-		data.version=10
-		data.economy=Economy.initial()
-	if typeof(data)==TYPE_DICTIONARY and not data.has("scenario"):
-		data.scenario=Region.Scenarios.CLASSIC
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==10:
-		data.version=11
-		data.diplomacy=Diplomacy.initial()
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==11:
-		data.version=12
-		data.navy={}
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==12:
-		data.version=13
-		data.story={}
-	if typeof(data)==TYPE_DICTIONARY and data.get("version")==13:
-		data.version=14
-		data.fronts=Fronts.initial()
-	if typeof(data)==TYPE_DICTIONARY and not data.has("operations"):data.operations={}
-	if typeof(data)==TYPE_DICTIONARY and typeof(data.operations)==TYPE_DICTIONARY and data.operations and not data.operations.has("book"):
-		data.operations.book=Operations.Book.initial()
-	if not House.upgrade(self,data) or not valid_save(data):
+	if not valid_save(data):
 		return false
 	s=data
 	pending={}
@@ -1045,7 +1025,7 @@ func restore(path=SLOT):
 	return true
 
 func valid_save(data):
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=14 or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
+	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=SAVE_VERSION or data.get("scenario")!=scenario.id or not data.has_all(s.keys()):
 		return false
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
@@ -1066,7 +1046,7 @@ func valid_save(data):
 	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
 	if not Story.valid(data,DAY) or not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
-	if not House.valid(data) or not Operations.valid(data,routes.links):return false
+	if not Province.valid(self,data) or not House.valid(data) or not Operations.valid(data,routes.links):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
 	if data.owners.max()>2 or data.men.min()<1:

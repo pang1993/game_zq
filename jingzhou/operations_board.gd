@@ -1,7 +1,7 @@
 extends RefCounted
 
 const O=preload("res://jingzhou/operations.gd")
-const POINTS=preload("res://jingzhou/front_board.gd").NORTH
+const POINTS=preload("res://jingzhou/front_board.gd").POINTS
 const STORY=[
 	["汉水两岸，一渡定南北。","从襄阳强渡，或自上庸夺武当港，","再从两岸合围樊城，提防新野援军。"],
 	["钟祥扼水路，舟师先行。","从沙洋出船护航，牵制钟祥守军，","也可从荆门经宜城绕击渡口。"],
@@ -38,7 +38,6 @@ func open(u):
 		pick(u.war,u.chosen_site if u.opened else goals[1])
 
 func begin(u):
-	u.switch_region(u.Scenarios.NORTH)
 	u.war=u.War.new(u.life.routes,lord,true,true,true)
 	u.war.s.campaign.level=u.command.level
 	O.start(u.war,chapter)

@@ -15,7 +15,7 @@ const AID=20
 const FOOD=10
 const DRAFT=6
 
-static func initial(n=Region.Scenarios.BASE.owners.size()):
+static func initial(n=Region.CATALOG.size()):
 	var entries=[]
 	for i in n:
 		entries.append({"trust":START,"sector":0,"changed":-1,"aided":-1,"mode":0,
@@ -157,6 +157,9 @@ static func delegate(w,i):
 	if d.trust<60:
 		if funds>=AID and food>=FOOD and aid(w,i,side):return "赈济"
 		return "赈济待款"
+	if s.province[i].order<50:
+		var patrol=w.Province.manage(w,i,1,funds,food)
+		if patrol:return patrol
 	var k=base(i,d.mode)
 	var site=w.facility(i)
 	if site.levels[k] and d.sector!=d.mode:
@@ -165,6 +168,9 @@ static func delegate(w,i):
 	if d.mode==3 and s.men[i]<360 and d.trust>=66 and not w.recruit_reason(i):
 		var levy=w.levy(i)
 		if funds>=levy[1] and food>=levy[2] and w.recruit(i,side):return "征兵 %d"%levy[0]
+	if d.mode in [2,3] and d.sector==d.mode:
+		var order=w.Province.manage(w,i,d.mode,funds,food)
+		if order:return order
 	if site.kind>=0:return "施工中"
 	var choices=[k,Works.FARM,Works.MARKET]
 	if d.mode==3:choices.append_array([Works.WALL,Works.BARRACKS])

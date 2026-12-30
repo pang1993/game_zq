@@ -12,8 +12,6 @@ func _ready():
 		story_trial()
 	elif "--naval" in args:
 		river_trial()
-	elif "--jingxiang" in args:
-		switch_story(Scenarios.NORTH)
 	elif "--hd2d" in args:
 		practice()
 		combat.follow_hero()
@@ -27,12 +25,8 @@ func _ready():
 		careers_start()
 	elif "--corps" in args:
 		corps_start()
-	elif "--counter" in args:
-		open_counter()
 	elif "--dangyang" in args:
 		practice(0,true)
-	elif "--zhijiang" in args:
-		open_port_trial()
 	elif "--jiangling" in args:
 		open_tour()
 		waterfront()
@@ -42,39 +36,6 @@ func _ready():
 		for arg in args:
 			if arg.begins_with("--site="):
 				focus_name(arg.trim_prefix("--site="))
-
-# Real campaign, preset orders only. No manual slot is touched.
-func open_counter():
-	begin(1,false)
-	war.s.campaign.level=1
-	war.build(8,War.Works.WALL,2)
-	war.dispatch(1,5,8,4,290,20)
-	war.advance(113*War.TICK)
-	if not war.pending.has("wall"):
-		resume_map(8)
-		return
-	var plan=War.Siege.new(war.pending)
-	plan.select(true,true)
-	war.complete_battle(war.strategic_result(plan))
-	war.dispatch(2,7,8,8,160)
-	resume_map(8)
-	if panel=="":
-		command.open(self,0,8)
-
-# Advance a fresh campaign to the first attack on Zhijiang. The player
-# can continue the real war, including the earlier battle at Nanjin.
-func open_port_trial():
-	begin(1,false)
-	war.s.campaign.level=1
-	while war.s.tick<2*War.DAY and not war.pending and not war.s.outcome:
-		war.step()
-		if war.threats().any(func(a):return a.at==War.Harbour.SITE):
-			break
-	resume_map(War.Harbour.SITE)
-	if panel=="" and War.Harbour.options(war,war.s.player):
-		open_intel()
-		select_front(War.Harbour.SITE)
-		port_plans=true
 
 func _exit_tree():
 	# Shared across battles, released before the rendering server shuts down.

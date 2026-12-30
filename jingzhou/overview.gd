@@ -200,8 +200,8 @@ func landscape(u):
 		u.draw_arc(p,25+3*sin(u.time*3),0,TAU,36,u.DANGER,3,true)
 
 func mini_point(u,p,rect):
-	var start=Vector2(-151,-276) if u.view.region.north else Vector2(-151,-87)
-	var extent=Vector2(392,339) if u.view.region.north else Vector2(308,172)
+	var start=Vector2(-151,-276)
+	var extent=Vector2(392,339)
 	return rect.position+(p-start)/extent*rect.size
 
 func miniature(u,rect,interactive):
@@ -235,7 +235,7 @@ func jump(u,dots):
 
 func controls(u):
 	u.btn(Rect2(542,26,81,44),"查找 G",open.bind(u),0,true,"",16)
-	if u.opened or u.following>=0 or not u.view.region.north:return
+	if u.opened or u.following>=0:return
 	u.frame(Rect2(20,563,232,242))
 	u.label("荆襄形势",35,592,19,C.GOLD)
 	u.txt("%d / %d"%[u.war.s.owners.count(u.war.s.player),u.SITES.size()],230,592,16,C.PAPER,2)
@@ -297,7 +297,7 @@ func pin(u,i,p):
 # Cartouche on the eastern paper margin. Never cover displaced site labels.
 func cartouche(u):
 	var v=u.view
-	if not v.region.north or v.distance<470 or u.opened or u.panel!="":return
+	if v.distance<470 or u.opened or u.panel!="":return
 	var area=Rect2(1240,249,162,454)
 	for r in u.marker_rects.values():
 		if r.intersects(area):return

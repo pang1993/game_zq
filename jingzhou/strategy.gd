@@ -112,7 +112,7 @@ static func muster(w,side,goal):
 # of the same opponent. Do not send a duplicate column into the same fight.
 static func flank(w,side,primary):
 	var s=w.s
-	if (s.campaign.level!=2 and not (s.campaign.level==1 and w.routes.region.north)) or s.owners[primary.to]==side:
+	if s.campaign.level==0 or s.owners[primary.to]==side:
 		return false
 	var best={}
 	var lead=40
@@ -125,7 +125,7 @@ static func flank(w,side,primary):
 			continue
 		n=mini(n,w.Careers.limit(w,h))
 		for j in w.routes.links[at]:
-			if j in [primary.to,w.GatePlan.SITE] or not w.hostile(side,s.owners[j]) or (not w.routes.region.north and s.owners[j]!=s.owners[primary.to]) or w.committed(side,j):
+			if j in [primary.to,w.GatePlan.SITE] or not w.hostile(side,s.owners[j]) or w.committed(side,j):
 				continue
 			if w.supply([at,j],n)+w.Rations.upkeep(s.men[at]-n)>s.grain[at]:
 				continue
@@ -193,7 +193,7 @@ static func converge(w,side,goal):
 # Rescue a threatened post first. Only idle, supplied garrisons can supply it.
 static func regional(w,side):
 	var s=w.s
-	if not w.routes.region.north or s.campaign.level==0:return false
+	if s.campaign.level==0:return false
 	for warning in w.threats(side):
 		var at=warning.at
 		if w.committed(side,at) or w.defense(at)>=w.column_power(warning.order):continue
@@ -224,7 +224,7 @@ static func regional(w,side):
 # avoid stripping it if the pact will expire before the march is useful.
 static func redeploy(w,side):
 	var s=w.s
-	if not s.diplomacy.enabled or not w.routes.region.north:return false
+	if not s.diplomacy.enabled:return false
 	var best={}
 	var top=-INF
 	for friend in 3:

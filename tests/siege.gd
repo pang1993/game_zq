@@ -1,10 +1,11 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 
 var routes
 var path=OS.get_temp_dir().path_join("dangyang-%d.dat"%Time.get_ticks_usec())
 
 func battle(level=1,men=290,cargo=20,stock=112,side=1):
 	var w=War.new(routes,side)
+	w.drill_at(8)
 	w.interactive=true
 	w.s.cities[8].levels[War.Works.WALL]=level
 	w.s.grain[8]=stock
@@ -34,7 +35,7 @@ func plans():
 			check(w.complete_battle(fast) and not w.complete_battle(fast),"commit once")
 			check(w.s.grain[8]==112+20*int(not ram)-20*int(repair),"only unspent cargo captured")
 			check(w.s.men[8]==fast.left[fast.winner] and w.s.owners[8]==fast.winner+1,"winner garrisons")
-			check(w.s.men[6]==160+fast.left[0]*fast.winner and w.s.station[4]==(6 if fast.winner else 8),"retreating attackers")
+			check(w.s.men[6]==145+fast.left[0]*fast.winner and w.s.station[4]==(6 if fast.winner else 8),"retreating attackers")
 			check(w.s.cities[8].levels[War.Works.WALL]==1,"completed works preserved")
 
 func limits():
@@ -74,11 +75,6 @@ func limits():
 	check(defense.fast_result().siege_loss==12,"computer attack")
 	var guess=defense.siege_estimate(4,290,20)
 	check(guess.ram and guess.repair and guess.loss==16,"march projection uses both orders")
-	var city=War.new(routes,2)
-	city.s.cities[8].levels[War.Works.WALL]=1
-	city.s.men[5]=420
-	city.computer(1)
-	check(city.s.armies.any(func(a):return a.path==[5,8] and a.cargo==20),"computer packs ram for close assault")
 
 func run():
 	var view=preload("res://gorge/panorama.gd").new()

@@ -9,7 +9,7 @@ func council(w):
 	super(w)
 
 func run():
-	var routes=Network.new(Network.offline("jingxiang"))
+	var routes=Network.new(Network.offline())
 	for side in 3:campaign(routes,side,true,true,true)
 	print("Stories campaign ",checks," failed ",errors)
 	quit(errors)

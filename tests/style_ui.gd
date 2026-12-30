@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
@@ -28,7 +28,6 @@ func run():
 	await key(KEY_F8)
 	check(board.Mix.enabled and not board.Mix.soft,"restore sound")
 	await key(KEY_ESCAPE)
-	await key(KEY_TAB)
 	await create_timer(1.65).timeout
 	await snap("v19-north")
 	await click(199,794)
@@ -40,7 +39,7 @@ func run():
 	await key(KEY_Y)
 	await snap("v19-ledger")
 	await key(KEY_ESCAPE)
-	board.switch_story(board.Scenarios.CLASSIC)
+	board.choose_lord()
 	board.begin(1)
 	var w=board.war
 	w.Logistics.send(w,1,4,6,40)

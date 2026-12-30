@@ -196,7 +196,7 @@ func flash(message):
 	until=time+3.
 
 func draw_map():
-	if view.region.north:overview.landscape(self)
+	overview.landscape(self)
 	if war.s.navy and view.distance>60:admiralty.lanes(self)
 	if panel=="target" and view.distance>80:
 		for i in life.routes.links[chosen_site]:
@@ -208,6 +208,7 @@ func draw_map():
 	for a in alerts:
 		if view.distance>60:
 			route_line(a.path,Color("ff7356"))
+	draw_merchants()
 	draw_sites()
 	if panel=="target":
 		draw_destinations()
@@ -221,6 +222,25 @@ func draw_map():
 		box(Rect2(405,91,554,43),INK,EDGE)
 		txt(note,682,112,16,PAPER,1)
 
+func draw_merchants():
+	var s=war.s
+	for i in war.count_sites:
+		var t=s.province[i].trip
+		if not t or t.side!=s.player:continue
+		var ratio=1.-float(t.due-s.tick)/war.routes.cart_ticks(i,t.to)
+		var p=war.routes.sample(i,t.to,ratio)+Vector3.UP*.65
+		if view.lens.is_position_behind(p):continue
+		var a=view.lens.unproject_position(p).round()
+		var water=war.routes.afloat(i,t.to)
+		var lines=["  g  "," gg  ","ggg  ","  g  ","bbbbb"," bbb "] if water else [" ggg ","ggggg"," bbb ","bbbbb"," b b "]
+		for y in lines.size():
+			for x in 5:
+				var c=lines[y][x]
+				if c!=" ":box(Rect2(a.x+3*x-7,a.y+3*y-8,3,3),GOLD if c=="g" else Color("673628"))
+		if view.distance<100:
+			box(Rect2(a.x-30,a.y-34,60,23),Color(INK,.9),GOLD)
+			txt(War.Province.GOODS[t.kind] if t.kind else "商队",a.x,a.y-23,14,GOLD,1)
+
 func draw_hud():
 	overview.cartouche(self)
 	overview.controls(self)
@@ -228,7 +248,7 @@ func draw_hud():
 	box(Rect2(22,20,510,58),Color(INK,.96),EDGE)
 	box(Rect2(31,29,40,40),War.COLOR[s.player],GOLD)
 	label(War.SEAL[s.player],51,49,24,PAPER,1)
-	txt(war.date_text(),88,49,18,PAPER)
+	txt(War.Province.SEASONS[War.Province.cycle(war)%4]+"  "+war.date_text(),82,49,16,PAPER)
 	btn(Rect2(243,28,88,42),"继续" if paused else "暂停",toggle_clock,2,true,"",17)
 	for k in 3:
 		btn(Rect2(341+k*62,28,56,42),str(RATE[k])+"×",set_rate.bind(RATE[k]),1 if not paused and speed==RATE[k] else 0,true,"",16)
@@ -483,7 +503,7 @@ func draw_levy(x,y,i):
 		txt(war.recruit_reason(i),x+182,y+232,18,DANGER,1)
 		return
 	var plan=R.after_levy(war,i,terms)
-	label("征募 %d 人"%terms[0],x+22,y+204,23,PAPER)
+	label("征募 %d 人"%terms[0]+("   军械 −1" if war.s.province[i].bins[1] else ""),x+22,y+204,23,PAPER)
 	txt("钱 −%d   粮 −%d   民心 %d → %d"%[terms[1],terms[2],war.s.economy[i].trust,war.s.economy[i].trust-War.Economy.DRAFT],x+22,y+245,18,GOLD)
 	txt("驻军   %d → %d"%[war.s.men[i],war.s.men[i]+terms[0]],x+22,y+279,18)
 	txt(R.summary(plan),x+22,y+312,16,DANGER if plan.net<0 else JADE)

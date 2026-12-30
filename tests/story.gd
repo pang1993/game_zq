@@ -1,15 +1,13 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 
 const S=War.Story
 const R=preload("res://jingzhou/routes.gd")
 const D=War.Diplomacy
 var north
-var classic
 var slot=OS.get_temp_dir().path_join("chronicle-%d.dat"%Time.get_ticks_usec())
 
 func run():
-	north=R.new(R.offline("jingxiang"))
-	classic=R.new(R.offline("jingzhou"))
+	north=R.new(R.offline())
 	alliance()
 	relations()
 	prison()
@@ -47,13 +45,14 @@ func alliance():
 	check(copy.s.owners[7]==1 and not copy.s.story.loan and copy.valid_save(copy.s),"return city")
 
 func relations():
-	var w=War.new(classic,0,true,true,true)
+	var w=War.new(north,0,true,true,true)
 	var s=w.s
 	var team=[w.Corps.unit(0,100,0),w.Corps.unit(2,100,1)]
 	var strength=w.Corps.power(w,0,200,team)
 	check(S.cohesion(s,team)==6 and S.relation(s,0,2)=="结义","brothers")
 	S.change(s,0,2,-150)
 	check(S.cohesion(s,team)==-5 and w.Corps.power(w,0,200,team)<strength,"rivals reduce power")
+	s.station[0]=3
 	var money=s.money[3]
 	check(S.teach(w,0,1) and not S.teach(w,1,0) and s.money[3]==money-25,"teacher chain")
 	check(S.relation(s,0,1)=="恩师" and w.valid_save(s),"relationship saved")
@@ -67,9 +66,11 @@ func relations():
 	check(s.factions[0]!=0 and w.valid_save(s),"defection")
 
 func prison():
-	var w=War.new(classic,2,true,true,true)
-	w.dispatch(2,7,6,8,480)
-	w.advance(115*w.TICK)
+	var w=War.new(north,2,true,true,true)
+	w.s.men[10]=490
+	w.s.navy.bases[20].mode=w.Navy.ESCORT
+	w.dispatch(2,10,20,11,480)
+	w.advance(w.routes.duration(10,20)*w.TICK)
 	check(w.s.station[7]==-4 and w.save(slot),"battle capture")
 	var honor=w.s.diplomacy.honor[2]
 	check(S.sentence(w,7,true) and not S.sentence(w,7,false) and w.s.station[7]==S.DEAD and w.s.diplomacy.honor[2]==honor-18 and w.valid_save(w.s),"execution")
@@ -124,10 +125,3 @@ func persistence():
 	broken.story.teachers={}
 	broken.story.current.h=99
 	check(not w.valid_save(broken),"reject bad candidate")
-	var data=w.s.duplicate(true)
-	data.erase("story")
-	data.version=12
-	var file=FileAccess.open(slot,FileAccess.WRITE)
-	file.store_var(data)
-	file.close()
-	check(w.restore(slot) and w.s.version==14 and not w.s.story and w.s.navy and w.s.diplomacy.enabled,"legacy rules retained")

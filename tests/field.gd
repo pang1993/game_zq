@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 const Net=preload("res://jingzhou/routes.gd")
 const House=War.House
 const B=War.Battle
@@ -7,7 +7,7 @@ var net
 var slot=OS.get_temp_dir().path_join("field-%d.dat"%Time.get_ticks_usec())
 
 func run():
-	net=Net.new(Net.offline("jingxiang"))
+	net=Net.new(Net.offline())
 	recruit()
 	tactics()
 	contact()
@@ -155,12 +155,3 @@ func files():
 	var d=s.duplicate(true)
 	d.operations.book.trend[0][1]=100
 	check(not w.valid_save(d),"bad graph")
-	var old=fresh().s
-	old.erase("house")
-	old.operations.erase("book")
-	old.story.ties={1:57,22:82,85:37,190:64}
-	for a in [old.station,old.factions,old.careers,old.campaign.fatigue]:a.resize(20)
-	var file=FileAccess.open(slot,FileAccess.WRITE)
-	file.store_var(old)
-	file.close()
-	check(w.restore(slot) and w.Story.link(w.s,4,5)==37 and w.Story.link(w.s,9,10)==64 and w.s.careers.size()==60,"legacy relationship stride")

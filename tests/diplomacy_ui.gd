@@ -1,11 +1,10 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
 	board.save_path=OS.get_temp_dir().path_join("treaty-%d.dat"%Time.get_ticks_usec())
 	root.add_child(board)
 	await process_frame
-	await key(KEY_TAB)
 	await click(805,628)
 	check(not board.diplomacy_on,"no diplomacy toggle")
 	await click(805,628)
@@ -39,14 +38,14 @@ func run():
 	check(board.panel=="envoys" and board.envoys.other==0,"map pact deadline opens right faction")
 	await key(KEY_ESCAPE)
 	check(w.save(board.save_path),"treaty save")
-	board.switch_story("jingzhou")
+	board.choose_lord()
 	await snap("v12-saved-lords")
 	await click(805,628)
 	check(board.panel=="lords" and not board.diplomacy_on,"settings still accessible with existing save")
 	await click(805,628)
 	board.restore_game()
 	await process_frame
-	check(board.war.s==w.s,"restore cross scenario")
+	check(board.war.s==w.s,"restore treaty")
 	w=board.war
 	await key(KEY_D)
 	await click(250,300)

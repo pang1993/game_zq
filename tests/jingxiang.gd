@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 const Network=preload("res://jingzhou/routes.gd")
 
 func council(w):
@@ -7,9 +7,19 @@ func council(w):
 	# With a contested river, Sun keeps the last officer on each front
 	# and concentrates transports before launching a landing.
 	var massed=side==1 and not s.navy.is_empty()
+	# Sun and Cao supply the front with local workshops and use the
+	# rear markets to fund recruitment. In diplomacy-only games keep
+	# their original offer/army script as the negotiation control.
+	var develop=side!=0 and (s.navy or not s.diplomacy.enabled)
 	w.Careers.council(w,side)
 	for i in s.owners.size():
 		if s.owners[i]!=side:continue
+		if develop and not s.navy and s.money[i]>110 and not w.candidates(i):w.House.search(w,i,side)
+		if develop and s.tick%w.DAY==0:
+			var p=s.province[i]
+			var front=w.Logistics.frontier(w,i)
+			w.Province.set_duty(w,i,side,2 if p.order<65 else (0 if front else 1))
+			w.Province.manage(w,i,3 if front else 2,s.money[i]-55,s.grain[i]-50)
 		for h in w.candidates(i):w.hire(i,h,side)
 		if w.officers(i) and i in s.cities:
 			w.appoint(i,w.officers(i)[-1],side)
@@ -44,7 +54,8 @@ func council(w):
 		if best:
 			var path=w.routes.find(i,best[0],s.owners)
 			var cargo=mini(0 if side==2 else 70,s.grain[i]-w.supply(path,best[1]))
-			w.dispatch(side,i,best[0],h,best[1],cargo)
+			var team=[w.Corps.unit(h,best[1],w.Careers.APT[h])] if develop else []
+			w.dispatch(side,i,best[0],h,best[1],cargo,false,team)
 			continue
 		if s.tick%60:continue
 		var reinforcement=[]
@@ -95,7 +106,7 @@ func campaign(routes,side,diplomatic=false,naval=false,living=false):
 	check(w.s.outcome==1 and w.s.owners.count(side)==22 and w.valid_save(w.s),"unify Jingxiang as "+w.LORD[side])
 
 func run():
-	var routes=Network.new(Network.offline("jingxiang"))
+	var routes=Network.new(Network.offline())
 	var w=War.new(routes,0)
 	check(w.count_sites==22 and routes.region.ROWS==677 and w.valid_save(w.s),"expanded map")
 	var unified=w.s.owners.duplicate()
@@ -114,10 +125,10 @@ func run():
 	check(w.dispatch(0,12,13,0,320) and w.dispatch(0,3,4,1,240),"two fronts")
 	check(w.valid_save(w.s),"savable simultaneous orders")
 	var bad=w.s.duplicate(true)
-	bad.scenario="jingzhou"
+	bad.scenario="invalid"
 	check(not w.valid_save(bad),"wrong scenario")
 	bad=w.s.duplicate(true)
-	bad.men.resize(9)
+	bad.men.pop_back()
 	check(not w.valid_save(bad),"truncated garrison")
 	var defense=War.new(routes,0)
 	defense.s.men[17]=500

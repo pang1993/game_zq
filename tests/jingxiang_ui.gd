@@ -1,13 +1,12 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
 	board.save_path=OS.get_temp_dir().path_join("jingxiang-%d.dat"%Time.get_ticks_usec())
 	root.add_child(board)
 	await process_frame
-	await key(KEY_TAB)
 	var w=board.war
-	check(w.count_sites==22,"select Jingxiang")
+	check(w.count_sites==22 and w.s.scenario=="jingxiang","direct Jingxiang launch")
 	await snap("v11-lords")
 	await key(KEY_1)
 	w=board.war
@@ -53,19 +52,18 @@ func run():
 	check(board.following==w.s.serial,"find officer aboard a column")
 	check(w.save(board.save_path),"save in transit")
 	board.choose_lord()
-	await key(KEY_TAB)
-	check(board.war.count_sites==9,"switch back")
+	check(board.war.count_sites==22,"return to Jingxiang")
 	await key(KEY_M)
 	await snap("v11-archive")
 	check(board.command.slots[0].ok,"archive detects expanded save")
 	board.restore_game()
 	await process_frame
-	check(board.war.count_sites==22 and board.war.s==w.s,"cross-scenario restore")
+	check(board.war.count_sites==22 and board.war.s==w.s,"campaign restore")
 	# Save at the northern battle and verify the tactical scene survives a
-	# full map change, including deployment, report and return to the map.
+	# return to the title screen, including deployment, report and return to the map.
 	board.war.advance(80*w.TICK)
 	check(board.war.pending.get("at")==13 and board.war.save(board.save_path),"save at Fancheng")
-	board.switch_story("jingzhou")
+	board.choose_lord()
 	board.restore_game()
 	await snap("v11-fancheng")
 	check(board.panel=="battle" and board.war.pending.terrain==board.war.scenario.terrain[13],"restore at deployment")
@@ -76,18 +74,53 @@ func run():
 	board.begin(0)
 	board.war.s.owners.fill(0)
 	board.war.s.factions.fill(0)
+	board.choose(0)
 	await key(KEY_J)
 	await snap("v11-late")
+	check(board.pages.reports[1]==0,"start with the first nine garrisons")
+	await click(630,125)
+	check(board.pages.reports[1]==1,"second garrison page")
 	await click(630,125)
 	check(board.pages.reports[1]==2,"last garrison page")
+	await click(630,125)
+	check(board.pages.reports[1]==2,"no extra page beyond the 22nd site")
 	await key(KEY_J)
 	await key(KEY_V)
 	await snap("v11-late-budget")
+	await click(531,797)
+	check(board.pages.economy[1]==1,"next page of holdings")
+	await click(172,235)
+	check(board.prefecture.at==7,"manage Jiangling from a second page")
 	await key(KEY_ESCAPE)
 	await key(KEY_L)
 	await snap("v11-late-grain")
-	DirAccess.remove_absolute(board.save_path)
+	await archive_slots()
+	for i in 5:
+		var path=board.command.path(board,i)
+		if FileAccess.file_exists(path):DirAccess.remove_absolute(path)
 	board.queue_free()
 	await process_frame
 	print("Jingxiang UI ",count," failed ",errors)
 	quit(errors)
+
+func archive_slots():
+	# The first slot holds Liu's deployment. Save Sun's campaign separately.
+	board.begin(1)
+	await key(KEY_ESCAPE)
+	await key(KEY_M)
+	await click(969,390)
+	check(board.command.slots[1].ok and board.read_slot(board.save_path).s.player==0,"independent manual slots")
+	await click(969,390)
+	check(board.command.confirm==1,"confirm before replacing a campaign")
+	await click(1161,388)
+	var w=board.war
+	check(board.panel=="" and w.s.player==1 and w.s.tick==80,"load Sun's manual slot")
+	w.advance((w.DAY-w.s.tick-1)*w.TICK)
+	board.paused=false
+	board.update_world(w.TICK)
+	board.paused=true
+	check(w.s.tick==w.DAY and FileAccess.file_exists(board.command.path(board,3)),"midnight autosave")
+	await key(KEY_ESCAPE)
+	await key(KEY_M)
+	await click(1161,585)
+	check(board.panel=="" and board.war!=w and board.war.s==w.s,"load midnight autosave")

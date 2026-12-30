@@ -49,7 +49,7 @@ static func valid(s):
 static func draw(u,w,offset):
 	var rows=w.s.operations.book.trend
 	if not rows:
-		u.txt("旧档未记录结算时的战况",720,437,24,u.DIM,1)
+		u.txt("暂无战况记录",720,437,24,u.DIM,1)
 		return
 	var n=rows.size()
 	var k=maxi(0,n-1-offset)

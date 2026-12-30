@@ -7,8 +7,8 @@ func council(w):
 	if s.tick==80:
 		z.sites=[[11,12],[7,9,20],[13,14]][s.player]
 		z.goal=[13,10,12][s.player]
-		# Sun commits extra port troops. Cao keeps Wancheng in reserve.
-		z.keep=[70,40,90][s.player]
+		# Sun preserves a garrison to keep the port trade open. Cao keeps Wancheng in reserve.
+		z.keep=[70,90,90][s.player]
 		z.chief=[0,4,8][s.player]
 		check(w.Fronts.start(w,0) and z.rows.size()>=2,"multi-column opening")
 	if z.active:
@@ -36,7 +36,7 @@ func council(w):
 	super(w)
 
 func run():
-	var routes=Network.new(Network.offline("jingxiang"))
+	var routes=Network.new(Network.offline())
 	for side in 3:campaign(routes,side,true,true,true)
 	print("Front campaigns ",checks," failed ",errors)
 	quit(errors)

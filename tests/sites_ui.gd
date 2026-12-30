@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 # Capture exactly what the player sees after C, with labels hidden.
 func run():
@@ -9,10 +9,10 @@ func run():
 	await key(KEY_H)
 	board.light_preset=2
 	var v=board.view
-	var sheet=Image.create(1440,900,false,Image.FORMAT_RGB8)
+	var sheet=Image.create(1440,300*ceili(board.SITES.size()/3.),false,Image.FORMAT_RGB8)
 	for i in board.SITES.size():
 		board.zoom_to(i)
-		await v.fly.finished
+		v.fly.custom_step(1.)
 		await process_frame
 		await process_frame
 		RenderingServer.force_draw()
@@ -29,7 +29,7 @@ func run():
 	var path=OS.get_temp_dir().path_join("jingzhou-sites.png")
 	check(sheet.save_png(path)==OK,"save site overview")
 	board.begin(2)
-	board.war.dispatch(2,7,8,8,150)
+	board.war.dispatch(2,13,14,8,150)
 	board.war.advance(45*board.War.TICK)
 	board.update_world(0)
 	check(board.life.units[1].men.all(func(m):return m.mesh is QuadMesh and m.visible),"marching army")
@@ -38,4 +38,7 @@ func run():
 	board.pins=false
 	await snap("road-pixels")
 	print("Sites ",path," ",count," failed ",errors)
+	board.queue_free()
+	await process_frame
+	await create_timer(.2).timeout
 	quit(errors)

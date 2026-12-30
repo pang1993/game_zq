@@ -1,7 +1,6 @@
 extends "res://gorge/atlas.gd"
 
 const War=preload("res://jingzhou/war.gd")
-const GUIDE=["据秭归守峡口，顺江争南津关","扼守夷陵，先取当阳或防守峡口","自江陵出发，经当阳进军夷陵"]
 const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
@@ -47,9 +46,7 @@ var follow_target=-1
 var combat
 var drilling=false
 const Scenarios=Region.Scenarios
-const Routes=preload("res://jingzhou/routes.gd")
-const NORTH_GUIDE=["襄阳控汉水，西联荆山与上庸","江陵支援沙洋，北上争钟祥渡","自宛城南下，守樊城、夺襄阳"]
-var archive_routes={}
+const GUIDE=["襄阳控汉水，西联荆山与上庸","江陵支援沙洋，北上争钟祥渡","自宛城南下，守樊城、夺襄阳"]
 var front_page=0
 var pages={}
 var overview=preload("res://jingzhou/overview.gd").new()
@@ -70,51 +67,15 @@ func segment(rows,key,limit,selected,x,y):
 
 
 func theatre():
-	return "荆襄" if view.region.north else "荆州"
+	return "荆襄"
 
 func guide(side):
-	return NORTH_GUIDE[side] if view.region.north else GUIDE[side]
-
-func switch_region(id):
-	if life.routes.scenario.id==id:return
-	archive_routes[life.routes.scenario.id]=life.routes
-	districts.clear()
-	marker_rects.clear()
-	life.layer.hide()
-	life.layer.queue_free()
-	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	view.queue_free()
-	life=preload("res://jingzhou/life.gd").new()
-	view=Panorama.new()
-	add_child(view)
-	view.setup(id)
-	SITES=view.SITES
-	life.setup(self,view)
-	archive_routes.erase(id)
-	hits.clear()
-	following=-1
-	front_page=0
-
-func switch_story(id):
-	switch_region(id)
-	choose_lord()
-
-func swap_story():
-	switch_story(Scenarios.CLASSIC if view.region.north else Scenarios.NORTH)
+	return GUIDE[side]
 
 func read_slot(path):
-	var id=War.saved_map(path)
-	if id not in Scenarios.TITLES:return null
-	var network=life.routes
-	if id!=network.scenario.id:
-		if id not in archive_routes:archive_routes[id]=Routes.new(Routes.offline(id))
-		network=archive_routes[id]
-	var game=War.new(network)
+	var game=War.new(life.routes)
 	game.interactive=true
 	return game if game.restore(path) else null
-
-func classic_trial():
-	if view.region.north:switch_story(Scenarios.CLASSIC)
 
 var previous_panel=""
 var quitting=false
@@ -128,7 +89,6 @@ func _ready():
 	choose_lord()
 
 func open_tour():
-	classic_trial()
 	if panel!="lords":
 		return
 	panel="tour"
@@ -146,14 +106,17 @@ func refresh_district(i):
 	var sector=war.s.economy[i].sector
 	var tier=War.Economy.level(war.s,i,sector) if sector else 0
 	var wall=war.facility(i).levels[War.Works.WALL] if i in war.s.posts else 0
-	var signature=[sector,tier,wall]
+	var p=war.s.province[i]
+	var watch=p.order>=85
+	var signature=[sector,tier,wall,p.shop,watch]
 	if i in districts:
 		if districts[i].signature==signature:return
 		districts[i].node.queue_free()
 		districts.erase(i)
-	if not sector and not wall:return
+	if not sector and not wall and not p.shop and not watch:return
 	var g=District.new()
 	g.create(i,sector,tier,wall)
+	g.workshops(i,p.shop,watch)
 	districts[i]={"signature":signature,"node":g.build(view.sites[i],view.region.masonry)}
 
 func paint_flags():
@@ -185,34 +148,29 @@ func choose_lord():
 	reset_view()
 
 func corps_start():
-	classic_trial()
-	begin(2,false)
-	war.hire(7,16,2)
-	prepare(6)
+	begin(0,false)
+	war.hire(12,13,0)
+	War.House.search(war,12,0)
+	war.hire(12,20,0)
+	prepare(13)
 	formation.open(self)
-	formation.choose(self,9)
-	formation.choose(self,16)
+	formation.choose(self,13)
+	formation.choose(self,20)
 
-# Use regular quick battle results to reach the first promotion and recruitment.
 func careers_start():
-	classic_trial()
-	war=War.new(life.routes,2)
-	war.dispatch(2,7,6,8,410)
-	war.advance(350*War.TICK)
-	resume_map(War.Harbour.SITE)
-	ledger.open(self,8)
+	begin(0,false)
+	ledger.open(self,0)
 
 func economy_start():
-	classic_trial()
 	war=War.new(life.routes,1)
-	war.appoint(5,4,1)
-	war.build(5,War.Works.MARKET,1)
-	war.build(4,War.Works.WALL,1)
-	war.build(6,War.Works.SPECIAL,1)
-	war.Economy.configure(war,5,1,2,80,40,40)
-	war.Economy.configure(war,6,1,3,80,20,40)
+	war.appoint(7,4,1)
+	war.build(7,War.Works.MARKET,1)
+	war.build(9,War.Works.WALL,1)
+	war.build(20,War.Works.SPECIAL,1)
+	war.Economy.configure(war,7,1,2,80,40,40)
+	war.Economy.configure(war,20,1,3,80,20,40)
 	war.advance(180*War.TICK)
-	resume_map(5)
+	resume_map(7)
 	prefecture.open(self)
 
 func guided_start():
@@ -249,9 +207,7 @@ func restore_game(path=""):
 	if saved==null:
 		notice("无法读取战役存档")
 		return
-	switch_region(saved.scenario.id)
 	war=saved
-	war.routes=life.routes
 	resume_map(war.s.owners.find(war.s.player) if war.s.player in war.s.owners else 7)
 
 func save_game(return_to_title=false):
@@ -324,7 +280,6 @@ func tactics_start(side=0,field=0):
 	combat.planning=true
 
 func practice(side=0,city=false):
-	if panel=="lords":classic_trial()
 	if panel!="lords" and not drilling:
 		return
 	if combat!=null:
@@ -334,9 +289,11 @@ func practice(side=0,city=false):
 	war=War.new(life.routes,side+int(city))
 	war.interactive=true
 	if city:
+		war.drill_at(8)
 		war.build(8,War.Works.WALL,2)
 		war.dispatch(1,5,8,4,290,War.Siege.RAM_COST)
 	else:
+		war.drill_at(4)
 		war.dispatch(0,3,4,0,180)
 	for i in 300:
 		if war.pending:
@@ -355,7 +312,6 @@ func practice(side=0,city=false):
 	begin_combat()
 
 func front_trial():
-	switch_story(Scenarios.NORTH)
 	war=War.new(life.routes,2,true,true,true)
 	resume_map(13)
 	var z=war.s.fronts[0]
@@ -365,7 +321,6 @@ func front_trial():
 	fronts.open(self,0)
 
 func story_trial():
-	switch_story(Scenarios.NORTH)
 	war=War.new(life.routes,1,true,true,true)
 	resume_map(7)
 	annals.open(self)
@@ -375,7 +330,6 @@ func river_trial(guarded=true):
 		combat.hide()
 		combat.queue_free()
 		combat=null
-	switch_story(Scenarios.NORTH)
 	war=War.new(life.routes,1,true,true)
 	war.interactive=true
 	War.Navy.build(war,0,11,1)
@@ -682,8 +636,6 @@ func _input(event):
 	elif panel in ["","intel"] and event.keycode==KEY_J:
 		if panel=="intel": back()
 		else: open_intel()
-	elif panel=="lords" and event.keycode==KEY_TAB:
-		swap_story()
 	elif panel=="lords" and event.keycode==KEY_A:
 		tactics_start()
 	elif panel=="lords" and event.keycode==KEY_V:
@@ -810,7 +762,7 @@ const SYMBOLS=[
 	[0x82,0x1c7,0x82,0x1ff,0xc6,0xc6,0xc6,0xc6,0x1ef],
 	[0x10,0x18,0x1c,0x5e,0xde,0x10,0x1ff,0xfe,0x7c]]
 func site_symbol(p,kind,dye,lit):
-	var n=1.55 if view.region.north and view.distance>=185 else 2.
+	var n=1.55 if view.distance>=185 else 2.
 	draw_circle(p,7*n,INK)
 	draw_circle(p,6.35*n,dye.darkened(.22))
 	draw_arc(p,6.6*n,0,TAU,24,GOLD if lit else EDGE,1.4,true)
@@ -826,7 +778,7 @@ func draw_pin(i):
 		super(i)
 		return
 	var p=view.screen(i)
-	if view.region.north and view.distance>=185:
+	if view.distance>=185:
 		overview.pin(self,i,p)
 		return
 	if p.y<102 or p.y>715 or p.x<0 or p.x>1440:
@@ -1025,7 +977,8 @@ func orders():
 	var power=War.Corps.power(war,hero,size_order,team)
 	var fatigue=war.s.campaign.fatigue[hero]
 	txt("领兵上限  %d     ·     每增加一名随将可多带 200 人"%War.Careers.limit(war,hero,team.size()),290,523,15,JADE)
-	txt("主将疲劳 %d → %d"%[fatigue,mini(100,fatigue+(22 if urgent else 10))],1148,523,15,GOLD,2)
+	var mounted=size_order>0 and war.s.province[chosen_site].bins[2]>0
+	txt(("战马 −1    " if mounted else "")+"主将疲劳 %d → %d"%[fatigue,mini(100,fatigue+war.march_fatigue(hero,urgent,mounted))],1148,523,15,GOLD,2)
 	var guard=war.defense(destination)
 	txt("出发后留守 %d 人     ·     粮余 %d"%[war.s.men[chosen_site]-size_order,grain-cargo-cost],290,584,19,PAPER)
 	if deploying(war.governor(chosen_site)):
@@ -1397,36 +1350,12 @@ func garrison_table():
 		bind_hit(r,select_front.bind(i))
 	var y=266+sites.size()*40
 	rule(125,y,468)
-	txt("荆襄水陆形势" if view.region.north else "荆州水陆形势",126,y+27,17,GOLD)
+	txt("荆襄水陆形势",126,y+27,17,GOLD)
 	txt("江运",453,y+27,15,Color("8acacb"))
 	txt("驿道",535,y+27,15,GOLD)
 	line(424,y+27,445,y+27,Color("8acacb"),3)
 	line(506,y+27,527,y+27,GOLD,3)
-	if view.region.north:
-		overview.miniature(self,Rect2(131,y+48,460,731-y),false)
-		return
-	# Schematic positions keep the closely spaced river posts legible.
-	var mid=(y+798)*0.5
-	var scale=minf(2.0,(754-y)/130.0)
-	var points=[]
-	for p in [Vector2(150,-27),Vector2(206,-19),Vector2(270,-31),Vector2(328,-17),Vector2(385,0),Vector2(425,27),Vector2(493,35),Vector2(566,25),Vector2(495,-28)]:
-		points.append(Vector2(p.x,mid+p.y*scale))
-	for i in points.size():
-		for n in life.routes.links[i]:
-			if n>i:
-				draw_line(points[i],points[n],Color("8acacb") if life.routes.afloat(i,n) else GOLD,2,true)
-	for a in alerts:
-		for j in range(1,a.path.size()):
-			draw_line(points[a.path[j-1]],points[a.path[j]],DANGER,4,true)
-	for i in points.size():
-		var p=points[i]
-		if intel_site==i:
-			draw_arc(p,14,0,TAU,32,GOLD,1.5,true)
-		draw_circle(p,9,DANGER if i in first else PAPER)
-		draw_circle(p,7,War.COLOR[war.s.owners[i]])
-		txt(SITES[i][0],p.x,p.y+(-25 if i in [0,2,4,7,8] else 25),15,PAPER if i in sites else DIM,1)
-		if i in sites:
-			bind_hit(Rect2(p-Vector2(20,20),Vector2(40,40)),select_front.bind(i))
+	overview.miniature(self,Rect2(131,y+48,460,731-y),false)
 
 func front_detail():
 	var at=intel_site

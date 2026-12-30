@@ -7,7 +7,7 @@ const COST=12
 const HOURS=40
 const REST=120
 const MODES=["从容","标准","劲敌"]
-const NAMES=["守峡东进","水陆并进","中路突破"]
+const NAMES=["据襄守峡","沿汉北上","宛城南征"]
 
 static func zeros(n):
 	var a=[]
@@ -19,7 +19,7 @@ static func initial(n,heroes):
 	return {"damage":0,"due":0,"wounded":zeros(n),"rest":zeros(n),"fatigue":zeros(heroes),
 		"last":zeros(n),"displaced":[],"battles":zeros(3),"wins":zeros(3),"losses":zeros(3),
 		"healed":zeros(3),"captures":zeros(3),"orders":zeros(3),"history":[],"level":1,
-		"focus":[-1,-1,-1],"until":zeros(3),"peak":[4,3,2],"tutorial":true}
+		"focus":[-1,-1,-1],"until":zeros(3),"peak":zeros(3),"tutorial":true}
 
 static func valid(data,heroes):
 	var c=data.campaign

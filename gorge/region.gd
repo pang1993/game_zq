@@ -1,6 +1,6 @@
 extends RefCounted
 const WIDTH=641
-var ROWS=493
+const ROWS=677
 const CENTER=Vector2(110.91,30.71)
 const KM=Vector2(111.32*cos(deg_to_rad(30.71)),-111.13)
 const Scenarios=preload("res://gorge/scenarios.gd")
@@ -12,19 +12,14 @@ var scenario
 var SITES
 var han=Curve3D.new()
 var tracks={}
-var north=false
-var origin=246
+const origin=430
 
-func _init(id=Scenarios.CLASSIC):
-	scenario=Scenarios.profile(id)
+func _init():
+	scenario=Scenarios.profile()
 	SITES=scenario.sites
-	north=id==Scenarios.NORTH
-	if north:
-		origin=430
-		ROWS=origin+247
 
 func stream(i):
-	return han if i>=Scenarios.BASE.owners.size() else river
+	return han if i>=Scenarios.HAN_START else river
 
 var heights=PackedFloat32Array()
 var banks=PackedFloat32Array()
@@ -35,6 +30,7 @@ var landings={}
 var villages=[]
 var anchors=[]
 var centers=[]
+var approaches=[]
 var yaw=[]
 # Extra clearance for the enlarged walls at the inside of tight bends.
 # Port wharves can project over water, while town foundations stay inland.
@@ -76,7 +72,7 @@ func channel(curve,file):
 
 func make_sites():
 	channel(river,"changjiang")
-	if north: channel(han,"han")
+	channel(han,"han")
 	for i in SITES.size():
 		var at=(SITES[i][2]-CENTER)*KM
 		var course=stream(i)
@@ -93,6 +89,10 @@ func make_sites():
 		# keep its western end out of the channel, without moving the route.
 		if i==2:
 			at-=dir*1.47
+		# Keep the existing ferry and road approaches on the eastern side
+		# of Xiangyang. The enlarged rampart needs room inside the Han bend.
+		approaches.append(at)
+		if i==12:at.x-=3.5
 		centers.append(at)
 		yaw.append(atan2(-dir.y,dir.x)+(PI if side.y>0 else 0))
 		anchors.append(Vector3(at.x,0.0,at.y))
@@ -100,7 +100,7 @@ func make_sites():
 func build(root):
 	make_sites()
 	var data=FileAccess.get_file_as_bytes("res://gorge/relief.bin")
-	if north: data=FileAccess.get_file_as_bytes("res://gorge/north.bin")+data
+	data=FileAccess.get_file_as_bytes("res://gorge/north.bin")+data
 	assert(data.size()==WIDTH*ROWS*4)
 	var count=WIDTH*ROWS
 	heights.resize(count)
@@ -124,7 +124,7 @@ func build(root):
 	# Preserve the real ridge lines but make room at the banks for enlarged models.
 	for k in SITES.size():
 		var p=centers[k]
-		var pad=7.27 if k==7 else [6.1,4.92,3.26][SITES[k][1]]
+		var pad=7.27 if k in [7,12,15] else [6.1,4.92,3.26][SITES[k][1]]
 		var level=[0.81,0.92,0.48][SITES[k][1]]
 		anchors[k].y=level
 		for z in range(int(p.y)-17,int(p.y)+18):

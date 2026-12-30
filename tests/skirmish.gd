@@ -37,6 +37,7 @@ func reload_contact(w):
 
 func road():
 	var w=start(2)
+	w.drill_at(8)
 	check(w.dispatch(1,5,8,4,310,10) and w.dispatch(2,8,5,10,200,10),"opposite road orders")
 	contact(w)
 	check(w.pending.kind==3 and w.pending.player==1,"meeting engagement as second army")
@@ -57,6 +58,7 @@ func road():
 	w.complete_battle(w.fast_result())
 	check(w.s.station[10]==8 and w.s.armies[0].side==1,"opponent can win")
 	var bypass=start(0)
+	bypass.drill_at(8)
 	bypass.dispatch(1,5,8,4,310)
 	bypass.dispatch(2,8,5,10,200)
 	for i in ceili(routes.duration(8,5)*0.5):
@@ -66,6 +68,7 @@ func road():
 func siege():
 	for side in [0,1]:
 		var w=start(side)
+		w.drill_at(4)
 		w.dispatch(0,3,4,0,310,10)
 		contact(w)
 		check(w.pending.player==side and w.pending.kind==1 and w.pending.heroes==[0,6],"fort attack or defense")
@@ -86,13 +89,15 @@ func siege():
 		check(not w.complete_battle(b.result),"no double award")
 		check(w.s.grain[4]==74,"cargo settled once")
 	var w=start(2)
-	w.dispatch(2,7,6,8,490-10)
+	w.s.men[10]=500
+	w.dispatch(2,10,20,11,480)
 	contact(w)
 	check(w.pending.kind==2,"port battle")
 	var quick=w.fast_result()
 	w.complete_battle(quick)
-	check(w.s.owners[6]==2 and w.s.men[6]==quick.left[0],"fast settlement")
+	check(w.s.owners[20]==2 and w.s.men[20]==quick.left[0],"fast settlement")
 	w=start(0)
+	w.drill_at(4)
 	w.dispatch(0,3,4,0,100)
 	w.dispatch(0,3,4,1,280)
 	contact(w)
@@ -102,6 +107,7 @@ func siege():
 	w.complete_battle(w.fast_result())
 	check(w.s.owners[4]==0 and w.s.station[1]==4 and w.s.armies.is_empty(),"distinct simultaneous arrivals")
 	w=start(0)
+	w.drill_at(4)
 	w.dispatch(0,3,4,0,200)
 	w.dispatch(1,4,3,6,100)
 	for i in 60:

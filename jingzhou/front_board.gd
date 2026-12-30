@@ -1,16 +1,13 @@
 extends RefCounted
 const F=preload("res://jingzhou/fronts.gd")
 # Spread out the two banks so even adjacent crossings have separate hit areas.
-const NORTH=[
+const POINTS=[
 	Vector2(48,306),Vector2(127,316),Vector2(208,311),Vector2(286,314),
 	Vector2(255,369),Vector2(336,375),Vector2(417,393),Vector2(503,379),
 	Vector2(358,307),Vector2(438,288),Vector2(534,249),Vector2(437,218),
 	Vector2(351,160),Vector2(433,135),Vector2(442,80),Vector2(422,27),
 	Vector2(314,76),Vector2(137,100),Vector2(275,234),Vector2(535,173),
 	Vector2(528,314),Vector2(529,81)]
-const SOUTH=[
-	Vector2(50,117),Vector2(135,115),Vector2(231,123),Vector2(292,194),
-	Vector2(273,270),Vector2(356,297),Vector2(415,361),Vector2(513,285),Vector2(437,194)]
 const HELP=[
 	"点选敌地合围。按路程错时出发，途中仍会遭遇敌军。",
 	"每小时查看军情，派最快能先到的部队驰援遇袭据点。",
@@ -142,12 +139,9 @@ func manual(u,row):
 		if not z.rows:F.end(w,z,"军令结束")
 		note="此路已撤令，其他各路的时间不变。"
 
-func positions(u):
-	return NORTH if u.view.region.north else SOUTH
-
 func chart(u,w,z,rows):
 	var base=Vector2(83,213)
-	var pts=positions(u)
+	var pts=POINTS
 	u.box(Rect2(83,209,579,432),u.DEEP,u.EDGE)
 	for j in 10:
 		u.line(112+j*58,210,112+j*58,640,Color(u.DIM,.045))

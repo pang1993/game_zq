@@ -26,7 +26,7 @@ const PORT=[
 const CATALOG=[TYPES,PASS,PORT]
 const MAX_LEVEL=2
 
-static func initial(posts=false,n=Region.Scenarios.BASE.owners.size()):
+static func initial(posts=false,n=Region.CATALOG.size()):
 	var cities={}
 	for i in n:
 		var type=Region.CATALOG[i][1]
@@ -46,7 +46,7 @@ static func progress(city):
 		return 0.0
 	return 1.0-float(city.work)/(quote(city,city.kind).ticks*100)
 
-static func valid(cities,tick,posts=false,n=Region.Scenarios.BASE.owners.size()):
+static func valid(cities,tick,posts=false,n=Region.CATALOG.size()):
 	var expected=initial(posts,n)
 	if typeof(cities)!=TYPE_DICTIONARY or cities.size()!=expected.size():
 		return false

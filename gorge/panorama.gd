@@ -32,8 +32,8 @@ var show_routes=false:
 		region.earth.set_shader_parameter("show_routes",value)
 var fly:Tween
 
-func setup(id=Region.Scenarios.CLASSIC):
-	region=Region.new(id)
+func setup():
+	region=Region.new()
 	SITES=region.SITES
 	size=Vector2i(1440,900)
 	own_world_3d=true
@@ -218,14 +218,14 @@ func create_boat():
 
 func reset():
 	stop()
-	eye=Vector2(50,-87) if region.north else Vector2.ZERO
-	distance=528 if region.north else 286
+	eye=Vector2(50,-87)
+	distance=528
 	yaw=0
-	pitch=deg_to_rad(72 if region.north else 51)
+	pitch=deg_to_rad(72)
 	update_lens()
 
 func update_lens():
-	eye=eye.clamp(Vector2(-140,-279),Vector2(234,79)) if region.north else eye.clamp(Vector2(-140,-79),Vector2(145,79))
+	eye=eye.clamp(Vector2(-140,-279),Vector2(234,79))
 	var target=Vector3(eye.x,focus_height(),eye.y)
 	var dir=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	lens.position=target+dir*distance
@@ -259,7 +259,7 @@ func zoom(factor,cursor):
 	stop()
 	var point=plane_pos(cursor)
 	var minimum=9.0 if region.centers.any(func(p):return eye.distance_to(p)<12.0) else 20.0
-	distance=clampf(distance*factor,minimum,540.0 if region.north else 330.0)
+	distance=clampf(distance*factor,minimum,540.0)
 	update_lens()
 	eye+=point-plane_pos(cursor)
 	update_lens()

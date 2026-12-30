@@ -26,6 +26,8 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	var base=w.income(i)[0]-harvest(s.people[i])
 	if departing:
 		base-=w.People.effects(w.governor(i)).grain+w.Careers.yield_bonus(w,w.governor(i))[0]
+	var farm_level=w.facility(i).levels[0]
+	var security=s.province[i].order
 	var farm=0
 	if w.facility(i).kind==w.Works.FARM:
 		farm=s.tick+w.People.duration(w.facility(i).work,-1) if departing else w.facility(i).due
@@ -37,6 +39,7 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 	for d in days+HORIZON:
 		if farm and farm<=(day+d-1)*w.DAY:
 			base+=gain
+			farm_level+=1
 			farm=0
 		var output=base+harvest(pop)
 		if d==days:
@@ -48,6 +51,12 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 				break
 		if farm and farm<=(day+d)*w.DAY:
 			output+=gain
+		if (day+d)%w.Province.DAYS==0:
+			var level=farm_level+int(farm>0 and farm<=(day+d)*w.DAY)
+			var season=w.Province.estimate(w,i,(day+d)/w.Province.DAYS-1,level,trust,security)
+			stock=maxi(0,stock)+season.food
+			security=season.order
+			trust=season.trust
 		if d>=days and output>=cost:
 			break
 		stock=maxi(0,stock)+output-cost

@@ -12,30 +12,6 @@ const SPY=25
 static func initial():
 	return {"found":[],"searched":{},"spy":{},"gear":{},"stock":{}}
 
-static func upgrade(w,d):
-	if typeof(d)!=TYPE_DICTIONARY:return false
-	if d.has("house"):return true
-	d.house=initial()
-	for key in ["station","factions","careers"]:
-		if typeof(d.get(key))!=TYPE_ARRAY:return false
-	if typeof(d.get("campaign"))!=TYPE_DICTIONARY or typeof(d.campaign.get("fatigue"))!=TYPE_ARRAY:return false
-	var defaults=w.Careers.initial()
-	var places=w.Campaign.zeros(w.HERO.size())
-	places.fill(w.People.FREE)
-	for pair in [[d.station,places],[d.factions,w.People.factions()],[d.careers,defaults],[d.campaign.fatigue,w.Campaign.zeros(w.HERO.size())]]:
-		if pair[0].size()!=20:continue
-		# Defaults for free officers do not depend on the current campaign.
-		pair[0].append_array(pair[1].slice(20))
-	# The old sparse matrix used a stride of 20. Preserve changed relationships.
-	if typeof(d.get("story"))==TYPE_DICTIONARY and d.story:
-		if typeof(d.story.get("ties"))!=TYPE_DICTIONARY:return false
-		var ties=w.Story.initial(true).ties
-		for key in d.story.ties:
-			if typeof(key)!=TYPE_INT or key<0 or key>=400 or key/20>=key%20:return false
-			ties[w.Story.key(key/20,key%20)]=d.story.ties[key]
-		d.story.ties=ties
-	return true
-
 static func valid(s):
 	var b=s.house
 	for k in initial():

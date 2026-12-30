@@ -3,9 +3,9 @@ extends "res://gorge/settlement.gd"
 # Paint both road layers onto the ground material so they follow every
 # triangle of the relief, even on steep slopes. The texture covers the
 # inhabited strip only. Red holds local lanes and green the optional routes.
-var EXTENT=Vector2(288,128)
-var SCALE=12
-var midpoint=Vector2.ZERO
+const EXTENT=Vector2(400,374)
+const SCALE=8
+const midpoint=Vector2(48,-108)
 var SIZE=Vector2i(EXTENT*SCALE)
 var roads=PackedByteArray()
 var region
@@ -98,11 +98,6 @@ func hamlet(at):
 
 func place(parent,data):
 	region=data
-	if region.north:
-		midpoint=Vector2(48,-108)
-		EXTENT=Vector2(400,374)
-		SCALE=8
-		SIZE=Vector2i(EXTENT*SCALE)
 	roads.resize(SIZE.x*SIZE.y*2)
 	rng.seed=271
 	var junctions={}
@@ -132,6 +127,9 @@ func place(parent,data):
 			var fork=rear-forward*2.37
 			path(rear,fork,0.574,0.106)
 			junctions[i]=fork if region.SETBACK[i] else gate
+			if i==12:
+				junctions[i]+=region.approaches[i]-center
+				path(fork,junctions[i],.574,.106)
 			for s in [-1,1]:
 				var farm=fork+right*7.51*s-forward*2.523
 				hamlet(farm)

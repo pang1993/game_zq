@@ -5,7 +5,7 @@ var controls=false
 const CHAPTERS=[
 	[["襄阳会战","曹仁督军，三路会师","X"],["汉水护航","拦截与护送，水上交锋","W"],["群英纪事","陆逊来投，孙刘结盟","T"]],
 	[["三将演武","平原、峡口与攻城","A"],["当阳攻防","冲车破城，城门抢修","D"],["南津关之战","狭道列阵，预备队轮换","B"]],
-	[["用人篇","晋任与招降","Y"],["军团篇","主将、副将与军师","U"],["政务篇","产业、民心与委任","V"]]]
+	[["用人篇","武将与装备","Y"],["军团篇","主将、副将与军师","U"],["政务篇","四时、工坊与商路","V"]]]
 const SIGILS=[
 	["000010000","001111100","000111000","011111110","001111100","010111010","111111111","010000010","111000111"],
 	["000010000","000011000","000011100","001011110","011011100","111010000","000010001","111111110","011111100"],
@@ -80,7 +80,7 @@ func draw(u):
 	u.btn(Rect2(1021,23,176,44),"继续战局",u.restore_game,2,FileAccess.file_exists(u.save_path))
 	if OS.has_feature("web"):u.btn(Rect2(1208,23,178,44),"切换全屏",u.fullscreen,2,true,"",17)
 	else:u.btn(Rect2(1208,23,178,44),"退出   Esc",u.back,3,true,"",17)
-	var title="荆襄争夺" if u.view.region.north else "荆州风云"
+	var title=u.Scenarios.TITLE
 	var intro=0. if u.Mix.reduced else 1.-smoothstep(0.,.7,u.time)
 	for j in 4:
 		var x=242-(j/2)*134
@@ -96,7 +96,7 @@ func draw(u):
 	u.waves(Rect2(0,584,1440,24),.13)
 	u.label("择 主 起 兵",53,630,26,u.PAPER)
 	u.txt("%d 处据点"%u.SITES.size(),241,631,17,u.GOLD)
-	u.btn(Rect2(367,607,194,46),"切换剧本   Tab",u.swap_story,0,true,"",17)
+	u.txt("长江  ·  汉水",535,631,17,u.DIM,2)
 	u.btn(Rect2(573,607,158,46),"难度  "+u.War.Campaign.MODES[u.command.level],u.command.difficulty,0,true,"",17)
 	for j in 3:
 		var on=[u.diplomacy_on,u.navy_on,u.story_on][j]

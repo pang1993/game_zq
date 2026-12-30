@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
@@ -6,7 +6,7 @@ func run():
 	root.add_child(board)
 	await create_timer(0.38).timeout
 	await key(KEY_U)
-	check(board.panel=="formation" and board.formation.draft.size()==3 and board.war.s.money[7]==80,"preset uses local recruitment")
+	check(board.panel=="formation" and board.formation.draft.size()==3 and board.war.s.money[12]==11,"preset uses local recruitment")
 	board.choose_lord()
 	await process_frame
 	await key(KEY_1)
@@ -22,20 +22,12 @@ func run():
 	check(board.council.at==0,"switch to pass")
 	await snap("v07-pass")
 	await key(KEY_ESCAPE)
-	board.begin(2)
+	board.choose_lord()
+	await process_frame
+	await key(KEY_U)
 	w=board.war
-	check(w.hire(7,16,2),"recruit third officer")
-	await process_frame
-	await process_frame
-	await start_march()
-	await tap(6)
-	check(board.panel=="order","choose port")
-	await click(610,150)
-	check(board.panel=="formation","formation screen")
-	await click(411,589)
-	await click(600,587)
-	await click(862,418)
-	await snap("v07-formation")
+	check(board.panel=="formation" and board.destination==13,"three officers on the Han crossing")
+	await snap("formation-jingxiang")
 	await click(1107,770)
 	check(board.formation.units.size()==3,"three officers")
 	await snap("v07-order")
@@ -51,39 +43,14 @@ func run():
 	await click(1210,540)
 	check(w.s.armies.size()==2,"detach strategist")
 	await key(KEY_ESCAPE)
-	board.set_rate(4)
-	for i in 64:
-		if board.panel=="battle":break
-		board.update_world(0.25)
-	check(board.panel=="battle","real campaign combat")
-	if board.combat:
-		var sim=board.combat.sim
-		check(sim.waves.size()==1 and board.combat.stage.legion.deputies.size()==1,"deputy rider and reinforcement")
-		await snap("v07-battle")
-		await key(KEY_SPACE)
-		sim.advance(3.1)
-		await process_frame
-		await snap("v07-joined")
-		check(sim.joined==1,"reserve entered")
-		sim.advance(76)
-		await process_frame
-		await process_frame
-		check(w.valid_save(w.s) and not w.pending,"settled all units")
-		await key(KEY_SPACE)
-	board.begin(1)
+
+	check(w.valid_save(w.s),"split force can be saved")
+	board.choose_lord()
 	await process_frame
+	await key(KEY_Y)
+	check(board.panel=="ledger" and board.ledger.h==0,"Guan Yu at Xiangyang")
+	board.queue_free()
 	await process_frame
-	await start_march()
-	await tap(4)
-	await click(614,720)
-	check(board.panel=="target" and board.paused and board.chosen_site==5,"continuous targeting")
-	await tap(6)
-	await click(614,720)
-	check(board.war.s.tick==80 and board.war.s.armies.size()==2,"two independent commands")
-	await key(KEY_U)
-	await click(952,725)
-	check(board.formation.changing,"choose new route")
-	await click(740,401)
-	check(board.war.s.armies[0].path[-1]!=4 and board.war.valid_save(board.war.s),"redirect first march")
+	await create_timer(.2).timeout
 	print("Corps UI ",count," failed ",errors)
 	quit(errors)

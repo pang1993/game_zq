@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 
 const H=War.Harbour
 const L=War.Logistics
@@ -14,6 +14,15 @@ func run():
 	freight()
 	coordination()
 	defender()
+	var seasonal=pressure()
+	seasonal.s.tick=3*War.DAY-100
+	seasonal.s.men[6]=420
+	check(seasonal.build(6,War.Works.FARM,1),"harbour warehouse before season")
+	seasonal.s.grain[6]=0
+	var result=H.options(seasonal,1).base
+	seasonal.interactive=true
+	seasonal.advance(107*War.TICK)
+	check(result.balance>0 and seasonal.s.grain[6]==result.balance and seasonal.pending.power[1]==result.power,"warehouse and harvest before battle")
 	view.queue_free()
 	await process_frame
 	print("Harbour ",checks," failed ",errors)
@@ -21,6 +30,13 @@ func run():
 
 func pressure(side=1,joint=false):
 	var w=War.new(routes,side)
+	w.s.owners[7]=2
+	w.s.station[4]=5
+	w.s.station[8]=7
+	w.s.station[7]=6
+	w.s.men[6]=160
+	w.s.men[5]=430
+	w.s.men[8]=230
 	if joint:
 		w.s.owners[8]=1
 		w.s.station[10]=7
@@ -57,12 +73,6 @@ func assaults():
 		print("Option ",k," defenders ",w.pending.men[1]," power ",w.pending.power," survivors ",result.left)
 		check((result.winner==1)==estimate.holds and estimate.holds==(k in [H.FLEET,H.JOINT]),"battle outcome")
 		check(w.complete_battle(result) and w.valid_save(w.s),"valid after battle")
-	# Repeat the real Sun Quan opening, including the earlier gate battle.
-	var game=War.new(routes,1)
-	game.advance(230*War.TICK)
-	check(game.s.tick==310 and H.send(game,1,H.FLEET),"historical two-front opening")
-	game.advance(107*War.TICK)
-	check(game.s.owners[6]==1 and game.s.men[6]==204,"port holds while gate falls")
 
 func timing():
 	var w=pressure()
@@ -71,10 +81,6 @@ func timing():
 	w.s.armies[0].elapsed=11
 	check(H.send(w,1,H.FLEET),"six minutes early")
 	check(w.s.armies[1].relay and w.remaining(w.s.armies[1])==95,"marked fast fleet")
-	var old=w.s.armies[1]
-	old.erase("relay")
-	old.elapsed=100
-	check(w.valid_save(w.s) and w.remaining(old)==10 and routes.leg_duration(old)==110,"legacy boats retain ETA")
 	check(routes.travel([4,5,6],true)==131 and routes.travel([8,6],true)==72,"no bonus for through or land travel")
 	w=pressure()
 	w.s.tick=141
@@ -108,9 +114,9 @@ func freight():
 		bad.armies[0].merge(edit,true)
 		check(not copy.valid_save(bad),"invalid escort "+str(edit))
 	copy.advance(65*War.TICK)
-	check(copy.s.armies.is_empty() and copy.s.grain[6]==34 and copy.s.unfed[6]==0 and copy.s.men[6]==200,"escort replenishes garrison and pays debt")
+	check(copy.s.armies.is_empty() and copy.s.grain[6]==34 and copy.s.unfed[6]==0 and copy.s.men[6]==185,"escort replenishes garrison and pays debt")
 	w.s.owners[6]=2
-	w.s.station[7]=5
+	w.s.station[7]=20
 	w.advance(65*War.TICK)
 	var boat=w.s.armies.front()
 	check(boat.leg==1 and w.remaining(boat)==187 and w.travel_time(boat)==282,"upriver return time")

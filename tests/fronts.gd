@@ -1,13 +1,11 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 const F=War.Fronts
 const R=preload("res://jingzhou/routes.gd")
 var north
-var classic
 var slot=OS.get_temp_dir().path_join("zones-%d.dat"%Time.get_ticks_usec())
 
 func run():
-	north=R.new(R.offline("jingxiang"))
-	classic=R.new(R.offline("jingzhou"))
+	north=R.new(R.offline())
 	attack()
 	interruptions()
 	governors()
@@ -98,7 +96,12 @@ func interruptions():
 	check(not F.start(w,0),"grain floor")
 
 func governors():
-	var w=War.new(classic,2)
+	var w=War.new(north,2)
+	w.s.owners[8]=2
+	w.s.station[10]=8
+	w.s.owners[7]=2
+	w.s.station[4]=5
+	w.s.station[8]=7
 	var z=w.s.fronts[0]
 	z.sites=[7,8]
 	z.chief=10
@@ -107,10 +110,10 @@ func governors():
 	check(w.s.armies.size()==2 and w.s.armies.back().urgent and w.s.men[7]>=z.keep and w.s.grain[7]>=z.stock,"timely relief")
 	w.advance(40*w.TICK)
 	check(w.s.armies.size()==2 and F.stop(w,0,false) and w.valid_save(w.s),"no double dispatch")
-	w=War.new(classic,2)
+	w=War.new(north,1)
 	z=w.s.fronts[1]
 	z.sites=[7,8]
-	z.chief=9
+	z.chief=4
 	z.mode=F.SUPPLY
 	z.stock=80
 	w.s.grain[8]=35
@@ -137,9 +140,3 @@ func files():
 	var d=w.s.duplicate(true)
 	d.fronts[2].sites=[13]
 	check(not w.valid_save(d),"duplicate site")
-	d.erase("fronts")
-	d.version=13
-	var file=FileAccess.open(slot,FileAccess.WRITE)
-	file.store_var(d)
-	file.close()
-	check(w.restore(slot) and w.s.fronts==F.initial() and w.s.story==d.story and w.s.armies==d.armies,"legacy campaign")

@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou_ui.gd"
+extends "res://tests/suite_ui.gd"
 
 func run():
 	board=load("res://main.tscn").instantiate()
@@ -59,12 +59,14 @@ func run():
 	await key(KEY_ESCAPE)
 	check(board.panel=="ledger","return to ledger")
 	await key(KEY_Y)
-	board.switch_story("jingzhou")
+	board.choose_lord()
 	board.begin(2)
 	w=board.war
 	w.interactive=false
-	w.dispatch(2,7,6,8,480)
-	w.advance(115*w.TICK)
+	w.s.men[10]=490
+	w.s.navy.bases[20].mode=w.Navy.ESCORT
+	w.dispatch(2,10,20,11,480)
+	w.advance(w.routes.duration(10,20)*w.TICK)
 	await key(KEY_Y)
 	await snap("v14-prison")
 	await click(1236,717)

@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 const Network=preload("res://jingzhou/routes.gd")
 const O=War.Operations
 
@@ -45,7 +45,7 @@ func command(w):
 			w.dispatch(f,a.a,j,a.h,a.n,0,true)
 
 func run():
-	var net=Network.new(Network.offline("jingxiang"))
+	var net=Network.new(Network.offline())
 	var wins=[0,0,0]
 	for c in 3:
 		for f in 3:

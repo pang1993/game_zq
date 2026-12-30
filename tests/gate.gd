@@ -1,4 +1,4 @@
-extends "res://tests/jingzhou.gd"
+extends "res://tests/suite.gd"
 
 const Field=War.Battle
 
@@ -69,6 +69,7 @@ func run():
 	view.setup()
 	var routes=preload("res://jingzhou/routes.gd").new(view.region)
 	var w=War.new(routes,0)
+	w.drill_at(4)
 	w.interactive=true
 	check(w.dispatch(0,3,4,0,180),"dispatch from Zigui")
 	w.advance(routes.duration(3,4)*w.TICK)

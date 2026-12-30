@@ -1,6 +1,16 @@
 # 荆州风云 V0.20.7 · 荆襄战役
 
-在 macOS 上双击 `启动游戏.command`，或用 Godot 4.7 运行 `godot --path . -- --jingxiang`。开场取景于江陵码头。按 **Tab** 切换荆襄二十二地与峡江九地，按 **1 / 2 / 3** 选择刘备、孙权或曹操。卡片上的画像为各军主将。
+**独立版**　解压对应系统的发行包，直接打开游戏，不需要安装 Godot。存档沿用本机的 HuaiSi 用户目录。主菜单按 **S** 进入荆襄战役。
+
+| 平台 | 发行包 | 打开 |
+| --- | --- | --- |
+| macOS · Apple 芯片或 Intel | macOS-universal.zip | 荆州风云.app |
+| Windows · x64 | Windows-x64.zip | Jingzhou.exe |
+| Linux · x64 | Linux-x64.tar.gz | Jingzhou，需要图形桌面和中文字体 |
+
+当前为本地试玩包。Mac 版使用临时签名，未做 Apple 公证。Windows 版未做发行商签名。
+
+**从源码运行**　在 macOS 上双击 `启动游戏.command`，或用 Godot 4.7 运行 `godot --path . -- --jingxiang`。开场取景于江陵码头。按 **Tab** 切换荆襄二十二地与峡江九地，按 **1 / 2 / 3** 选择刘备、孙权或曹操。卡片上的画像为各军主将。
 
 ## 荆襄战役
 
@@ -704,3 +714,13 @@ macOS 存档位于 `~/Library/Application Support/HuaiSi/jingzhou_050.dat`。可
 - `godot --path . --script tests/jiangling_movie.gd --write-movie /private/tmp/jz-quay.avi --fixed-fps 30 --disable-vsync` 录制江陵秋市日夜变化。若窗口被遮挡时丢帧，可用 `godot --path . --script tests/jiangling_movie.gd --disable-render-loop --fixed-fps 30 --disable-vsync -- --frames` 把 405 帧导出到控制台打印的临时目录。
 - `godot --path . --script tests/sites_ui.gd` 验证九处据点取景、像素守军和行军，生成临时目录下的 `jingzhou-site-0.png` 至 `jingzhou-site-8.png` 及合图 `jingzhou-sites.png`。
 - `godot --path . --script tests/gorge.gd` 检查九处近景、城墙与河道间距、地名位置、倒影对齐、巡游过港和返回开局。
+
+## 重新生成桌面试玩包
+
+本版本在 macOS 使用 Godot 4.7.2 标准版与同版本导出模板构建。将模板目录传给 [打包脚本](tools/export_desktop.py)。完整导出使用目录中的 `macos.zip`、`windows_release_x86_64.exe` 与 `linux_release.x86_64`。Mac 的打包和校验步骤使用系统的 ditto、codesign、lipo。
+
+```sh
+python3 tools/export_desktop.py --templates "$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+```
+
+也可追加 `--platform macOS`、`--platform "Windows Desktop"` 或 `--platform Linux` 单独导出。若 Godot 不在 PATH 中，可用环境变量 `GODOT` 指定可执行文件。成品在 `build/releases/`。脚本使用临时项目保留原始 PNG、WAV、地形二进制和河道 CSV，防止河道误作翻译表导入。测试、预览图和本地存档不进入游戏包。

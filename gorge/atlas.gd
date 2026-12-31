@@ -201,13 +201,19 @@ func landmark(word,point):
 	label(word,p.x+1,p.y+2,23,Color(INK,fade*0.74),1)
 	label(word,p.x,p.y,23,Color(PAPER,fade*0.9),1)
 
+func overview_world():
+	pass
+
 func draw_sites():
 	marker_rects.clear()
 	if pins:
-		if view.distance>205:
+		if view.distance>205 and not view.region.wide:
 			landmark("巫   山",Vector3(-83,10,-92))
 			landmark("江  汉  平  原",Vector3(122,0.6,-74))
 			landmark("武  陵  山  脉",Vector3(-96,7,74))
+		if view.region.wide and view.distance>=500:
+			overview_world()
+			return
 		var ids=range(SITES.size())
 		ids.erase(chosen_site)
 		ids.push_front(chosen_site)

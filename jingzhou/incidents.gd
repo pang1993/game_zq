@@ -149,7 +149,7 @@ static func handover(w,to):
 	s.campaign.peak[to]=maxi(s.campaign.peak[to],s.owners.count(to))
 	var dest=w.shelter(old,7)
 	for h in officers:s.station[h]=dest
-	for h in N:
+	for h in s.station.size():
 		if s.careers[h].jail==7:w.Careers.release_officer(w,h)
 	if s.navy:
 		s.navy.bases[7]=w.Navy.empty()
@@ -281,7 +281,7 @@ static func advance(w):
 	return_loan(w)
 	if s.outcome:
 		if book.last!=-2:
-			add(w,0,s.player,-1,w.LORD[s.player]+(("称霸荆襄。" if s.ambition else "统一全境。") if s.outcome>0 else "战局失利。"))
+			add(w,0,s.player,-1,w.LORD[s.player]+(("达成称霸。" if s.ambition else "统一全境。") if s.outcome>0 else "战局失利。"))
 			book.last=-2
 			book.current={}
 		return
@@ -330,28 +330,28 @@ static func valid(s,day):
 	for id in b.seen:
 		if not integer(id,0,HIGH-1) or b.seen.count(id)!=1:return false
 	for p in b.ties:
-		if not integer(p,0,N*N-1) or p/N>=p%N or not integer(b.ties[p],-100,100):return false
+		if not integer(p,0,N*N-1) or p%N>=s.station.size() or p/N>=p%N or not integer(b.ties[p],-100,100):return false
 	for h in b.teachers:
-		if not integer(h,0,N-1) or not integer(b.teachers[h],0,N-1):return false
+		if not integer(h,0,s.station.size()-1) or not integer(b.teachers[h],0,s.station.size()-1):return false
 	for h in b.teachers:
 		var p=h
-		for i in N:
+		for i in s.station.size():
 			if not b.teachers.has(p):break
 			p=b.teachers[p]
 			if p==h:return false
 	for h in b.exiles:
-		if not integer(h,0,N-1) or not integer(b.exiles[h],1,s.tick+2*day):return false
-	for h in N:
+		if not integer(h,0,s.station.size()-1) or not integer(b.exiles[h],1,s.tick+2*day):return false
+	for h in s.station.size():
 		if (s.station[h]==EXILED)!=b.exiles.has(h):return false
 		if preload("res://jingzhou/careers.gd").ruler(s,h) and s.station[h]<-4:return false
 	for row in b.log:
 		if typeof(row)!=TYPE_ARRAY or row.size()!=7:return false
 		if not integer(row[0],80,s.tick) or not integer(row[1],0,4) or not integer(row[2],-1,s.realms.size()-1) or not integer(row[3],-1,s.owners.size()-1):return false
-		if typeof(row[4])!=TYPE_STRING or row[4].length()>256 or not integer(row[5],-1,N-1) or not integer(row[6],-1,N-1):return false
+		if typeof(row[4])!=TYPE_STRING or row[4].length()>256 or not integer(row[5],-1,s.station.size()-1) or not integer(row[6],-1,s.station.size()-1):return false
 	var e=b.current
 	if not e:return true
 	if not integer(e.get("id"),0,TITLES.size()-1) or e.id in b.seen or not integer(e.get("at"),0,s.owners.size()-1):return false
-	if not integer(e.get("until"),s.tick,s.tick+day) or not integer(e.get("h"),-1,N-1) or not integer(e.get("k"),-1,N-1):return false
+	if not integer(e.get("until"),s.tick,s.tick+day) or not integer(e.get("h"),-1,s.station.size()-1) or not integer(e.get("k"),-1,s.station.size()-1):return false
 	match e.id:
 		TALENT:return e.h>=12
 		FLOOD:return e.at==13 and e.h==0

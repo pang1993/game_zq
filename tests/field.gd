@@ -26,7 +26,7 @@ func fresh():
 func recruit():
 	var w=fresh()
 	var s=w.s
-	check(w.HERO.size()==60 and w.candidates(12)==[13],"initial pool")
+	check(w.count_heroes==60 and w.candidates(12)==[13],"initial pool")
 	for h in range(20,60):
 		check(w.birthplace(h) in s.cities and s.station[h]==w.People.FREE and w.Story.LIVES[h] and h in B.SKILLS,"placement "+str(h))
 		var d=B.exercise(0,0)

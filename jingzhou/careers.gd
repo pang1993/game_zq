@@ -3,19 +3,22 @@ extends RefCounted
 const People=preload("res://jingzhou/personnel.gd")
 const CAPTIVE=-4
 static func ruler(s,h):
+	if s.scenario==preload("res://gorge/realm.gd").ID and h in [60,61]:return true
 	return h>=0 and h in preload("res://jingzhou/realms.gd").RULERS.slice(0,s.realms.size())
 const RANKS=["部曲将","校尉","中郎将","偏将军"]
 const LIMITS=[600,800,1100,1500]
 const MERIT=[0,60,160,320]
 const PATHS=["武勇","统御","治政"]
-const APT=[1,1,2,2,0,1,1,2,1,2,2,1,0,1,0,2,0,1,0,2,0,0,2,0,0,2,0,3,3,0,0,0,2,0,1,2,2,3,0,0,1,3,2,3,0,0,1,2,2,1,2,3,0,2,0,2,0,1,1,0]
+const APT=[1,1,2,2,0,1,1,2,1,2,2,1,0,1,0,2,0,1,0,2,0,0,2,0,0,2,0,3,3,0,0,0,2,0,1,2,2,3,0,0,1,3,2,3,0,0,1,2,2,1,2,3,0,2,0,2,0,1,1,0,
+	1,2,2,1,0,1,0,2,3,2,3,0,1,3,0,1,3,2,0,2,0,1,0,3,1,3,2,2,0,0,1,0,3,3,3,1,2,1,2,2,3,0,1,2,0,0,0,1,2,0,3,0,0,1,2,2,1,2,0,3,0,0,0,3,3,2,2,0,1,2,3,1,0,3,2,0,1,1,3,0,1,0,1,2,3,1,3,0,1,0]
 const PASSIVES=["先登","坚阵","善骑","筹粮"]
-const TALENT=[0,3,0,2,3,0,1,2,1,3,2,1,3,1,3,2,3,0,3,0,3,0,2,3,3,2,1,1,1,3,3,3,0,3,1,2,0,1,3,0,1,0,2,1,3,3,1,2,2,1,0,0,3,2,3,0,1,1,3,1]
+const TALENT=[0,3,0,2,3,0,1,2,1,3,2,1,3,1,3,2,3,0,3,0,3,0,2,3,3,2,1,1,1,3,3,3,0,3,1,2,0,1,3,0,1,0,2,1,3,3,1,2,2,1,0,0,3,2,3,0,1,1,3,1,
+	3,2,2,1,3,1,3,2,1,2,0,3,3,1,1,1,1,2,1,2,0,3,3,1,0,0,2,2,3,3,3,3,1,0,0,3,2,1,2,2,0,1,3,2,3,3,3,3,3,3,1,1,3,3,2,2,1,2,0,0,1,1,0,1,1,2,2,3,1,2,0,0,0,1,2,3,3,1,1,3,3,1,1,2,1,1,0,3,3,1]
 const PERKS=["胜仗多获 10 战功","二级起守备额外 +4","领轻骑时额外 +3%","二级起任太守日产粮 +4"]
 
-static func initial():
+static func initial(count=People.Cast.START):
 	var all=[]
-	for h in People.HERO.size():
+	for h in count:
 		all.append({"xp":0,"merit":0,"rank":0,"study":[0,0,0],"loyalty":90 if h<12 else 75,
 			"wound":0,"rewarded":-1,"jail":-1,"held":0,"battles":0,"wins":0,"history":[],"defected":false})
 	return all
@@ -27,7 +30,7 @@ static func points(c):
 	return level(c)-1-c.study[0]-c.study[1]-c.study[2]
 
 static func valid(s,day):
-	if s.careers.size()!=People.HERO.size():return false
+	if s.careers.size()!=s.station.size():return false
 	var template=initial()[0]
 	for h in s.careers.size():
 		var c=s.careers[h]
@@ -86,7 +89,7 @@ static func limit(w,h,count=1):
 	return LIMITS[w.s.careers[h].rank]+200*maxi(0,count-1)
 
 static func local(w,h,side):
-	if h<0 or h>=w.HERO.size() or w.pending or w.s.outcome:return false
+	if h<0 or h>=w.count_heroes or w.pending or w.s.outcome:return false
 	var i=w.s.station[h]
 	return i>=0 and w.s.factions[h]==side and w.s.owners[i]==side
 
@@ -95,7 +98,7 @@ static func partners(w,h,side):
 	var a=w.s.station[h]
 	if w.governor(a)==h:return []
 	var result=[]
-	for other in w.HERO.size():
+	for other in w.count_heroes:
 		if not local(w,other,side):continue
 		var b=w.s.station[other]
 		if a!=b and w.governor(b)!=other and w.routes.find(a,b,w.s.owners) and w.routes.find(b,a,w.s.owners):
@@ -136,7 +139,7 @@ static func reward(w,h,side):
 	return true
 
 static func held_by(w,h,side):
-	return h>=0 and h<w.HERO.size() and w.s.careers[h].jail>=0 and w.s.owners[w.s.careers[h].jail]==side
+	return h>=0 and h<w.count_heroes and w.s.careers[h].jail>=0 and w.s.owners[w.s.careers[h].jail]==side
 
 static func release_officer(w,h):
 	var c=w.s.careers[h]
@@ -187,7 +190,7 @@ static func battle(w,b,r):
 		summaries.append("  ".join(credit.slice(0,3))+(" 等%d将"%credit.size() if credit.size()>3 else ""))
 	r.credit=summaries
 	if not taken:return
-	for h in w.HERO.size():
+	for h in w.count_heroes:
 		if w.s.careers[h].jail==at:release_officer(w,h)
 	var guard=b.heroes[1]
 	if guard<0 or ruler(w.s,guard) or r.left[1]*4>b.men[1]:return
@@ -217,7 +220,7 @@ static func advance(w):
 			if w.governor(at)==h:earn(w,h,15,10,"")
 
 static func council(w,side):
-	for h in w.HERO.size():
+	for h in w.count_heroes:
 		var c=w.s.careers[h]
 		if held_by(w,h,side):
 			if c.loyalty<=w.Story.threshold(w,h,side) and w.s.money[c.jail]>=85:dispose(w,h,side,true)

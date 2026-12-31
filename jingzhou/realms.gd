@@ -22,7 +22,7 @@ static func roster(n):
 	return result
 
 static func layout(base,n):
-	if n==BASE:return base
+	if n==BASE or base.id==preload("res://gorge/realm.gd").ID:return base
 	var profile=base.duplicate(true)
 	for a in range(BASE,n):
 		var d=DISTRICTS[a-BASE]
@@ -39,6 +39,15 @@ static func layout(base,n):
 
 static func deploy(w):
 	var s=w.s
+	if w.wide:
+		var posts=w.Region.Realm.POSTS.duplicate()
+		for h in range(w.People.Cast.START,w.count_heroes):
+			if w.HERO[h].post>=0:posts[h]=w.HERO[h].post
+		for h in posts:
+			s.station[h]=posts[h]
+			s.factions[h]=s.owners[posts[h]]
+			s.house.found.append(h)
+		return
 	for a in range(BASE,s.realms.size()):
 		var d=DISTRICTS[a-BASE]
 		for j in d.chiefs.size():

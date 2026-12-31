@@ -63,7 +63,7 @@ static func mount(s,h):
 	return 8 if equipped(s,h,3) else (4 if equipped(s,h,2) else 0)
 
 static func undiscovered(w,i):
-	for h in range(20,w.HERO.size()):
+	for h in range(20,w.count_heroes):
 		if w.birthplace(h)==i and h not in w.s.house.found and w.s.station[h]==w.People.FREE:return h
 	return -1
 

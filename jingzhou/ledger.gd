@@ -12,7 +12,7 @@ var message=""
 
 func roster(w,prison):
 	var list=[]
-	for id in w.HERO.size():
+	for id in w.count_heroes:
 		var include=Book.held_by(w,id,w.s.player) if prison else w.s.factions[id]==w.s.player
 		if include and w.s.station[id]>=Book.CAPTIVE:
 			list.append(id)

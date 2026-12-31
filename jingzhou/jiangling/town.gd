@@ -109,20 +109,25 @@ func rampart(p,along,length,height):
 	detail.box(p+Vector3.UP*(height-.044),along*length+Vector3.UP*.023+outward*.241,BASE)
 
 # Each town keeps the same road and garden slots on reconstruction.
+func regional_roof(i):
+	if i in [37,45,54,56,58]:return Color("79563699")
+	if i in [22,23,24,25,30,33,34,35,36,38,39,50,52]:return Color("28555099")
+	return Color("43455a99")
+
 func town(i,levels=[0,0,0,0]):
 	super(i,levels)
-	var span=2.14 if i in [7,12,15] else 1.88
+	var span=2.14 if i in preload("res://gorge/realm.gd").GRAND else 1.88
 	var depth=1.62 if span>2 else 1.42
-	var tile={3:Color("58433499"),5:Color("27534c99"),7:Color("22505499"),8:Color("70584799"),11:Color("53635499"),12:Color("30395099"),13:Color("482e3199"),14:Color("574a4199"),15:Color("262f4899"),17:Color("49514199"),21:Color("80614799")}[i]
+	var tile={3:Color("58433499"),5:Color("27534c99"),7:Color("22505499"),8:Color("70584799"),11:Color("53635499"),12:Color("30395099"),13:Color("482e3199"),14:Color("574a4199"),15:Color("262f4899"),17:Color("49514199"),21:Color("80614799")}.get(i,regional_roof(i))
 	for s in [-1,1]:
 		var p=Vector3(s*span,0,-depth)
-		if i in [3,17]:
+		if i in [3,17,25,46,48,52,53]:
 			# Hillside platform on stilts, with a stepped pair of lookout halls.
 			var a=p+Vector3(s*.26,.04,-.52)
 			for dx in [-.26,.26]:
 				for dz in [-.23,.23]:box(a+Vector3(dx,-.32,dz),Vector3(.07,.68,.07),TIMBER)
 			pavilion(a,.72,(3 if s<0 else 1) if i==3 else 2,tile)
-		elif i in [8,14,21]:
+		elif i in [8,14,21,23,24,34,39,59,62]:
 			# Grain yards and thatched storehouses.
 			for j in (3 if i==8 else 2):
 				var a=p+Vector3(-s*(.49+.46*j),0,-.32)
@@ -136,12 +141,12 @@ func town(i,levels=[0,0,0,0]):
 			var h=.59 if i in [12,13] else .43
 			box(a+Vector3.UP*(h*.5),Vector3(.43,h,.47),WALL)
 			pavilion(a+Vector3.UP*h,.6,3 if i in [12,15] else 2,tile,true)
-			if i in [12,13,15]:
+			if i in [12,13,15,37,44,45,54,56,58]:
 				for k in [-1,1]:
 					var b=a+Vector3(0,.456,k*.84)
 					roof(b+Vector3.UP*.26,.56,tile,false)
 					for dx in [-.16,.16]:detail.box(b+Vector3(dx,.13,0),Vector3(.026,.26,.026),RED)
-		if i in [8,14,21,11,15]:
+		if i in [8,14,21,11,15,22,23,24,34,37,38,39,45,54,56,58,59,62]:
 			var base=Vector3(1.16*s,0,depth+(.94 if i==8 else .49))
 			if i==8:
 				# Rows of campaign tents and a drill yard clear of the entry road.
@@ -158,7 +163,7 @@ func town(i,levels=[0,0,0,0]):
 					detail.box(centre+Vector3(0,.082,.26),Vector3(.12,.164,.025),INK)
 				for k in 14:
 					detail.link(base+Vector3(k*.093-.61,0,.4),base+Vector3(k*.093-.61,.19,.47),.027,.005,BEAM,5)
-			elif i in [14,21]:
+			elif i in [14,21,23,24,34,39,59,62]:
 				for k in 3:
 					var bed=base+Vector3((k-1)*.44,0,0)
 					detail.box(bed-Vector3.UP*.19,Vector3(.435,.39,.83),Color("705635"))
@@ -226,7 +231,7 @@ func frontier(i):
 func wharf(i):
 	super(i)
 	# Cargo gantries, tall spars and a roofed signal platform.
-	var n={1:1,2:2,6:4,10:1,16:2,20:3}[i]
+	var n={1:1,2:2,6:4,10:1,16:2,20:3,26:2,27:3,28:1,31:4,40:3,51:2}[i]
 	for k in n:
 		var a=Vector3(-1.82+float(k)*.93,.097,-.61)
 		var h=1.24 if i in [6,16] else .82
@@ -237,7 +242,7 @@ func wharf(i):
 		detail.link(arm-Vector3.UP*.34,arm.lerp(hook,.58),.024,.024,BEAM)
 		detail.link(hook,hook-Vector3.UP*.41,.008,.008,BEAM,4)
 		detail.box(hook-Vector3.UP*.45,Vector3(.13,.12,.13),LACQUER)
-	if i in [6,20]:
+	if i in [6,20,31,40]:
 		# Dry berth behind the sheds: exposed keel, ribs, and two stake fences.
 		var yard=Vector3(-.76,.093,-1.26)
 		box(yard-Vector3.UP*.24,Vector3(2.83,.45,1.04),BASE)

@@ -4,15 +4,17 @@ extends RefCounted
 # reserved for displaced officers who can still return with their lord.
 const EXILED=-5
 const DEAD=-6
-const N=60 # Save-file stride for relationship keys.
+const N=150 # Save-file stride for relationship keys.
 const TYPES=["重义","果敢","审慎","善谋"]
-const TEMPER=[0,0,1,2,3,1,2,0,2,3,1,0,3,2,3,1,2,0,3,1,3,0,1,3,3,0,3,0,0,3,2,2,1,2,2,0,1,0,2,0,2,1,1,0,3,0,2,1,2,2,1,0,3,1,3,1,0,0,2,2]
-const AMBITION=[72,94,63,51,87,60,55,48,68,99,73,40,54,50,83,86,57,61,89,95,88,62,92,57,90,50,65,49,53,88,46,43,96,75,85,69,77,46,71,62,58,68,75,39,82,61,99,78,71,65,63,52,70,99,80,83,54,47,78,61]
+const TEMPER=[0,0,1,2,3,1,2,0,2,3,1,0,3,2,3,1,2,0,3,1,3,0,1,3,3,0,3,0,0,3,2,2,1,2,2,0,1,0,2,0,2,1,1,0,3,0,2,1,2,2,1,0,3,1,3,1,0,0,2,2,
+	3,2,1,2,3,2,3,2,2,1,1,3,3,2,0,1,0,0,0,1,1,3,3,2,1,2,0,2,3,3,3,3,2,0,2,3,1,2,0,1,1,2,3,2,3,3,3,3,3,3,0,0,3,3,1,1,2,0,0,0,0,0,1,0,1,1,1,3,0,0,0,0,0,0,1,3,3,2,0,3,3,0,0,0,0,0,0,3,3,0]
+const AMBITION=[72,94,63,51,87,60,55,48,68,99,73,40,54,50,83,86,57,61,89,95,88,62,92,57,90,50,65,49,53,88,46,43,96,75,85,69,77,46,71,62,58,68,75,39,82,61,99,78,71,65,63,52,70,99,80,83,54,47,78,61,
+	80,77,86,74,74,81,73,76,70,75,71,68,67,76,77,73,56,76,65,83,78,83,70,76,76,76,63,76,66,65,71,67,75,64,67,78,67,76,76,71,72,77,79,80,64,64,71,65,87,76,64,57,64,68,68,67,68,71,68,65,63,57,68,65,74,74,74,76,56,65,59,60,60,66,70,65,70,73,65,65,69,63,62,65,62,63,57,59,75,62]
 const STYLE=["仁厚 · 重民心与招贤","持重 · 守江港、重商粮","进取 · 重兵力与攻势"]
 const CATEGORIES=["大事","人事","征战","邦交","地方"]
-const ROOTS={1:["结义",80],2:["结义",88],62:["结义",80],63:["知遇",65],245:["同袍",54],306:["同袍",57],489:["亲族",75],550:["亲族",70],551:["知遇",68],17:["故交",48],
-	27:["亲族",86],80:["知遇",85],272:["挚友",90],273:["同袍",68],583:["知遇",72],584:["知遇",80],647:["亲族",74],
-	936:["宿怨",-48],1226:["夫妻",90],1223:["故交",68],1345:["亲族",80],3234:["同袍",54],51:["宿敌",-38]}
+const ROOTS={1:["结义",80],2:["结义",88],152:["结义",80],153:["知遇",65],605:["同袍",54],756:["同袍",57],1209:["亲族",75],1360:["亲族",70],1361:["知遇",68],17:["故交",48],
+	27:["亲族",86],170:["知遇",85],632:["挚友",90],633:["同袍",68],1393:["知遇",72],1394:["知遇",80],1547:["亲族",74],
+	2286:["宿怨",-48],3026:["夫妻",90],3023:["故交",68],3325:["亲族",80],8004:["同袍",54],51:["宿敌",-38]}
 const LIVES=[
 	"重诺守义，与刘备、张飞结义。擅长率部突阵。",
 	"以仁望聚众，重视民生与故旧。关羽、张飞是结义兄弟。",
@@ -75,6 +77,10 @@ const LIVES=[
 	"善用地方名望稳定军心。",
 	"善用水寨守卫江面。"
 ]
+
+static func biography(w,h):
+	if h<LIVES.size():return LIVES[h]
+	return "善领%s，临阵可用「%s」，治地方长于%s。"%[w.Battle.TROOPS[w.Careers.APT[h]],w.Battle.SKILLS[h][0],w.HERO[h].trait]
 
 static func initial(enabled):
 	if not enabled:return {}
@@ -154,7 +160,7 @@ static func threshold(w,h,side):
 	var s=w.s
 	if not s.story:return 65
 	var n=65+[ -7,3,-2,0 ][TEMPER[h]]+(AMBITION[h]-60)/10
-	for k in N:
+	for k in s.station.size():
 		if k==h or s.station[k]<0:continue
 		if link(s,h,k)>=60:
 			if s.factions[k]==side:n+=8
@@ -198,7 +204,7 @@ static func sentence(w,h,death):
 		s.diplomacy.honor[s.player]=maxi(-100,s.diplomacy.honor[s.player]-(18 if death else 3))
 		w.Diplomacy.trust(w.Diplomacy.pair(s,s.player,s.factions[h]),-30 if death else -6)
 	if death:
-		for k in N:
+		for k in s.station.size():
 			if link(s,k,h)<35 or s.station[k]<0:continue
 			loyalty(s,k,-12 if s.factions[k]==s.player else 6)
 			note(w,k,"故友"+w.HERO[h].name+"被处决，忠诚变化")
@@ -214,7 +220,7 @@ static func refuge(w,h,avoid):
 	var s=w.s
 	var best=-1
 	var score=-10000
-	for k in N:
+	for k in s.station.size():
 		if s.station[k]<0 or s.factions[k]==avoid:continue
 		var value=link(s,h,k)*10+s.economy[s.station[k]].trust
 		if value>score:
@@ -245,7 +251,7 @@ static func return_exiles(w):
 
 static func household(w):
 	var s=w.s
-	for h in N:
+	for h in s.station.size():
 		if w.Careers.ruler(s,h):continue
 		var side=s.factions[h]
 		if s.station[h]==-2 and side not in s.owners and not s.armies.any(func(o):return o.side==side and not o.has("task")):

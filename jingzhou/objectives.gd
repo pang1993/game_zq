@@ -27,12 +27,13 @@ static func update(w):
 	if not s.ambition or s.outcome:return
 	for a in s.realms.size():
 		var r=s.realms[a]
-		var enough=s.owners.count(a)>=MIN_SITES and KEYS.filter(func(i):return s.owners[i]==a).size()>=2
+		var towns=w.Region.Realm.HOME if w.wide else KEYS
+		var enough=s.owners.count(a)>=(32 if w.wide else MIN_SITES) and towns.filter(func(i):return s.owners[i]==a).size()>=(4 if w.wide else 2)
 		if not enough or r.lord>=0:
 			r.since=-1
 		elif r.since<0:
 			r.since=s.tick
 		elif s.tick-r.since>=HOLD:
 			s.outcome=1 if a==s.player else -1
-			w.log_event(w.LORD[a]+"稳据两都，称霸荆襄。")
+			w.log_event(w.LORD[a]+("稳据四镇，称霸天下。" if w.wide else "稳据两都，称霸荆襄。"))
 			return

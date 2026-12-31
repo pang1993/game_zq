@@ -68,15 +68,47 @@ func segment(rows,key,limit,selected,x,y):
 
 
 func theatre():
-	return "荆襄"
+	return "天下" if war.wide else "荆襄"
 
 func guide(side):
+	if war.wide:return Region.Realm.GUIDE[side]
 	return GUIDE[side] if side<GUIDE.size() else War.Realms.STYLE[side]+"，先稳住本军治所"
 
+# Scanning the five save slots must not swap the live 3D world.
+var preview_routes
 func read_slot(path):
-	var game=War.new(life.routes)
+	var file=FileAccess.open(path,FileAccess.READ)
+	if not file:return null
+	var data=file.get_var()
+	file.close()
+	if typeof(data)!=TYPE_DICTIONARY or data.get("scenario") not in [Scenarios.ID,Region.Realm.ID]:return null
+	var wide=data.scenario==Region.Realm.ID
+	var network=life.routes
+	if wide!=view.region.wide:
+		if not preview_routes or preview_routes.region.wide!=wide:
+			var routes=preload("res://jingzhou/routes.gd")
+			preview_routes=routes.new(routes.offline(wide))
+		network=preview_routes
+	var game=War.new(network)
 	game.interactive=true
-	return game if game.restore(path) else null
+	return game if game.load_state(data) else null
+
+func switch_map(wide):
+	if view.region.wide==wide:return
+	districts.clear()
+	marker_rects.clear()
+	overview.owner_key.clear()
+	view.stop()
+	life.layer.queue_free()
+	view.queue_free()
+	view=Panorama.new()
+	add_child(view)
+	view.setup(wide)
+	SITES=view.SITES
+	life=preload("res://jingzhou/life.gd").new()
+	life.setup(self,view)
+	view.show_routes=true
+	preview_routes=null
 
 var previous_panel=""
 var quitting=false
@@ -135,6 +167,7 @@ func notice(message):
 	expires=time+3.5
 
 func choose_lord():
+	switch_map(false)
 	opening.controls=false
 	opening.tab=0
 	war=War.new(life.routes)
@@ -208,6 +241,8 @@ func restore_game(path=""):
 	if saved==null:
 		notice("无法读取战役存档")
 		return
+	switch_map(saved.wide)
+	saved.routes=life.routes
 	war=saved
 	resume_map(war.s.owners.find(war.s.player) if war.s.player in war.s.owners else 7)
 
@@ -777,6 +812,9 @@ func site_symbol(p,kind,dye,lit):
 				draw_rect(Rect2((p+Vector2(x-4.5,y-4.5)*n).round(),Vector2(2,2)),PAPER)
 	if lit:
 		draw_arc(p,7*n+4+(0. if Mix.reduced else sin(3*time)*1.8),0,TAU,28,GOLD,1.6,true)
+
+func overview_world():
+	overview.wide_map(self)
 
 func draw_pin(i):
 	if panel=="tour":
@@ -1362,7 +1400,7 @@ func garrison_table():
 		bind_hit(r,select_front.bind(i))
 	var y=266+sites.size()*40
 	rule(125,y,468)
-	txt("荆襄水陆形势",126,y+27,17,GOLD)
+	txt(theatre()+"水陆形势",126,y+27,17,GOLD)
 	txt("江运",453,y+27,15,Color("8acacb"))
 	txt("驿道",535,y+27,15,GOLD)
 	line(424,y+27,445,y+27,Color("8acacb"),3)

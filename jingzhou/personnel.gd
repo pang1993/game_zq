@@ -8,6 +8,7 @@ const FARM="屯田"
 const TRADE="理财"
 const BUILD="督造"
 const DRILL="练兵"
+const Cast=preload("res://jingzhou/retinues.gd")
 const HERO=[
 	{"name":"关羽","portrait":3,"force":98,"guard":85,"politics":63,"trait":DRILL},
 	{"name":"刘备","portrait":2,"force":75,"guard":74,"politics":84,"trait":FARM},
@@ -69,11 +70,11 @@ const HERO=[
 	{"name":"严颜","force":88,"guard":90,"politics":62,"trait":"屯田","portrait":32,"fee":89,"home":17},
 	{"name":"刘表","force":44,"guard":74,"politics":87,"trait":"理财","portrait":34,"fee":88,"home":12},
 	{"name":"黄祖","force":80,"guard":82,"politics":59,"trait":"督造","portrait":28,"fee":85,"home":11},
-]
+]+Cast.EXTRA
 
-static func factions():
+static func factions(count):
 	var result=[]
-	for h in HERO.size():
+	for h in count:
 		result.append(h/4 if h<RETAINERS else -1)
 	return result
 
@@ -94,9 +95,9 @@ static func duration(work,h):
 	return (work+speed-1)/speed
 
 static func valid(data):
-	if data.factions.size()!=HERO.size() or data.station.size()!=HERO.size():
+	if data.factions.size()!=data.station.size():
 		return false
-	for h in HERO.size():
+	for h in data.station.size():
 		var side=data.factions[h]
 		if typeof(side)!=TYPE_INT or side< -1 or side>=data.realms.size():
 			return false
@@ -107,7 +108,7 @@ static func valid(data):
 	for i in data.cities:
 		var city=data.cities[i]
 		var h=city.get("governor")
-		if typeof(h)!=TYPE_INT or h< -1 or h>=HERO.size() or typeof(city.get("appointed"))!=TYPE_BOOL:
+		if typeof(h)!=TYPE_INT or h< -1 or h>=data.station.size() or typeof(city.get("appointed"))!=TYPE_BOOL:
 			return false
 		if h>=0 and (data.station[h]!=i or data.factions[h]!=data.owners[i]):
 			return false

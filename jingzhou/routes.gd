@@ -11,8 +11,8 @@ var region
 var links=[]
 var lengths={}
 
-static func offline():
-	var terrain=preload("res://gorge/region.gd").new()
+static func offline(wide=false):
+	var terrain=preload("res://gorge/region.gd").new(wide)
 	terrain.build(null)
 	preload("res://gorge/outskirts.gd").new().place(null,terrain)
 	return terrain

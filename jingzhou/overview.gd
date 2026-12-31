@@ -57,7 +57,7 @@ func results(u):
 		var kind=War.Region.Scenarios.ROLES.get(i,u.KIND_FULL[u.SITES[i][1]])
 		list.append({"name":name,"site":i,"side":w.s.owners[i],"info":"%s    %s 兵"%[kind,w.strength(i)]})
 	if tab==1:return list
-	for h in War.HERO.size():
+	for h in w.count_heroes:
 		var name=War.HERO[h].name
 		if q and not q in name:continue
 		var i=w.s.station[h]
@@ -200,8 +200,8 @@ func landscape(u):
 		u.draw_arc(p,25+3*sin(u.time*3),0,TAU,36,u.DANGER,3,true)
 
 func mini_point(u,p,rect):
-	var start=Vector2(-151,-276)
-	var extent=Vector2(392,339)
+	var start=Vector2(-415,-357) if u.war.wide else Vector2(-151,-276)
+	var extent=Vector2(816,575) if u.war.wide else Vector2(392,339)
 	return rect.position+(p-start)/extent*rect.size
 
 func miniature(u,rect,interactive):
@@ -237,11 +237,46 @@ func controls(u):
 	u.btn(Rect2(542,26,81,44),"查找 G",open.bind(u),0,true,"",16)
 	if u.opened or u.following>=0:return
 	u.frame(Rect2(20,563,232,242))
-	u.label("荆襄形势",35,592,19,C.GOLD)
+	u.label(u.theatre()+"形势",35,592,19,C.GOLD)
 	u.txt("%d / %d"%[u.war.s.owners.count(u.war.s.player),u.SITES.size()],230,592,16,C.PAPER,2)
 	miniature(u,Rect2(33,616,206,132),true)
 	u.btn(Rect2(33,756,98,35),"势力",func():borders=not borders,2 if borders else 0,true,"",15)
 	u.btn(Rect2(141,756,98,35),"水陆线路",func():flows=not flows,2 if flows else 0,true,"",15)
+
+# At continental scale, keep the smaller garrisons selectable without
+# displacing names across whole provinces. Labels return on hover or zoom.
+func wide_map(u):
+	anchors.clear()
+	var near=-1
+	var nearest=14.
+	for i in u.SITES.size():
+		var p=u.view.screen(i)
+		anchors.append(p)
+		if p.distance_to(u.pointer)<nearest:
+			near=i
+			nearest=p.distance_to(u.pointer)
+	var ids=[]
+	for i in u.SITES.size():
+		var p=anchors[i]
+		if p.y<80 or p.y>810 or p.x<0 or p.x>1440:continue
+		var reach=u.panel=="target" and not u.reachable(i).is_empty()
+		if i in War.Region.Realm.LABELS or i in [near,u.chosen_site] or reach or u.alerts.any(func(a):return a.at==i):
+			ids.append(i)
+		var tint=War.COLOR[u.war.s.owners[i]]
+		u.draw_circle(p,7,C.INK)
+		u.draw_circle(p,5,tint.lightened(.26))
+		if u.SITES[i][1]==War.Region.PORT:u.draw_circle(p,2,SKY)
+		else:u.box(Rect2(p-Vector2.ONE*2,Vector2.ONE*4),C.PAPER)
+		u.marker_rects[i]=Rect2(p-Vector2.ONE*7,Vector2.ONE*14)
+		u.bind_hit(Rect2(p-Vector2.ONE*11,Vector2.ONE*22),u.pick.bind(i))
+	if u.chosen_site in ids:
+		ids.erase(u.chosen_site)
+		ids.push_front(u.chosen_site)
+	for i in ids:
+		var dot=u.marker_rects[i]
+		u.marker_rects.erase(i)
+		pin(u,i,anchors[i])
+		if i not in u.marker_rects:u.marker_rects[i]=dot
 
 func pin(u,i,p):
 	var title=u.panel=="lords"
@@ -253,16 +288,19 @@ func pin(u,i,p):
 	var side=u.war.s.owners[i]
 	var selected=u.chosen_site==i and not title
 	var reachable=u.panel!="target" or selected or not u.reachable(i).is_empty()
-	var w=74+name.length()*16 if not title else 37+name.length()*16
+	var compact=u.war.wide and u.view.distance>325
+	if compact and p.y<82:return
+	var w=(22 if compact else (37 if title else 74))+name.length()*16
 	var max_y=562 if title else 789
-	var offset=u.SITES[i][3]*.65
+	var offset=u.SITES[i][3]*(.41 if compact else .65)
 	var center=(p+offset).clamp(Vector2(w/2+12,112),Vector2(1428-w/2,max_y))
-	var rect=Rect2(center-Vector2(w*.5,17),Vector2(w,34))
+	var height=26 if compact else 34
+	var rect=Rect2(center-Vector2(w*.5,height*.5),Vector2(w,height))
 	var best=INF
 	var preferred=rect
 	for x in [0,-67,67,-131,131]:
 		for y in [0,-41,41,-82,82,-123,123,-164,164]:
-			var r=Rect2(preferred.position+Vector2(x,y),rect.size)
+			var r=Rect2(preferred.position+Vector2(x,y)*(.8 if compact else 1.),rect.size)
 			if r.position.x<10 or r.end.x>1430 or r.position.y<94 or r.end.y>max_y+17:continue
 			if not title and (r.intersects(Rect2(12,555,250,255)) or r.intersects(Rect2(1033,90,397,62))):continue
 			if u.marker_rects.values().any(func(other):return r.grow(4).intersects(other)):continue
@@ -271,6 +309,7 @@ func pin(u,i,p):
 			if penalty<best:
 				best=penalty
 				rect=r
+	if best==INF and compact and u.view.distance>=500 and not selected:return
 	u.marker_rects[i]=rect
 	var tint=War.COLOR[side]
 	var hover=rect.has_point(u.pointer)
@@ -283,6 +322,12 @@ func pin(u,i,p):
 	u.box(rect,Color(C.PANEL if active else C.INK,.94 if reachable else .62),u.DANGER if threat else (C.GOLD if active else C.EDGE),2 if active else 1)
 	var x=rect.position.x
 	var cy=rect.get_center().y
+	if compact:
+		u.box(Rect2(x+3,cy-10,7,20),tint)
+		u.txt(name,x+14,cy,16,C.GOLD if i in War.Region.Realm.HOME else (C.PAPER if reachable else C.DIM))
+		if u.panel=="target" and reachable and not selected:u.line(x,cy+12,rect.end.x,cy+12,C.JADE if side==u.war.s.player else u.DANGER,3)
+		u.bind_hit(rect,u.pick.bind(i))
+		return
 	u.box(Rect2(x+3,cy-14,26,28),tint)
 	u.label(War.SEAL[side],x+16,cy,16,C.PAPER,1)
 	u.txt(name,x+34,cy,16,C.PAPER if reachable else C.DIM)
@@ -324,7 +369,7 @@ func cartouche(u):
 	var north=p+heading*74
 	u.label("北",north.x,north.y,20,cinnabar,1)
 	for j in 4:
-		u.label("荆襄舆图"[j],1320,455+j*46,42,dark,1)
+		u.label((u.theatre()+"舆图")[j],1320,455+j*46,42,dark,1)
 	for x in [1281,1359]:
 		u.line(x,433,x,614,brass)
 		u.diamond(x,433,4,brass)

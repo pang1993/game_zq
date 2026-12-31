@@ -183,7 +183,7 @@ static func mission(s):
 	if s.outcome:return "全境已定" if s.outcome==1 else "战役结束"
 	if s.ambition:
 		var start=s.realms[f].since
-		return "称霸  ·  十二地含两都 %.1f / 24 时"%((s.tick-start)/10. if start>=0 else 0.)
+		return ("称霸  ·  三十二地含四镇 %.1f / 24 时" if s.scenario==War.Region.Realm.ID else "称霸  ·  十二地含两都 %.1f / 24 时")%((s.tick-start)/10. if start>=0 else 0.)
 	if not c.orders[f]:return "初令  ·  调动一支部队"
 	if not c.wins[f]:return "首战  ·  赢得一场战斗"
 	if c.peak[f]<ceili(s.owners.size()*.5):return "立足  ·  控制 %d 处据点"%ceili(s.owners.size()*.5)
@@ -219,13 +219,13 @@ func objectives(u):
 		u.btn(Rect2(202,722,340,54),"前往军议",u.operations.open.bind(u),2)
 		u.btn(Rect2(873,722,358,54),"返回战局",u.back)
 		return
-	var titles=C.NAMES
+	var titles=War.Region.Realm.PLANS if u.war.wide else C.NAMES
 	u.label(War.LORD[f]+"军    /    "+titles[f],202,242,28,u.PAPER)
 	u.txt("当前目标    "+mission(s),202,298,21,u.GOLD)
 	var steps=["点己方据点，选「出征」后点目的地。也可先点驻将头像，再选「率军出征」。",
 		"按 A 调阵、换位和预演，空格开战。Q 突击、W 坚守、E 齐射，T 将技，I 自主。",
 		"按 J 查看来敌和增援时间。按 L 调运粮草，在 K 整备页安排休整和当阳修门。",
-		"控制 12 地，含江陵、襄阳、宛城任两地，守满一日。" if s.ambition else "占领全境或令其他势力臣服。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
+		("控制 32 地，含成都、建业、宛城、江陵、下邳、许昌任四镇，守满一日。" if u.war.wide else "控制 12 地，含江陵、襄阳、宛城任两地，守满一日。") if s.ambition else "占领全境或令其他势力臣服。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
 	var done=[c.orders[f]>0,c.wins[f]>0,c.peak[f]>=ceili(s.owners.size()*.5),s.outcome==1]
 	for i in 4:
 		var y=358+69*i

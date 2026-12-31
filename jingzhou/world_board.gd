@@ -1,6 +1,9 @@
 extends RefCounted
 
 var n=6
+var wide=true
+const Realm=preload("res://gorge/realm.gd")
+var empire=preload("res://gorge/scenarios.gd").profile(true)
 var ambition=false
 var selected=0
 var tab=0
@@ -12,24 +15,29 @@ func setup(u):
 	u.hits.clear()
 	u.opening.controls=false
 
+func mode(size):
+	wide=size==0
+	n=6 if wide else size
+
 func start(u,side):
+	u.switch_map(wide)
 	u.war=u.War.new(u.life.routes,side,u.diplomacy_on,u.navy_on,u.story_on,n)
 	u.war.s.campaign.level=u.command.level
 	u.war.s.ambition=ambition
-	if ambition:u.war.log_event("控制十二地，江陵、襄阳、宛城任两处守满一日。")
+	if ambition:u.war.log_event("控制三十二地，六座治所任取四座，守满一日。" if wide else "控制十二地，江陵、襄阳、宛城任两处守满一日。")
 	u.resume_map(u.war.scenario.home[side])
 
 func choose(u):
 	u.curtain(Rect2(88,80,1264,740))
-	u.label("群 雄 逐 鹿",145,147,34,u.PAPER)
-	u.txt("架空自由开局    /    荆襄二十二地",383,149,19,u.GOLD)
+	u.label("天 下 初 展" if wide else "群 雄 逐 鹿",145,147,34,u.PAPER)
+	u.txt("架空自由开局    /    天下六十四地    ·    六方    ·    一百五十将" if wide else "架空自由开局    /    荆襄二十二地",383,149,19,u.GOLD)
 	u.btn(Rect2(1121,121,167,49),"返回  Esc",u.back)
 	u.rule(142,198,1150)
-	u.txt("参战诸侯",147,249,19,u.PAPER)
+	u.btn(Rect2(142,225,118,48),"天下",mode.bind(0),2 if wide else 0)
 	for i in range(4,u.War.LORD.size()+1):
-		u.btn(Rect2(270+(i-4)*135,225,118,48),"%d 方"%i,func():n=i,2 if n==i else 0)
-	u.txt("三都为江陵、襄阳、宛城" if ambition else "选定势力后直接起兵",1285,249,18,u.DIM,2)
-	var cfg=u.War.Realms.layout(u.life.routes.scenario,n)
+		u.btn(Rect2(270+(i-4)*135,225,118,48),"荆襄 %d 方"%i,mode.bind(i),2 if n==i and not wide else 0,true,"",17)
+	u.txt(("六镇为成都、建业、宛城、江陵、下邳、许昌" if wide else "三都为江陵、襄阳、宛城") if ambition else "选定势力后直接起兵",1285,249,18,u.DIM,2)
+	var cfg=empire if wide else u.War.Realms.layout(u.life.routes.scenario,n)
 	for a in n:
 		var x=145+390*(a%3)
 		var y=307+192*(a/3)
@@ -39,9 +47,9 @@ func choose(u):
 		u.box(Rect2(x+19,y+20,54,56),col,u.GOLD)
 		u.label(u.War.SEAL[a],x+46,y+48,27,u.PAPER,1)
 		u.label(u.War.LORD[a],x+94,y+42,26,u.PAPER)
-		u.txt(u.War.Realms.STYLE[a],x+340,y+42,18,u.GOLD,2)
-		u.txt("%s    /    %d 地    ·    驻军 %d"%[u.SITES[cfg.home[a]][0],cfg.owners.count(a),cfg.men[cfg.home[a]]],x+22,y+101,18)
-		u.txt("主将  "+u.War.HERO[u.War.Realms.CAPTAINS[a]].name,x+22,y+137,16,u.DIM)
+		u.txt(Realm.PLANS[a] if wide else u.War.Realms.STYLE[a],x+340,y+42,18,u.GOLD,2)
+		u.txt("%s    /    %d 地    ·    驻军 %d"%[cfg.sites[cfg.home[a]][0],cfg.owners.count(a),cfg.men[cfg.home[a]]],x+22,y+101,18)
+		u.txt(Realm.GUIDE[a] if wide else "主将  "+u.War.HERO[u.War.Realms.CAPTAINS[a]].name,x+22,y+137,16,u.DIM)
 		u.txt("起兵  ›",x+340,y+137,18,u.GOLD,2)
 		u.bind_hit(r,start.bind(u,a))
 	u.rule(142,707,1150)
@@ -49,7 +57,7 @@ func choose(u):
 	for j in 3:
 		var enabled=[u.diplomacy_on,u.navy_on,u.story_on][j]
 		u.btn(Rect2(330+145*j,741,135,47),["外交","水战","群英"][j]+("  开" if enabled else "  关"),u.opening.rule_toggle.bind(u,j),2 if enabled else 3)
-	u.btn(Rect2(794,741,492,47),"称霸  ·  控制十二地及两都一日" if ambition else "统一  ·  占领全境或令其余诸侯臣服",func():ambition=not ambition,2,true,"点击切换胜利条件。三都为江陵、襄阳、宛城。",17)
+	u.btn(Rect2(794,741,492,47),("称霸  ·  控制三十二地及四镇一日" if wide else "称霸  ·  控制十二地及两都一日") if ambition else "统一  ·  占领全境或令其余诸侯臣服",func():ambition=not ambition,2,true,"点击切换统一或称霸条件。",17)
 
 func open(u):
 	u.panel="world"

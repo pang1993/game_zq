@@ -32,8 +32,8 @@ var show_routes=false:
 		region.earth.set_shader_parameter("show_routes",value)
 var fly:Tween
 
-func setup():
-	region=Region.new()
+func setup(wide=false):
+	region=Region.new(wide)
 	SITES=region.SITES
 	size=Vector2i(1440,900)
 	own_world_3d=true
@@ -43,7 +43,7 @@ func setup():
 	world.add_child(lens)
 	lens.current=true
 	lens.near=0.4
-	lens.far=1050
+	lens.far=1550 if wide else 1050
 	lens.fov=43
 	var env=Environment.new()
 	env.background_mode=Environment.BG_COLOR
@@ -108,7 +108,7 @@ func create_sites():
 				var at=region.centers[i]
 				var angle=region.site_rotation(i)
 				region.earth.set_shader_parameter("xiangyang",Vector4(at.x,at.y,cos(angle),sin(angle)))
-			if i in [7,12,15]:
+			if i in preload("res://gorge/realm.gd").GRAND:
 				size_factor=2.54
 				pole.x=1.9
 		elif kind==Region.PASS:
@@ -218,14 +218,14 @@ func create_boat():
 
 func reset():
 	stop()
-	eye=Vector2(50,-87)
-	distance=528
+	eye=Vector2(-2,-42) if region.wide else Vector2(50,-87)
+	distance=840 if region.wide else 528
 	yaw=0
 	pitch=deg_to_rad(72)
 	update_lens()
 
 func update_lens():
-	eye=eye.clamp(Vector2(-140,-279),Vector2(234,79))
+	eye=eye.clamp(Vector2(-397,-344),Vector2(385,212)) if region.wide else eye.clamp(Vector2(-140,-279),Vector2(234,79))
 	var target=Vector3(eye.x,focus_height(),eye.y)
 	var dir=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	lens.position=target+dir*distance
@@ -259,7 +259,7 @@ func zoom(factor,cursor):
 	stop()
 	var point=plane_pos(cursor)
 	var minimum=9.0 if region.centers.any(func(p):return eye.distance_to(p)<12.0) else 20.0
-	distance=clampf(distance*factor,minimum,540.0)
+	distance=clampf(distance*factor,minimum,850.0 if region.wide else 540.0)
 	update_lens()
 	eye+=point-plane_pos(cursor)
 	update_lens()

@@ -89,6 +89,7 @@ func place(parent,region,outskirts):
 	for i in 7560:
 		var p=Vector2(rng.randf_range(-179,178),rng.randf_range(-106,103))
 		if i>=3660: p=Vector2(rng.randf_range(-150,255),rng.randf_range(-290,-95))
+		if region.wide:p=Vector2(rng.randf_range(-403,400),rng.randf_range(-350,215))
 		var h=region.ground(p)
 		if h<0.4 or h>10:
 			continue

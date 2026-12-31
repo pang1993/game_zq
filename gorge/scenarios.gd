@@ -59,11 +59,14 @@ const SETBACK=[5.75,3.2,3.2,8.97,7.3,8.96,3.2,8.26,0.,0.,1.94,8.,9.,8.4,0.,0.,1.
 const SOUTH_BANK=[0,2,4,11,12,16,20]
 const ROLES={9:"关隘",10:"渡口",12:"大城",15:"大城",18:"军寨",19:"军寨",21:"村镇"}
 
-static func profile():
+const Realm=preload("res://gorge/realm.gd")
+
+static func profile(wide=false):
 	var config=FRONT.duplicate(true)
 	config.field=[M.HEIGHT,M.PLAIN,M.PLAIN]
 	config.id=ID
 	config.sites=SITES
+	if wide:Realm.extend(config)
 	config.terrain=config.sites.map(func(site):return BANDS[site[1]])
 	# Dangyang uses the siege approach.
 	config.terrain[8]=[M.WOOD,M.NARROW,M.HEIGHT]

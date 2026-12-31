@@ -159,14 +159,14 @@ func person(u,w):
 		u.txt(location(u,h),224,259+j*102,16,u.DIM)
 		if s.factions[h]>=0:u.txt(w.SEAL[s.factions[h]],404,226+j*102,17,u.GOLD,2)
 	u.btn(Rect2(125,740,89,48),"上页",select.bind((page-1)*5),0,page>0)
-	u.txt("%d / %d"%[page+1,S.N/5],277,764,18,u.DIM,1)
-	u.btn(Rect2(342,740,89,48),"下页",select.bind((page+1)*5),0,page<S.N/5-1)
+	u.txt("%d / %d"%[page+1,w.count_heroes/5],277,764,18,u.DIM,1)
+	u.btn(Rect2(342,740,89,48),"下页",select.bind((page+1)*5),0,page<w.count_heroes/5-1)
 	u.line(461,198,461,792)
 	var c=s.careers[hero]
 	u.portrait(w.HERO[hero].portrait,494,202,175)
 	u.label(w.HERO[hero].name,697,231,32,u.PAPER)
 	u.txt("%s    ·    野心 %d    ·    忠诚 %d"%[S.TYPES[S.TEMPER[hero]],S.AMBITION[hero],c.loyalty],1310,231,18,u.GOLD,2)
-	u.txt(S.LIVES[hero],697,290,17,u.PAPER)
+	u.txt(S.biography(w,hero),697,290,17,u.PAPER)
 	u.txt("战功 %d     参战 %d     胜 %d     负 %d"%[c.merit,c.battles,c.wins,c.battles-c.wins],697,348,18,u.JADE)
 	u.rule(494,403,818)
 	u.label("个人履历" if history else ("择师" if selecting else "人物关系"),496,449,24)
@@ -181,7 +181,7 @@ func person(u,w):
 		pages(u,c.history.size(),5,1064,747)
 		return
 	var list=[]
-	for k in S.N:
+	for k in w.count_heroes:
 		if k==hero:continue
 		if selecting:
 			if s.station[k]==s.station[hero]:list.append(k)

@@ -29,8 +29,8 @@ const SEAL=Realms.SEAL
 const COLOR=Realms.COLOR
 const People=preload("res://jingzhou/personnel.gd")
 const HERO=People.HERO
-const SLOT="user://jingxiang_025.dat"
-const SAVE_VERSION=16
+const SLOT="user://tianxia_026.dat"
+const SAVE_VERSION=17
 const DAY=240
 const TICK=0.15
 const RECRUIT=50
@@ -43,21 +43,26 @@ var interactive=false
 
 var scenario
 var count_sites
+var count_heroes
+var wide=false
 
 func _init(network,side=2,diplomatic=false,naval=false,living=false,n=Realms.BASE):
 	routes=network
+	wide=network.region.wide
+	if wide:n=Realms.LORD.size()
+	count_heroes=HERO.size() if wide else People.Cast.START
 	scenario=Realms.layout(network.scenario,n)
 	count_sites=scenario.sites.size()
-	s={"ambition":false,"realms":Realms.roster(n),"foreign":[],"province":Province.initial(count_sites),"house":House.initial(),"version":SAVE_VERSION,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic,n),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
-		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size(),n),
-		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
+	s={"ambition":false,"realms":Realms.roster(n),"foreign":[],"province":Province.initial(count_sites),"house":House.initial(),"version":SAVE_VERSION,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic,n),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(count_heroes),
+		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,count_heroes,n),
+		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(count_heroes),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
 		"armies":[],"events":[],"recruited":[]}
 	for key in ["owners","men","people","grain","money","station"]:
 		s[key]=scenario[key].duplicate()
 	for faction in n:
 		s.campaign.peak[faction]=s.owners.count(faction)
-	for h in range(People.RETAINERS,HERO.size()):
+	for h in range(People.RETAINERS,count_heroes):
 		s.station.append(People.FREE)
 	Realms.deploy(self)
 	Realms.sample(s)
@@ -93,7 +98,7 @@ func log_event(message):
 
 func officers(at):
 	var result=[]
-	for h in HERO.size():
+	for h in count_heroes:
 		if s.station[h]==at:
 			result.append(h)
 	return result
@@ -107,7 +112,7 @@ func birthplace(h):
 
 func candidates(i):
 	var result=[]
-	for h in range(People.RETAINERS,HERO.size()):
+	for h in range(People.RETAINERS,count_heroes):
 		if s.station[h]==People.FREE and birthplace(h)==i and (h<20 or h in s.house.found):
 			result.append(h)
 	return result
@@ -711,7 +716,7 @@ func apply_battle(result):
 			s.station[id]=at
 		if at>=0:
 			s.men[at]+=left[1]
-		for id in HERO.size():
+		for id in count_heroes:
 			if s.factions[id]==order.side and s.station[id]==-2:
 				s.station[id]=b
 		log_event("%s攻克%s，余兵 %d。"%[HERO[h].name,place,s.men[b]])
@@ -1043,6 +1048,9 @@ func restore(path=SLOT):
 		return false
 	var data=file.get_var()
 	file.close()
+	return load_state(data)
+
+func load_state(data):
 	if not valid_save(data):
 		return false
 	s=data
@@ -1059,6 +1067,7 @@ func valid_save(data):
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
 			return false
+	if wide and data.realms.size()!=Realms.LORD.size():return false
 	if not Realms.valid(data) or (data.operations and (data.realms.size()!=Realms.BASE or data.ambition)):return false
 	if not Works.valid(data.cities,data.tick,false,count_sites) or not Works.valid(data.posts,data.tick,true,count_sites):
 		return false
@@ -1071,7 +1080,7 @@ func valid_save(data):
 	for i in count_sites:
 		if data.unfed[i] and data.grain[i]:
 			return false
-	if not Campaign.valid(data,HERO.size()) or not People.valid(data) or not Careers.valid(data,DAY):
+	if not Campaign.valid(data,count_heroes) or not People.valid(data) or not Careers.valid(data,DAY):
 		return false
 	if data.player not in range(data.realms.size()) or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
@@ -1117,14 +1126,14 @@ func valid_save(data):
 			if o.has("units") and not Corps.valid(o.units,o.hero,o.men):
 				return false
 			for id in Corps.heroes(o):
-				if id<0 or id>=HERO.size() or o.side!=data.factions[id] or id in marching:
+				if id<0 or id>=count_heroes or o.side!=data.factions[id] or id in marching:
 					return false
 				marching[id]=o.id
 		serial=o.id
 		previous.append(o)
 		if o.elapsed>=routes.leg_duration(o)+int(data.get("in_contact")==true):
 			return false
-	for h in HERO.size():
+	for h in count_heroes:
 		var at=data.station[h]
 		if at<Story.DEAD or at>=count_sites or (at==-1)!=(h in marching):
 			return false

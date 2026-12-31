@@ -6,6 +6,7 @@ uniform vec3 sun_dir = vec3(-0.775,0.53,0.345);
 uniform sampler2D roads : repeat_disable, filter_linear_mipmap;
 uniform vec2 road_extent;
 uniform vec2 road_center;
+uniform float half_width=320.;
 uniform float north_limit=246.0;
 uniform bool show_routes;
 uniform float dawn=0.0;
@@ -152,7 +153,7 @@ void fragment(){
 	color = mix(color,vec3(0.765,0.744,0.603),valley*(0.031+mist*0.406+0.39*dawn)*smoothstep(1.92,3.5,bank));
 	color = aerial(color,mist);
 	color=mix(color,vec3(.57,.68,.72),.18*smoothstep(.48,.72,cloud)*forest*(1.-close));
-	float edge = smoothstep(0.75,0.995,max(abs(pos.x)/320.0,abs(pos.z)/(pos.z<0.0 ? north_limit : 246.0)));
+	float edge = smoothstep(0.75,0.995,max(abs(pos.x)/half_width,abs(pos.z)/(pos.z<0.0 ? north_limit : 246.0)));
 	ALBEDO = mix(color,vec3(0.865,0.847,0.764),edge);
 }
 

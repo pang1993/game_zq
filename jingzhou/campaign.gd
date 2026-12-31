@@ -7,7 +7,7 @@ const COST=12
 const HOURS=40
 const REST=120
 const MODES=["从容","标准","劲敌"]
-const NAMES=["据襄守峡","沿汉北上","宛城南征"]
+const NAMES=["据襄守峡","沿汉北上","宛城南征","守荆图江","奇袭汉水","据东争北"]
 
 static func zeros(n):
 	var a=[]
@@ -15,17 +15,17 @@ static func zeros(n):
 	a.fill(0)
 	return a
 
-static func initial(n,heroes):
+static func initial(n,heroes,sides=3):
 	return {"damage":0,"due":0,"wounded":zeros(n),"rest":zeros(n),"fatigue":zeros(heroes),
-		"last":zeros(n),"displaced":[],"battles":zeros(3),"wins":zeros(3),"losses":zeros(3),
-		"healed":zeros(3),"captures":zeros(3),"orders":zeros(3),"history":[],"level":1,
-		"focus":[-1,-1,-1],"until":zeros(3),"peak":zeros(3),"tutorial":true}
+		"last":zeros(n),"displaced":[],"battles":zeros(sides),"wins":zeros(sides),"losses":zeros(sides),
+		"healed":zeros(sides),"captures":zeros(sides),"orders":zeros(sides),"history":[],"level":1,
+		"focus":zeros(sides).map(func(_x):return -1),"until":zeros(sides),"peak":zeros(sides),"tutorial":true}
 
 static func valid(data,heroes):
 	var c=data.campaign
 	var n=data.owners.size()
 	if typeof(c.get("mustered",false))!=TYPE_BOOL or typeof(c.get("guided",false))!=TYPE_BOOL:return false
-	var template=initial(n,heroes)
+	var template=initial(n,heroes,data.realms.size())
 	for k in template:
 		if typeof(c.get(k))!=typeof(template[k]):
 			return false
@@ -42,12 +42,12 @@ static func valid(data,heroes):
 	for at in n:
 		if c.last[at]>data.tick or (c.rest[at] and (c.rest[at]<=data.tick or c.rest[at]>data.tick+REST)):
 			return false
-	if c.displaced.size()>n*3 or c.history.size()>50:
+	if c.displaced.size()>n*data.realms.size() or c.history.size()>50:
 		return false
 	for g in c.displaced:
 		if typeof(g)!=TYPE_ARRAY or g.size()!=4 or g.any(func(v):return typeof(v)!=TYPE_INT):
 			return false
-		if g[0]<0 or g[0]>=n or g[1] not in [0,1,2] or g[2]<1 or g[2]>100000000 or g[3]<=data.tick or g[3]>data.tick+REST:
+		if g[0]<0 or g[0]>=n or g[1] not in range(data.realms.size()) or g[2]<1 or g[2]>100000000 or g[3]<=data.tick or g[3]>data.tick+REST:
 			return false
 	return c.history.all(func(line):return typeof(line)==TYPE_STRING)
 

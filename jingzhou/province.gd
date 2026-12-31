@@ -78,7 +78,7 @@ static func estimate(w,i,q,farm=-1,trust=-1,order=-1):
 	if order<45:goods=maxi(0,goods-2)
 	var security=clampi(order-5-6*int(sky>=2)-6*int(p.duty==1)+18*int(p.duty==2)-8*int(trust<60),0,100)
 	var support=clampi(trust+4*int(p.duty==2)+2*int(sky==1)-4*int(sky>=2)-5*int(security<45),0,100)
-	return {"sky":sky,"food":food,"cash":cash,"goods":mini(LIMIT-p.bins[0],goods),"order":security,"trust":support}
+	return {"sky":sky,"food":food,"cash":cash,"goods":clampi(goods,0,maxi(0,LIMIT-p.bins[0]-w.Commerce.incoming(w.s,i))),"order":security,"trust":support}
 
 static func set_duty(w,i,side,k):
 	if not w.Economy.local(w,i,side) or k not in [0,1,2]:return false
@@ -195,7 +195,7 @@ static func offer(w,i,j,k):
 	var why=""
 	if s.owners[i]!=s.owners[j]:why="非己方"
 	elif not safe(w,i,j):why="遭封锁"
-	elif p.trip:why="商队在途"
+	elif p.trip or w.Commerce.busy(s,i):why="商队在途"
 	elif p.sent==s.tick/w.DAY:why="今日已发"
 	elif p.order<40:why="需治安 40"
 	elif not p.bins[k]:why="库存不足"

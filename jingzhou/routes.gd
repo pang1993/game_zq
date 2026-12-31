@@ -116,9 +116,9 @@ func sample(a,b,ratio):
 	p.y=region.ground(Vector2(p.x,p.z))
 	return p
 
-# Only friendly strongholds allow transit. A hostile site may be the
+# Only friendly strongholds or expressly permitted allies allow transit. A hostile site may be the
 # destination, but cannot be bypassed by issuing a longer order.
-func find(a,b,owner):
+func find(a,b,owner,allowed=[]):
 	if a==b or a<0 or b<0 or a>=links.size() or b>=links.size():
 		return []
 	var cost={a:0}
@@ -133,7 +133,7 @@ func find(a,b,owner):
 				path.push_front(previous[path[0]])
 			return path
 		for n in links[v]:
-			if n!=b and owner[n]!=owner[a]:
+			if n!=b and owner[n]!=owner[a] and owner[n] not in allowed:
 				continue
 			var next=cost[v]+duration(v,n)
 			if next<cost.get(n,INF):

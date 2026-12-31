@@ -100,7 +100,7 @@ void fragment(){
 	vec3 col=c.rgb;
 	if(faction!=0 && kit<5 && captain<0){
 		float green=smoothstep(0.008,0.065,col.g-max(col.r*0.88,col.b));
-		vec3 target=faction==1 ? vec3(1.57,0.32,0.25) : vec3(0.38,0.76,1.65);
+		vec3 target=faction==3 ? vec3(1.15,0.60,1.48) : faction==4 ? vec3(1.6,0.99,0.32) : faction==5 ? vec3(0.29,1.22,1.26) : faction==1 ? vec3(1.57,0.32,0.25) : vec3(0.38,0.76,1.65);
 		col=mix(col,col.g*target,green);
 	}
 	ALBEDO=col*tint;

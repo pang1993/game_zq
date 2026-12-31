@@ -35,7 +35,7 @@ func setup(host,panorama):
 	layer.material=ShaderMaterial.new()
 	layer.material.shader=preload("res://jingzhou/light.gdshader")
 	host.add_child(layer)
-	for i in 3:
+	for i in War.COLOR.size():
 		var styles=[]
 		for kit in 4:
 			var mat=pixels.material(kit,i)

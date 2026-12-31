@@ -82,7 +82,7 @@ func _notification(what):
 		key.pressed=false
 		get_viewport().push_input(key,true)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
-		if panel in ["lords","chapters","tour","end"]:
+		if panel in ["lords","chapters","sandbox","tour","end"]:
 			shutdown()
 		else:
 			confirm_leave(true)

@@ -26,7 +26,7 @@ func open(u,index=0,h=-1):
 	u.paused=true
 	category=-1
 	side=-1
-	select(h if h>=0 else [0,4,9][u.war.s.player])
+	select(h if h>=0 else u.war.Realms.CAPTAINS[u.war.s.player])
 	change(index)
 
 func change(i):
@@ -89,7 +89,7 @@ func agenda(u,w):
 		u.btn(Rect2(739,591,265,58),"回到战局",u.back,1)
 		return
 	var i=e.at
-	var h=e.h if e.h>=0 else [1,4,9][s.player]
+	var h=e.h if e.h>=0 else w.Realms.CAPTAINS[s.player]
 	var lines=S.details(w,e)
 	var name=w.HERO[h].name
 	u.box(Rect2(126,210,325,516),u.DEEP,u.EDGE)
@@ -207,20 +207,21 @@ func person(u,w):
 
 func lords(u,w):
 	var s=w.s
-	for a in 3:
-		var x=124+402*a
+	for a in range(offset,mini(offset+3,s.realms.size())):
+		var x=124+402*(a-offset)
 		var count=s.owners.count(a)
 		u.box(Rect2(x,210,384,502),u.DEEP,u.EDGE)
 		u.box(Rect2(x+1,211,382,90),w.COLOR[a].darkened(.4))
 		u.label(w.LORD[a],x+27,256,30,u.PAPER)
 		u.txt("本军" if a==s.player else ("失地" if not count else "诸侯"),x+354,256,18,u.GOLD,2)
-		u.txt(S.STYLE[a],x+25,341,18,u.GOLD)
+		u.txt(S.STYLE[a] if a<S.STYLE.size() else w.Realms.STYLE[a],x+25,341,18,u.GOLD)
 		var c=s.campaign
 		var items=[["领地",count],["鼎盛",c.peak[a]],["攻克",c.captures[a]],["陆战胜场",c.wins[a]],["战损",c.losses[a]]]
 		for j in items.size():
 			u.txt(items[j][0],x+28,399+j*47,18,u.DIM)
 			u.txt(items[j][1],x+350,399+j*47,20,u.PAPER,2)
 		u.btn(Rect2(x+26,630,333,53),"查看兴衰",filter_lord.bind(a),2)
+	pages(u,s.realms.size(),3,1064,747)
 	u.txt("大事记按日期倒序排列，记录领地易手、人物去留与政令。",127,780,18,u.DIM)
 
 func filter_lord(a):
@@ -234,7 +235,7 @@ func filter_kind(k):
 
 func timeline(u,w):
 	var records=w.s.story.log.filter(func(row):return (side<0 or row[2] in [side,-1]) and (category<0 or row[1]==category))
-	u.btn(Rect2(126,197,152,46),"全部势力" if side<0 else w.LORD[side]+"军",filter_lord.bind((side+2)%4-1),2)
+	u.btn(Rect2(126,197,152,46),"全部势力" if side<0 else w.LORD[side]+"军",filter_lord.bind((side+2)%(w.s.realms.size()+1)-1),2)
 	for j in 6:
 		u.btn(Rect2(304+j*169,197,155,46),"全部" if j==0 else S.CATEGORIES[j-1],filter_kind.bind(j-1),2 if category==j-1 else 0)
 	if not records:u.txt("此类暂无记录",720,457,21,u.DIM,1)

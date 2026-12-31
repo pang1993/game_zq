@@ -1,24 +1,9 @@
-extends RefCounted
+extends "res://jingzhou/objectives.gd"
 
 # Operations use the ordinary map, officers, granaries and marching clock.
 # A chapter scores once. The same world can then be played to unification.
 const Book=preload("res://jingzhou/debrief.gd")
 const Council=preload("res://jingzhou/war_council.gd")
-const TITLES=["襄樊攻防","汉水争渡","江陵争夺"]
-const DAYS=[10,12,14]
-const LEADS=[0,1,1]
-const OBJECTIVES=[
-	[[12,13],[11,12],[13,12]],
-	[[11,10],[20,10],[10,20]],
-	[[8,7],[7,9],[9,7]]]
-const STAGES=[
-	[[12],[12,11,13],[12,13,15]],
-	[[7],[3,5,6,7],[7,9,12]],
-	[[13],[13,12],[12,9,7]]]
-const AIMS=[
-	["坚守襄阳","控汉水，取樊城","北伐宛城"],
-	["巩固江陵","打通长江航运","水陆并进取荆襄"],
-	["固守樊城","渡河南下襄阳","控制江汉平原"]]
 enum {SCOUT,RING,CUT,BAIT,TRAP}
 const ACTIONS=["侦察","围城","断粮","佯攻","设伏"]
 const PRICE=[8,26,20,14,16]
@@ -30,11 +15,10 @@ const HINT=[
 	"每 6 时劫粮，断炊后守军逃散。送达 30 粮可恢复粮道。",
 	"诱使守将出击，宜先在出兵地设伏。谨慎的守将可能按兵不动。",
 	"在己方据点设伏，下一场守城战令敌军战力降低三成。"]
-const HOLD=240
 
 static func start(w,chapter):
 	var s=w.s
-	if w.count_sites!=22 or s.serial or w.pending or not s.navy or not s.diplomacy.enabled or s.tick!=80 or s.operations or chapter not in [0,1,2]:return false
+	if chapter not in range(OBJECTIVES.size()) or s.realms.size()!=OBJECTIVES[chapter].size() or s.ambition or s.serial or w.pending or not s.navy or not s.diplomacy.enabled or s.tick!=80 or s.operations:return false
 	s.operations={"book":Book.initial(),"chapter":chapter,"stage":[0,0,0],"steady":[0,0,0],"hold":[0,0,0],"result":0,"ended":0,
 		"orders":[],"reports":[],"cool":[0,0,0],"last":[0,0,0],"rest":[0,0,0],"spent":[0,0,0]}
 	s.campaign.tutorial=false
@@ -67,6 +51,8 @@ static func start(w,chapter):
 			s.grain[6]=190
 			s.grain[9]=75
 	for side in 3:s.campaign.peak[side]=s.owners.count(side)
+	for r in s.realms:r.trend.clear()
+	w.Realms.sample(s)
 	Book.sample(s)
 	report(w,TITLES[chapter]+"开战，守住两处要地一日。")
 	return true
@@ -235,7 +221,7 @@ static func valid(s,links):
 	var op=s.operations
 	if not op:return true
 	if not Book.valid(s):return false
-	if links.size()!=22 or not s.navy or not s.diplomacy.enabled:return false
+	if links.size()!=s.owners.size() or not s.navy or not s.diplomacy.enabled:return false
 	for k in ["chapter","result","ended"]:
 		if typeof(op.get(k))!=TYPE_INT:return false
 	if op.chapter not in [0,1,2] or op.result not in [-1,0,1] or op.ended>s.tick or op.ended<0:return false

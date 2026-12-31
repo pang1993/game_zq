@@ -87,7 +87,7 @@ static func targets(w,h):
 	for i in w.routes.links[s.station[h]]:
 		if not w.known(i) or not w.hostile(s.player,s.owners[i]):continue
 		for k in w.officers(i):
-			if k not in w.Careers.LORDS and k!=w.governor(i):list.append(k)
+			if not w.Careers.ruler(s,k) and k!=w.governor(i):list.append(k)
 	return list
 
 static func damage(w,h,k):

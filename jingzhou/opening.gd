@@ -96,7 +96,7 @@ func draw(u):
 	u.waves(Rect2(0,584,1440,24),.13)
 	u.label("择 主 起 兵",53,630,26,u.PAPER)
 	u.txt("%d 处据点"%u.SITES.size(),241,631,17,u.GOLD)
-	u.txt("长江  ·  汉水",535,631,17,u.DIM,2)
+	u.btn(Rect2(370,607,185,46),"群雄逐鹿   O",u.world_board.setup.bind(u),1,true,"四至六方架空开局",18)
 	u.btn(Rect2(573,607,158,46),"难度  "+u.War.Campaign.MODES[u.command.level],u.command.difficulty,0,true,"",17)
 	for j in 3:
 		var on=[u.diplomacy_on,u.navy_on,u.story_on][j]

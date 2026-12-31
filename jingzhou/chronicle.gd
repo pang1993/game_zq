@@ -187,7 +187,7 @@ static func teach(w,h,k):
 
 static func sentence(w,h,death):
 	var s=w.s
-	if not s.story or w.pending or s.outcome or h in w.Careers.LORDS or not w.Careers.held_by(w,h,s.player):return false
+	if not s.story or w.pending or s.outcome or w.Careers.ruler(s,h) or not w.Careers.held_by(w,h,s.player):return false
 	var c=s.careers[h]
 	var at=c.jail
 	c.jail=-1
@@ -246,7 +246,7 @@ static func return_exiles(w):
 static func household(w):
 	var s=w.s
 	for h in N:
-		if h in w.Careers.LORDS:continue
+		if w.Careers.ruler(s,h):continue
 		var side=s.factions[h]
 		if s.station[h]==-2 and side not in s.owners and not s.armies.any(func(o):return o.side==side and not o.has("task")):
 			var dest=refuge(w,h,side)

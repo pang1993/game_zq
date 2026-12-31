@@ -255,7 +255,7 @@ static func computer(w,side):
 				return
 
 static func valid(o,routes,orders):
-	if o.hero!=-1 or o.side>2 or o.get("urgent",false)!=false:
+	if o.hero!=-1 or o.get("urgent",false)!=false:
 		return false
 	if o.task=="convoy":
 		if o.cargo<10 or o.cargo>LIMIT or o.cargo%10!=0:

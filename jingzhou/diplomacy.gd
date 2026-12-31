@@ -1,7 +1,6 @@
 extends RefCounted
 
-# A pair occupies the slot of the third lord. Both parties therefore see
-# the same clock, standing and commitments, including after a save.
+# Each unordered pair has one shared contract. Adding a lord preserves existing slots.
 const WAR=0
 const TRUCE=1
 const ALLY=2
@@ -12,15 +11,38 @@ const DAYS=[0,3,5]
 const COST=[0,35,50,40,0]
 const LOAD=40
 
-static func initial(enabled=false):
+const Terms=preload("res://jingzhou/treaties.gd")
+
+static func contract(a,b):
+	return {"a":a,"b":b,"kind":WAR,"until":0,"trust":0,"lock":0,"gift":0,"aid":0,"invite":0,
+		"sender":-1,"deadline":0,"objective":-1,"leader":-1,"due":0,
+		"trade":false,"access":false,"defend":false,"demand":0,"rescue":0}
+
+static func initial(enabled=false,n=3):
 	var pairs=[]
-	for i in 3:
-		pairs.append({"kind":WAR,"until":0,"trust":0,"lock":0,"gift":0,"aid":0,"invite":0,
-			"sender":-1,"deadline":0,"objective":-1,"leader":-1,"due":0})
-	return {"enabled":enabled,"pairs":pairs,"honor":[0,0,0],"history":[]}
+	var honor=[]
+	for b in n:
+		honor.append(0)
+		for a in b:pairs.append(contract(a,b))
+	return {"enabled":enabled,"pairs":pairs,"honor":honor,"history":[]}
 
 static func pair(s,a,b):
-	return s.diplomacy.pairs[3-a-b]
+	var hi=maxi(a,b)
+	return s.diplomacy.pairs[hi*(hi-1)/2+mini(a,b)]
+
+static func rival_of(w,a,b):
+	var strongest=-1
+	var strength=-1
+	for i in w.s.realms.size():
+		if i==a or i==b or i not in w.s.owners:continue
+		var value=power(w,i)
+		if value>strength:
+			strongest=i
+			strength=value
+	return strongest
+
+static func participants(s,a,b):
+	return a!=b and a in range(s.realms.size()) and b in range(s.realms.size())
 
 static func status(s,a,b):
 	if a==b or not s.diplomacy.enabled:return WAR
@@ -43,7 +65,7 @@ static func record(w,text):
 	if h.size()>32:h.pop_back()
 
 static func ally(s,a):
-	for b in 3:
+	for b in s.realms.size():
 		if b!=a and status(s,a,b)==ALLY:return b
 	return -1
 
@@ -62,8 +84,8 @@ static func power(w,side):
 static func proposal(w,a,b,kind):
 	var s=w.s
 	var p=pair(s,a,b)
-	var third=3-a-b
-	var rival=power(w,third)
+	var third=rival_of(w,a,b)
+	var rival=power(w,third) if third>=0 else 0
 	var us=power(w,a)
 	var them=power(w,b)
 	var threat=clampi((rival-them)/55,-10,18) if rival else -18
@@ -77,7 +99,8 @@ static func proposal(w,a,b,kind):
 	elif w.pending or s.outcome:reason="当前不能派遣使者"
 	elif home<0 or b not in s.owners:reason="一方已无领地"
 	elif kind==BREAK:
-		if p.kind==WAR:reason="双方没有盟约"
+		if s.realms[a].lord==b or s.realms[b].lord==a:reason="须先解除臣属"
+		elif p.kind==WAR:reason="双方没有盟约"
 	elif kind==GIFT:
 		if p.gift>s.tick:reason="%.1f 时后可再赠礼"%((p.gift-s.tick)/10.)
 	elif kind not in [TRUCE,ALLY]:reason="无此提议"
@@ -85,7 +108,7 @@ static func proposal(w,a,b,kind):
 	elif kind==TRUCE and p.kind!=WAR:reason="双方已有约定"
 	elif kind==ALLY and p.kind!=TRUCE:reason="请先停战"
 	elif kind==ALLY and third not in s.owners:reason="没有共同对手"
-	elif kind==ALLY and (ally(s,a)>=0 or ally(s,b)>=0):reason="一方已有盟友"
+	elif kind==ALLY and not range(s.realms.size()).any(func(i):return i not in [a,b] and i in s.owners and status(s,a,i)!=ALLY and status(s,b,i)!=ALLY):reason="没有共同敌军"
 	elif kind==ALLY and p.trust<20:reason="结盟需往来达到 20"
 	elif score<target:reason="对方无意缔约，可先赠礼"
 	if reason=="" and s.money[home]<COST[kind]:reason=w.SITES[home][0]+"府钱不足"
@@ -115,7 +138,7 @@ static func recall(w,a,b):
 		if o.has("task") or not o.men:continue
 		var first=-1
 		for k in range(o.leg+1,o.path.size()):
-			if s.owners[o.path[k]]!=a:
+			if not w.transit(a,s.owners[o.path[k]]):
 				first=s.owners[o.path[k]]
 				break
 		if first!=b:continue
@@ -141,7 +164,7 @@ static func sign_pact(w,a,b,kind):
 	record(w,"%s、%s两军%s %d 日，至%s。"%[w.SEAL[a],w.SEAL[b],NAMES[kind],DAYS[kind],w.date_text(p.until-s.tick)])
 
 static func act(w,a,b,kind):
-	if a not in [0,1,2] or b not in [0,1,2] or a==b or kind not in [TRUCE,ALLY,GIFT,BREAK]:return false
+	if not participants(w.s,a,b) or kind not in [TRUCE,ALLY,GIFT,BREAK]:return false
 	var terms=proposal(w,a,b,kind)
 	if terms.reason:return false
 	var s=w.s
@@ -153,6 +176,7 @@ static func act(w,a,b,kind):
 		p.gift=s.tick+w.DAY
 		record(w,"%s军赠%s军 40 钱，往来增加 24。"%[w.SEAL[a],w.SEAL[b]])
 	elif kind==BREAK:
+		Terms.close(p)
 		p.kind=WAR
 		p.until=0
 		p.lock=s.tick+3*w.DAY
@@ -162,6 +186,7 @@ static func act(w,a,b,kind):
 		s.diplomacy.honor[a]=maxi(-100,s.diplomacy.honor[a]-25)
 		record(w,"%s军撕毁与%s军的约定，信义下降 25。"%[w.SEAL[a],w.SEAL[b]])
 		w.Story.return_loan(w)
+		w.Commerce.advance(w)
 	else:sign_pact(w,a,b,kind)
 	return true
 
@@ -186,7 +211,7 @@ static func crossings(w,a,b):
 
 static func aid(w,a,b,origin,dest):
 	var s=w.s
-	if w.pending or s.outcome or a==b or a not in [0,1,2] or b not in [0,1,2]:return false
+	if w.pending or s.outcome or not participants(w.s,a,b):return false
 	for item in crossings(w,a,b):
 		if item.from!=origin or item.to!=dest or item.reason:continue
 		s.grain[origin]-=LOAD
@@ -204,12 +229,12 @@ static func targets(w,a,b):
 	var s=w.s
 	if status(s,a,b)!=ALLY:return list
 	for i in s.owners.size():
-		if s.owners[i]==3-a-b and w.hostile(b,s.owners[i]) and w.routes.links[i].any(func(j):return s.owners[j]==b):
+		if w.hostile(a,s.owners[i]) and w.hostile(b,s.owners[i]) and w.routes.links[i].any(func(j):return s.owners[j]==b):
 			list.append(i)
 	return list
 
 static func coordinate(w,a,b,at):
-	if a not in [0,1,2] or b not in [0,1,2] or a==b:return false
+	if not participants(w.s,a,b):return false
 	if w.pending or w.s.outcome or at not in targets(w,a,b):return false
 	var p=pair(w.s,a,b)
 	if p.due>w.s.tick:return false
@@ -220,15 +245,15 @@ static func coordinate(w,a,b,at):
 	return true
 
 static func objective(w,side):
-	var other=ally(w.s,side)
-	if other<0:return -1
-	var p=pair(w.s,side,other)
-	if p.leader!=other or p.objective not in targets(w,other,side):return -1
-	return p.objective
+	for other in w.s.realms.size():
+		if status(w.s,side,other)!=ALLY:continue
+		var p=pair(w.s,side,other)
+		if p.leader==other and p.objective in targets(w,other,side):return p.objective
+	return -1
 
 static func answer(w,other,accept):
 	var s=w.s
-	if other not in [0,1,2] or other==s.player:return false
+	if not participants(s,s.player,other):return false
 	var p=pair(s,s.player,other)
 	if w.pending or s.outcome or p.sender!=other or p.deadline<=s.tick:return false
 	if accept:
@@ -249,25 +274,45 @@ static func inbox(s):
 static func council(w):
 	var s=w.s
 	var strengths=[]
-	for i in 3:strengths.append(power(w,i))
-	for a in 3:
+	for i in s.realms.size():strengths.append(power(w,i))
+	for a in s.realms.size():
 		if a==s.player or a not in s.owners:continue
-		var b=ally(s,a)
-		if b<0:continue
-		for item in crossings(w,a,b):
-			if not item.reason and w.Logistics.shortage(w,item.to)>w.Logistics.incoming(w,item.to) and s.grain[item.from]>=LOAD+w.Logistics.reserve(w,item.from):
-				aid(w,a,b,item.from,item.to)
-				break
-	if not (0 in s.owners and 1 in s.owners and 2 in s.owners):return
-	# The two smaller factions seek a breathing space against the leader.
+		for b in s.realms.size():
+			if status(s,a,b)!=ALLY:continue
+			for item in crossings(w,a,b):
+				if not item.reason and w.Logistics.shortage(w,item.to)>w.Logistics.incoming(w,item.to) and s.grain[item.from]>=LOAD+w.Logistics.reserve(w,item.from):
+					aid(w,a,b,item.from,item.to)
+					break
 	var leader=strengths.find(strengths.max())
-	var a=(leader+1)%3
-	var b=(leader+2)%3
+	var contenders=[]
+	for offset in range(1,s.realms.size()):
+		var side=(leader+offset)%s.realms.size()
+		if side in s.owners and status(s,side,leader)!=ALLY:contenders.append(side)
+	if contenders.size()<2:return
+	var a=contenders[0]
+	var b=contenders[1]
+	# Prefer neighbours with a common border to defend. Once that border
+	# is covered, other pairs may negotiate instead of waiting in a queue.
+	if contenders.size()>2:
+		var top=-INF
+		for i in contenders:
+			for j in contenders:
+				if i>=j:continue
+				var candidate=pair(s,i,j)
+				if candidate.kind==ALLY or candidate.invite>s.tick or candidate.lock>s.tick:continue
+				var score=50*int(not Terms.border(w,i,j).is_empty())+80*candidate.kind
+				score+=30*int(not Terms.border(w,i,leader).is_empty())+30*int(not Terms.border(w,j,leader).is_empty())
+				score+=candidate.trust-mini(strengths[i],strengths[j])/90
+				if score>top:
+					top=score
+					a=i
+					b=j
+		if top==-INF:return
 	if a==s.player:
 		a=b
 		b=s.player
 	var pact=pair(s,a,b)
-	if strengths[leader]*10<11*strengths.min() or pact.invite>s.tick:return
+	if strengths[leader]*10<11*strengths.filter(func(v):return v>0).min() or pact.invite>s.tick:return
 	if b==s.player:
 		if pact.kind!=WAR or inbox(s)>=0 or proposal(w,a,b,TRUCE).reason:return
 		pact.sender=a
@@ -283,17 +328,22 @@ static func council(w):
 static func advance(w):
 	var s=w.s
 	if not s.diplomacy.enabled:return
-	for i in 3:
-		var p=s.diplomacy.pairs[i]
-		var a=(i+1)%3
-		var b=(i+2)%3
+	for p in s.diplomacy.pairs:
+		var a=p.a
+		var b=p.b
 		var lost=a not in s.owners or b not in s.owners
 		if p.sender>=0 and (p.deadline<=s.tick or lost):
 			if not lost:record(w,w.SEAL[p.sender]+"军的使者已离去。")
 			clear_invite(p)
-		if p.due and (p.due<=s.tick or s.owners[p.objective]!=i):clear_order(p)
+		if p.due and (p.due<=s.tick or not w.hostile(a,s.owners[p.objective]) or not w.hostile(b,s.owners[p.objective])):clear_order(p)
 		if not p.kind:continue
+		if not lost and (s.realms[a].lord==b or s.realms[b].lord==a):
+			p.until=s.tick+5*w.DAY
+			continue
 		if lost or p.until<=s.tick:
+			if s.realms[a].lord==b:s.realms[a].lord=-1
+			if s.realms[b].lord==a:s.realms[b].lord=-1
+			Terms.close(p)
 			if not lost:
 				for side in [a,b]:s.diplomacy.honor[side]=mini(50,s.diplomacy.honor[side]+4)
 				trust(p,5)
@@ -309,23 +359,26 @@ static func advance(w):
 static func valid(s,day):
 	var d=s.diplomacy
 	if typeof(d.get("enabled"))!=TYPE_BOOL:return false
-	if not d.enabled:return d==initial()
+	var n=s.realms.size()
+	if not d.enabled:return d==initial(false,n) and s.realms.all(func(r):return r.lord<0)
 	for key in ["pairs","honor","history"]:
 		if typeof(d.get(key))!=TYPE_ARRAY:return false
-	if d.pairs.size()!=3 or d.honor.size()!=3 or d.history.size()>32:return false
+	if d.pairs.size()!=n*(n-1)/2 or d.honor.size()!=n or d.history.size()>32:return false
 	for entry in d.history:
 		if typeof(entry)!=TYPE_STRING or entry.length()>240:return false
-	var alliances=0
 	var invitations=0
-	var template=initial().pairs[0]
-	for i in 3:
+	var template=initial(false,n)
+	for i in n:
 		if typeof(d.honor[i])!=TYPE_INT or d.honor[i]<-100 or d.honor[i]>50:return false
+	for i in d.pairs.size():
 		var p=d.pairs[i]
-		if typeof(p)!=TYPE_DICTIONARY:return false
-		for k in template:
-			if typeof(p.get(k))!=TYPE_INT or (k!="trust" and p[k]<-1) or p[k]>s.tick+6*day:return false
+		var expected=template.pairs[i]
+		if typeof(p)!=TYPE_DICTIONARY or p.get("a")!=expected.a or p.get("b")!=expected.b:return false
+		for k in expected:
+			if typeof(p.get(k))!=typeof(expected[k]):return false
+			if typeof(p[k])==TYPE_INT and ((k!="trust" and p[k]<-1) or p[k]>s.tick+6*day):return false
+		if (p.trade and not p.kind) or ((p.defend or p.access) and p.kind!=ALLY):return false
 		if p.kind not in [WAR,TRUCE,ALLY] or absi(p.trust)>100:return false
-		if p.kind==ALLY:alliances+=1
 		if p.kind:
 			if p.until<=s.tick or p.until>s.tick+DAYS[p.kind]*day or p.lock>s.tick:return false
 		elif p.until!=0:return false
@@ -333,9 +386,12 @@ static func valid(s,day):
 			if p[key]<0:return false
 		if p.sender!=-1:
 			invitations+=1
-			if p.sender not in [0,1,2] or i==s.player or p.sender!=3-i-s.player or p.kind!=WAR or p.deadline<=s.tick or p.deadline>s.tick+day:return false
+			if p.sender not in [p.a,p.b] or s.player not in [p.a,p.b] or p.sender==s.player or p.kind!=WAR or p.deadline<=s.tick or p.deadline>s.tick+day:return false
 		elif p.deadline:return false
 		if p.objective!=-1:
-			if p.kind!=ALLY or p.leader not in [0,1,2] or p.leader==i or p.objective>=s.owners.size() or p.due<=s.tick or p.due>s.tick+day:return false
+			if p.kind!=ALLY or p.leader not in [p.a,p.b] or p.objective>=s.owners.size() or p.due<=s.tick or p.due>s.tick+day:return false
 		elif p.due or p.leader!=-1:return false
-	return alliances<=1 and invitations<=1
+	for a in n:
+		var b=s.realms[a].lord
+		if b>=0 and status(s,a,b)!=ALLY:return false
+	return invitations<=1

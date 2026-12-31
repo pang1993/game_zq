@@ -164,7 +164,8 @@ func rail(kind,frame):
 func texture(kind,faction,front,damage=0):
 	var key=Vector3i(kind,faction,int(front)+damage*2)
 	if sheets.has(key):return sheets[key]
-	dye=TEAMS[faction]
+	var tint=preload("res://jingzhou/realms.gd").COLOR[faction]
+	dye=TEAMS[faction] if faction<TEAMS.size() else [tint.darkened(.45),tint,tint.lightened(.32)]
 	var atlas=Image.create(384,72,false,Image.FORMAT_RGBA8)
 	for frame in 4:
 		ink=Image.create(96,72,false,Image.FORMAT_RGBA8)

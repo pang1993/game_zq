@@ -125,7 +125,7 @@ static func update(w):
 static func preview(w,a,b,goal,keep,cap,restart):
 	if not valid_settings(b,goal,keep,cap) or blocked(w,a,b) or (not restart and (a not in w.s.plans or w.s.plans[a].hold)):
 		return []
-	var sim=w.get_script().new(w.routes,w.s.player)
+	var sim=w.get_script().new(w.routes,w.s.player,false,false,false,w.s.realms.size())
 	sim.s=w.s.duplicate(true)
 	var s=sim.s
 	s.armies=s.armies.filter(func(o):return o.side==s.player and o.get("task")=="convoy")

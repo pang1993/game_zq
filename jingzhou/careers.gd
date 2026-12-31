@@ -2,7 +2,8 @@ extends RefCounted
 
 const People=preload("res://jingzhou/personnel.gd")
 const CAPTIVE=-4
-const LORDS=[1,9] # Sun Quan commands off-map.
+static func ruler(s,h):
+	return h>=0 and h in preload("res://jingzhou/realms.gd").RULERS.slice(0,s.realms.size())
 const RANKS=["部曲将","校尉","中郎将","偏将军"]
 const LIMITS=[600,800,1100,1500]
 const MERIT=[0,60,160,320]
@@ -40,9 +41,9 @@ static func valid(s,day):
 		if c.wound and (c.wound<=s.tick or c.wound>s.tick+day):return false
 		if c.rewarded>s.tick/day or (c.jail>=0)!=(s.station[h]==CAPTIVE):return false
 		if c.jail>=0:
-			if c.held<=s.tick-4*day or c.jail>=s.owners.size() or s.owners[c.jail]==s.factions[h] or s.factions[h]<0 or c.held>s.tick or not c.held or h in LORDS:return false
+			if c.held<=s.tick-4*day or c.jail>=s.owners.size() or s.owners[c.jail]==s.factions[h] or s.factions[h]<0 or c.held>s.tick or not c.held or ruler(s,h):return false
 		elif c.held:return false
-		if h<People.RETAINERS and s.factions[h]!=h/4 and (not c.defected or h in LORDS or s.factions[h]<0):return false
+		if h<People.RETAINERS and s.factions[h]!=h/4 and (not c.defected or ruler(s,h) or s.factions[h]<0):return false
 	return true
 
 static func note(w,h,text):
@@ -189,7 +190,7 @@ static func battle(w,b,r):
 	for h in w.HERO.size():
 		if w.s.careers[h].jail==at:release_officer(w,h)
 	var guard=b.heroes[1]
-	if guard<0 or guard in LORDS or r.left[1]*4>b.men[1]:return
+	if guard<0 or ruler(w.s,guard) or r.left[1]*4>b.men[1]:return
 	var c=w.s.careers[guard]
 	c.jail=at
 	c.held=w.s.tick

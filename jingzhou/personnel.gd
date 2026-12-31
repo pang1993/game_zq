@@ -98,7 +98,7 @@ static func valid(data):
 		return false
 	for h in HERO.size():
 		var side=data.factions[h]
-		if typeof(side)!=TYPE_INT or side< -1 or side>2:
+		if typeof(side)!=TYPE_INT or side< -1 or side>=data.realms.size():
 			return false
 		if h<RETAINERS and side<0:
 			return false

@@ -22,13 +22,15 @@ const Logistics=preload("res://jingzhou/logistics.gd")
 const Works=preload("res://jingzhou/works.gd")
 const Region=preload("res://gorge/region.gd")
 const SITES=Region.CATALOG
-const LORD=["刘备","孙权","曹操"]
-const SEAL=["刘","孙","曹"]
-const COLOR=[Color("25785a"),Color("b34b31"),Color("325d96")]
+const Commerce=preload("res://jingzhou/commerce.gd")
+const Realms=preload("res://jingzhou/realms.gd")
+const LORD=Realms.LORD
+const SEAL=Realms.SEAL
+const COLOR=Realms.COLOR
 const People=preload("res://jingzhou/personnel.gd")
 const HERO=People.HERO
-const SLOT="user://jingxiang.dat"
-const SAVE_VERSION=15
+const SLOT="user://jingxiang_025.dat"
+const SAVE_VERSION=16
 const DAY=240
 const TICK=0.15
 const RECRUIT=50
@@ -42,21 +44,23 @@ var interactive=false
 var scenario
 var count_sites
 
-func _init(network,side=2,diplomatic=false,naval=false,living=false):
+func _init(network,side=2,diplomatic=false,naval=false,living=false,n=Realms.BASE):
 	routes=network
-	scenario=network.scenario
+	scenario=Realms.layout(network.scenario,n)
 	count_sites=scenario.sites.size()
-	s={"province":Province.initial(count_sites),"house":House.initial(),"version":SAVE_VERSION,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
-		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size()),
+	s={"ambition":false,"realms":Realms.roster(n),"foreign":[],"province":Province.initial(count_sites),"house":House.initial(),"version":SAVE_VERSION,"operations":{},"fronts":Fronts.initial(),"story":Story.initial(living),"navy":Navy.initial(routes,naval),"diplomacy":Diplomacy.initial(diplomatic,n),"scenario":scenario.id,"economy":Economy.initial(count_sites),"careers":Careers.initial(),
+		"posts":Works.initial(true,count_sites),"campaign":Campaign.initial(count_sites,HERO.size(),n),
 		"plans":{},"unfed":Campaign.zeros(count_sites),"factions":People.factions(),
 		"cities":Works.initial(false,count_sites),"player":side,"tick":80,"outcome":0,"serial":0,
 		"armies":[],"events":[],"recruited":[]}
 	for key in ["owners","men","people","grain","money","station"]:
 		s[key]=scenario[key].duplicate()
-	for faction in 3:
+	for faction in n:
 		s.campaign.peak[faction]=s.owners.count(faction)
 	for h in range(People.RETAINERS,HERO.size()):
 		s.station.append(People.FREE)
+	Realms.deploy(self)
+	Realms.sample(s)
 	if living:
 		Story.add(self,0,side,scenario.home[side],LORD[side]+"起兵，领有 %d 地。"%s.owners.count(side))
 		Story.seek(self)
@@ -431,10 +435,21 @@ func station_column(o,at):
 func march_fatigue(h,urgent,mounted):
 	return maxi(0,(22 if urgent else 10)-House.mount(s,h)-(6 if mounted else 0))
 
+func transit(side,owner):
+	return side==owner or (Diplomacy.status(s,side,owner)==Diplomacy.ALLY and Diplomacy.pair(s,side,owner).access)
+
+func march_path(a,b):
+	if a<0 or a>=count_sites:return []
+	var side=s.owners[a]
+	var allowed=[]
+	for other in s.realms.size():
+		if other!=side and transit(side,other):allowed.append(other)
+	return routes.find(a,b,s.owners,allowed)
+
 func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 	if pending or s.outcome!=0 or a<0 or a>=count_sites or s.owners[a]!=side or h not in officers(a):
 		return false
-	var path=routes.find(a,b,s.owners)
+	var path=march_path(a,b)
 	if path.is_empty() or Diplomacy.status(s,side,s.owners[b]) or cargo<0 or (urgent and (men==0 or s.owners[b]!=side)):
 		return false
 	if men==0:
@@ -773,7 +788,7 @@ func resolve():
 			continue
 		if order.has("task"):
 			Logistics.arrive(self,order,b)
-		elif order.leg+2<order.path.size() and s.owners[b]==order.side:
+		elif order.leg+2<order.path.size() and transit(order.side,s.owners[b]):
 			order.leg+=1
 			order.erase("cleared")
 			order.elapsed=0
@@ -790,7 +805,12 @@ func resolve():
 		else:
 			settle(order,b)
 			s.armies.erase(order)
-	if s.owners.count(s.player)==count_sites and not s.armies.any(func(o): return o.side!=s.player and not o.has("task")):
+	Diplomacy.Terms.extinction(self)
+	check_outcome()
+	Operations.update(self)
+
+func check_outcome():
+	if s.realms[s.player].lord<0 and s.owners.all(func(a):return Realms.root(s,a)==s.player) and not s.armies.any(func(o): return Realms.root(s,o.side)!=s.player and not o.has("task")):
 		s.outcome=1
 	elif s.player not in s.owners and not s.armies.any(func(o): return o.side==s.player and not o.has("task")):
 		s.outcome=-1
@@ -812,7 +832,7 @@ func settle_local(i):
 
 # Project the selected holding only. Freeze marches, combat and transfers.
 func outlook(i,plan):
-	var trial=get_script().new(routes,s.player)
+	var trial=get_script().new(routes,s.player,false,false,false,s.realms.size())
 	trial.s=s.duplicate(true)
 	var data=trial.s
 	data.tick=(s.tick/DAY+1)*DAY
@@ -824,6 +844,9 @@ func outlook(i,plan):
 		else:project.work+=100+People.effects(project.governor).speed
 	trial.finish_works()
 	Province.advance(trial)
+	# Account for all legs due by the next midnight, without issuing new orders.
+	while data.foreign.any(func(t):return t.due<=data.tick):
+		Commerce.advance(trial)
 	Province.harvest(trial)
 	Economy.configure(trial,i,s.player,plan.mode,plan.budget,plan.cash,plan.stock)
 	var reserve=data.grain[i]-s.grain[i]
@@ -870,7 +893,8 @@ func computer(side):
 			h=Strategy.commander(self,i,side)
 		var fraction=0.70
 		if s.tick>=2*DAY:
-			fraction=[0.77,0.65,0.72][side]+(s.campaign.level-1)*0.04
+			fraction=Realms.FRACTION[side]+(s.campaign.level-1)*0.04
+		if s.realms.size()>Realms.BASE and s.realms[side].plan in ["保粮","救援"]:fraction*=.78
 		var count=mini(Careers.limit(self,h),floori(s.men[i]*fraction/10)*10)
 		if (i in [GatePlan.SITE,Harbour.SITE] or s.tick>=DAY*2 or (s.operations and s.campaign.level==2)) and exposed(side,i):
 			continue
@@ -948,12 +972,16 @@ func step():
 		return
 	s.tick+=1
 	Diplomacy.advance(self)
+	if s.diplomacy.enabled and s.tick%10==0:Diplomacy.Terms.maintain(self)
 	Navy.advance(self)
 	Province.advance(self)
+	Commerce.advance(self)
 	# Buildings finished at midnight or enemy arrival count immediately.
 	finish_works()
 	if s.tick%DAY==0:
 		daily()
+		Realms.sample(s)
+		if not s.operations and (s.diplomacy.enabled or s.realms.size()>Realms.BASE):Realms.council(self)
 	Careers.advance(self)
 	Campaign.advance(self)
 	for order in s.armies:
@@ -968,7 +996,7 @@ func finish_tick():
 	Operations.advance(self)
 	if s.outcome!=0:
 		return
-	for side in 3:
+	for side in s.realms.size():
 		if side!=s.player and s.tick>=Strategy.start(self,side) and (s.tick-Strategy.start(self,side))%Strategy.interval(self)==0:
 			Navy.computer(self,side)
 			var raiding=computer(side)
@@ -1018,6 +1046,7 @@ func restore(path=SLOT):
 	if not valid_save(data):
 		return false
 	s=data
+	scenario=Realms.layout(routes.scenario,s.realms.size())
 	pending={}
 	carry=0.0
 	if s.erase("in_contact"):
@@ -1030,6 +1059,7 @@ func valid_save(data):
 	for key in s:
 		if typeof(data[key])!=typeof(s[key]):
 			return false
+	if not Realms.valid(data) or (data.operations and (data.realms.size()!=Realms.BASE or data.ambition)):return false
 	if not Works.valid(data.cities,data.tick,false,count_sites) or not Works.valid(data.posts,data.tick,true,count_sites):
 		return false
 	for key in ["owners","men","grain","money","people","station","unfed"]:
@@ -1043,13 +1073,13 @@ func valid_save(data):
 			return false
 	if not Campaign.valid(data,HERO.size()) or not People.valid(data) or not Careers.valid(data,DAY):
 		return false
-	if data.player not in [0,1,2] or data.outcome not in [-1,0,1] or data.tick<80:
+	if data.player not in range(data.realms.size()) or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
 	if not Story.valid(data,DAY) or not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
-	if not Province.valid(self,data) or not House.valid(data) or not Operations.valid(data,routes.links):return false
+	if not Commerce.valid(data,routes) or not Province.valid(self,data) or not House.valid(data) or not Operations.valid(data,routes.links):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):
 		return false
-	if data.owners.max()>2 or data.men.min()<1:
+	if data.owners.max()>=data.realms.size() or data.men.min()<1:
 		return false
 	var marching={}
 	var previous=[]
@@ -1060,7 +1090,7 @@ func valid_save(data):
 		for key in ["id","side","men","cargo","leg","elapsed"]:
 			if typeof(o.get(key))!=TYPE_INT or o[key]<0:
 				return false
-		if o.side>2 or o.id<=serial or o.id>data.serial or typeof(o.get("hero"))!=TYPE_INT:
+		if o.side>=data.realms.size() or o.id<=serial or o.id>data.serial or typeof(o.get("hero"))!=TYPE_INT:
 			return false
 		if o.leg>=o.path.size()-1:
 			return false
@@ -1077,7 +1107,7 @@ func valid_save(data):
 		if o.has("relay") and (typeof(o.relay)!=TYPE_BOOL or not o.relay or o.has("task") or not o.get("urgent",false) or not routes.reception(o.path)):
 			return false
 		if o.has("cleared") and (not data.navy or o.get("returning",false) or o.get("task")=="raid" or typeof(o.cleared)!=TYPE_INT or o.cleared!=o.leg or not routes.afloat(o.path[o.leg],o.path[o.leg+1])):return false
-		if o.has("recipient") and (not data.diplomacy.enabled or typeof(o.recipient)!=TYPE_INT or o.recipient not in [0,1,2] or o.side==o.recipient or o.get("task")!="convoy" or o.has("escort") or o.path.size()!=2 or o.cargo>Diplomacy.LOAD or (o.cargo<Diplomacy.LOAD and not o.has("cleared"))):return false
+		if o.has("recipient") and (not data.diplomacy.enabled or typeof(o.recipient)!=TYPE_INT or o.recipient not in range(data.realms.size()) or o.side==o.recipient or o.get("task")!="convoy" or o.has("escort") or o.path.size()!=2 or o.cargo>Diplomacy.LOAD or (o.cargo<Diplomacy.LOAD and not o.has("cleared"))):return false
 		if o.has("escort") and (o.get("task")!="convoy" or typeof(o.escort)!=TYPE_BOOL or not o.escort):
 			return false
 		if o.has("task"):

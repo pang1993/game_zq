@@ -281,7 +281,7 @@ static func advance(w):
 	return_loan(w)
 	if s.outcome:
 		if book.last!=-2:
-			add(w,0,s.player,-1,w.LORD[s.player]+("统一全境。" if s.outcome>0 else "兵败失地。"))
+			add(w,0,s.player,-1,w.LORD[s.player]+(("称霸荆襄。" if s.ambition else "统一全境。") if s.outcome>0 else "战局失利。"))
 			book.last=-2
 			book.current={}
 		return
@@ -289,7 +289,7 @@ static func advance(w):
 	if s.tick%w.DAY==0 and book.last!=s.tick:
 		book.last=s.tick
 		household(w)
-		for a in 3:
+		for a in s.realms.size():
 			if a==s.player or a not in s.owners:continue
 			var i=D.seat(w,a)
 			if s.money[i]<15:continue
@@ -343,10 +343,10 @@ static func valid(s,day):
 		if not integer(h,0,N-1) or not integer(b.exiles[h],1,s.tick+2*day):return false
 	for h in N:
 		if (s.station[h]==EXILED)!=b.exiles.has(h):return false
-		if h in [1,9] and s.station[h]<-4:return false
+		if preload("res://jingzhou/careers.gd").ruler(s,h) and s.station[h]<-4:return false
 	for row in b.log:
 		if typeof(row)!=TYPE_ARRAY or row.size()!=7:return false
-		if not integer(row[0],80,s.tick) or not integer(row[1],0,4) or not integer(row[2],-1,2) or not integer(row[3],-1,s.owners.size()-1):return false
+		if not integer(row[0],80,s.tick) or not integer(row[1],0,4) or not integer(row[2],-1,s.realms.size()-1) or not integer(row[3],-1,s.owners.size()-1):return false
 		if typeof(row[4])!=TYPE_STRING or row[4].length()>256 or not integer(row[5],-1,N-1) or not integer(row[6],-1,N-1):return false
 	var e=b.current
 	if not e:return true

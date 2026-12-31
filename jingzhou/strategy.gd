@@ -16,17 +16,22 @@ static func choose(w,side):
 	var best=-1
 	var top=-INF
 	var request=w.Diplomacy.objective(w,side)
-	var coalition=w.Diplomacy.status(s,(side+1)%3,(side+2)%3)==w.Diplomacy.ALLY
+	var coalition=s.diplomacy.pairs.any(func(p):return p.kind==w.Diplomacy.ALLY and side not in [p.a,p.b])
 	for j in s.owners.size():
 		if not w.hostile(side,s.owners[j]) or not w.routes.links[j].any(func(i):return s.owners[i]==side):
 			continue
 		var value=-w.defense(j)*0.35+(500 if request==j else 0)
+		if not s.operations and (s.realms.size()>w.Realms.BASE or s.diplomacy.pairs.any(func(p):return p.trade or p.access or p.defend)) and s.realms[side].until>s.tick:
+			if s.realms[side].rival==s.owners[j]:value+=115
+			if side==1 and w.SITES[j][1]==w.Region.PORT:value+=70
+			if side==4:value-=s.men[j]*.24
+			if side==5:value+=50*w.routes.links[j].filter(func(i):return s.owners[i]==side).size()
 		if s.operations:
 			if not s.operations.result and j in w.Operations.goals(s,side):value+=260
 			if j in w.Operations.STAGES[side][mini(2,s.operations.stage[side])]:value+=120
 		if coalition:
 			# Break an allied supply link at a weak border, especially a port.
-			if w.routes.links[j].any(func(k):return s.owners[k]==3-side-s.owners[j]):value+=120
+			if w.routes.links[j].any(func(k):return w.Diplomacy.status(s,s.owners[k],s.owners[j])==w.Diplomacy.ALLY):value+=120
 			if w.SITES[j][1]==w.Region.PORT:value+=55
 		var p=w.scenario.priority[side].find(j)
 		if p>=0:
@@ -227,7 +232,7 @@ static func redeploy(w,side):
 	if not s.diplomacy.enabled:return false
 	var best={}
 	var top=-INF
-	for friend in 3:
+	for friend in s.realms.size():
 		if not w.Diplomacy.status(s,side,friend):continue
 		var remaining=w.Diplomacy.pair(s,side,friend).until-s.tick
 		if remaining<=60:continue

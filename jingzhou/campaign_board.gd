@@ -52,7 +52,7 @@ func refresh(u):
 			ok=copy!=null
 			if ok:
 				var s=copy.s
-				label="%s  %s军  %s   %s  %d / %d"%[War.Operations.TITLES[s.operations.chapter] if s.operations else u.Scenarios.TITLE,War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
+				label="%s  %s军  %s   %s  %d / %d"%[War.Operations.TITLES[s.operations.chapter] if s.operations else ("%d方%s"%[s.realms.size(),"称霸" if s.ambition else "统一"]),War.LORD[s.player],C.MODES[s.campaign.level],copy.date_text(),s.owners.count(s.player),s.owners.size()]
 				if s.diplomacy.enabled:label+="   外交"
 				if copy.pending:label+="    交战前"
 			else:label="无法读取"
@@ -181,6 +181,9 @@ static func mission(s):
 	var c=s.campaign
 	var f=s.player
 	if s.outcome:return "全境已定" if s.outcome==1 else "战役结束"
+	if s.ambition:
+		var start=s.realms[f].since
+		return "称霸  ·  十二地含两都 %.1f / 24 时"%((s.tick-start)/10. if start>=0 else 0.)
 	if not c.orders[f]:return "初令  ·  调动一支部队"
 	if not c.wins[f]:return "首战  ·  赢得一场战斗"
 	if c.peak[f]<ceili(s.owners.size()*.5):return "立足  ·  控制 %d 处据点"%ceili(s.owners.size()*.5)
@@ -222,7 +225,7 @@ func objectives(u):
 	var steps=["点己方据点，选「出征」后点目的地。也可先点驻将头像，再选「率军出征」。",
 		"按 A 调阵、换位和预演，空格开战。Q 突击、W 坚守、E 齐射，T 将技，I 自主。",
 		"按 J 查看来敌和增援时间。按 L 调运粮草，在 K 整备页安排休整和当阳修门。",
-		"占领全部据点并击败残军。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
+		"控制 12 地，含江陵、襄阳、宛城任两地，守满一日。" if s.ambition else "占领全境或令其他势力臣服。按 I 开发城池，R 招揽人才，远征前确保后方有人驻守。"]
 	var done=[c.orders[f]>0,c.wins[f]>0,c.peak[f]>=ceili(s.owners.size()*.5),s.outcome==1]
 	for i in 4:
 		var y=358+69*i
@@ -247,8 +250,11 @@ func history(u):
 	var s=u.war.s
 	var c=s.campaign
 	u.label(u.theatre()+"战况    /    "+C.MODES[c.level],201,237,25,u.PAPER)
-	for side in 3:
-		u.txt("%s军    据点 %d    峰值 %d    出战 %d    胜 %d    攻克 %d    战损 %d    伤愈 %d"%[War.LORD[side],s.owners.count(side),c.peak[side],c.battles[side],c.wins[side],c.captures[side],c.losses[side],c.healed[side]],203,285+38*side,18,u.GOLD if side==s.player else u.DIM)
+	for side in s.realms.size():
+		if s.realms.size()>3:
+			u.txt("%s军    %d 地    出战 %d    胜 %d    损失 %d"%[War.LORD[side],s.owners.count(side),c.battles[side],c.wins[side],c.losses[side]],203+side/3*525,285+38*(side%3),17,u.GOLD if side==s.player else u.DIM)
+			continue
+		u.txt("%s军    据点 %d    峰值 %d    出战 %d    胜 %d    攻克 %d    战损 %d    伤愈 %d"%[War.LORD[side],s.owners.count(side),c.peak[side],c.battles[side],c.wins[side],c.captures[side],c.losses[side],c.healed[side]],203,285+38*(side%3),18,u.GOLD if side==s.player else u.DIM)
 	u.rule(198,393,1041)
 	u.label("最近五十场    /    交战前后兵力",202,435,21,u.GOLD)
 	var pages=maxi(1,ceili(c.history.size()/6.0))

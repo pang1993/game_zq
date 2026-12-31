@@ -370,7 +370,7 @@ static func valid(s,routes):
 		if typeof(m)!=TYPE_DICTIONARY or not valid_ship(m.get("ship")):return false
 		for k in ["to","origin","side","due"]:
 			if typeof(m.get(k))!=TYPE_INT:return false
-		if m.side not in [0,1,2] or not expected.has(m.origin) or not expected.has(m.to) or not routes.afloat(m.origin,m.to) or m.due<=s.tick or m.due>s.tick+routes.duration(m.origin,m.to):return false
+		if m.side not in range(s.realms.size()) or not expected.has(m.origin) or not expected.has(m.to) or not routes.afloat(m.origin,m.to) or m.due<=s.tick or m.due>s.tick+routes.duration(m.origin,m.to):return false
 	for i in n.bases:
 		if room(s,i)<0:return false
 	if n.sortie:

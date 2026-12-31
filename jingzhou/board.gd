@@ -4,6 +4,7 @@ const War=preload("res://jingzhou/war.gd")
 const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
+var world_board=preload("res://jingzhou/world_board.gd").new()
 var envoys=preload("res://jingzhou/envoys.gd").new()
 var diplomacy_on=true
 var navy_on=true
@@ -70,7 +71,7 @@ func theatre():
 	return "荆襄"
 
 func guide(side):
-	return GUIDE[side]
+	return GUIDE[side] if side<GUIDE.size() else War.Realms.STYLE[side]+"，先稳住本军治所"
 
 func read_slot(path):
 	var game=War.new(life.routes)
@@ -442,7 +443,7 @@ func update_world(delta):
 	if panel=="tour":
 		super(delta)
 		return
-	if panel in ["lords","chapters"] or (panel=="confirm" and previous_panel=="lords"):
+	if panel in ["lords","chapters","sandbox"] or (panel=="confirm" and previous_panel=="lords"):
 		opening.camera(self,delta)
 		return
 	var elapsed=minf(delta,0.25)*speed if not paused and panel=="" and war.s.outcome==0 else 0.0
@@ -549,11 +550,11 @@ func back():
 		"archive","campaign": panel=command.previous
 		"end": choose_lord()
 		"formation": panel="order"
-		"chapters":panel="lords"
+		"chapters","sandbox":panel="lords"
 		"operations":panel=""
 		"fronts":fronts.back(self)
 		"annals":annals.back(self)
-		"armies","envoys","navy": panel=""
+		"armies","envoys","navy","world": panel=""
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
 		"grain": panel=grain_board.previous
@@ -578,6 +579,10 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif event.keycode==KEY_O and panel in ["lords","sandbox","","world"]:
+		if panel=="lords":world_board.setup(self)
+		elif panel=="":world_board.open(self)
+		else:back()
 	elif event.keycode==KEY_S and panel in ["lords","chapters","","operations"]:
 		if panel in ["chapters","operations"]:back()
 		elif panel=="lords" or war.s.operations:operations.open(self)
@@ -699,7 +704,7 @@ func target():
 
 func reachable(i):
 	if War.Diplomacy.status(war.s,war.s.player,war.s.owners[i]):return []
-	return life.routes.find(chosen_site,i,war.s.owners) if max_size()>0 or war.s.owners[i]==war.s.player else []
+	return war.march_path(chosen_site,i) if max_size()>0 or war.s.owners[i]==war.s.player else []
 
 func prepare(i):
 	if War.Diplomacy.status(war.s,war.s.player,war.s.owners[i]):
@@ -917,7 +922,7 @@ func curtain(rect):
 
 func orders():
 	curtain(Rect2(244,102,952,697))
-	var path=life.routes.find(chosen_site,destination,war.s.owners)
+	var path=war.march_path(chosen_site,destination)
 	var names=[]
 	for i in path:
 		names.append(SITES[i][0])
@@ -1120,14 +1125,14 @@ func dialog_panel():
 		btn(Rect2(x+355,637,330,57),"存档管理   M",command.archive.bind(self),2)
 	elif panel=="help":
 		label(theatre()+"用兵",x,197,31)
-		var lines=["点据点下令，点头像查看驻将，按 Y 打开将册。占领全境并清退敌军获胜。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
+		var lines=["点据点下令，点头像查看驻将，按 Y 打开将册。按 K 查看本局胜利条件。","军令按 U 编队，最多三将，按 Shift + 回车连续发令。","地图按 U 查看军团，可分兵、合兵或在出发前改令。","驿道上相向的敌军会交战。战前可亲自指挥或快速结算。","按 I 建设据点。关隘建营寨、港口建水军营后可征兵。","同攻一地或急援守军，末段晚到两小时内仍可入阵。","按空格暂停，1 / 2 / 3 调速，F 全景，C 近观，H 隐藏。","按 J 查军情，派援军或驿道拦截。急行军消耗双倍行军粮。"]
 		lines.append("城池按 R 招募人才或任命太守。太守离城将卸任。")
 		lines.append("按 L 调粮、截粮或设补给计划。断粮时守军战力降低 25%。")
 		for i in lines.size():
 			txt(lines[i],x,253+i*41,18,PAPER)
 		btn(Rect2(x,661,685,54),"返回军帐",back)
 	else:
-		label(("一统" if war.s.outcome>0 else "兵败")+theatre(),720,273,48,GOLD,1)
+		label((("称霸" if war.s.ambition else "一统") if war.s.outcome>0 else "失利")+theatre(),720,273,48,GOLD,1)
 		txt("%s军    /    %s"%[War.LORD[war.s.player],war.date_text()],720,363,22,PAPER,1)
 		var c=war.s.campaign
 		var f=war.s.player
@@ -1175,6 +1180,13 @@ func _draw():
 	if panel=="navy":
 		admiralty.draw(self)
 		return
+	if panel=="sandbox":
+		world_board.choose(self)
+		return
+	if panel=="world":
+		world_board.draw(self)
+		return
+	if panel=="envoys" and war.s.outcome:panel="end"
 	if panel=="envoys":
 		envoys.draw(self)
 		return
@@ -1292,7 +1304,7 @@ func mobilize(origin,at,rush):
 		return
 	from_intel=true
 	urgent=rush
-	size_order=mini(size_order,war.affordable(life.routes.find(origin,at,war.s.owners),urgent))
+	size_order=mini(size_order,war.affordable(war.march_path(origin,at),urgent))
 
 func intel():
 	curtain(Rect2(84,78,1272,744))

@@ -117,7 +117,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["operations","chapters","fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["world","sandbox","operations","chapters","fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -224,9 +224,16 @@ func draw_map():
 
 func draw_merchants():
 	var s=war.s
+	var moving=[]
 	for i in war.count_sites:
-		var t=s.province[i].trip
-		if not t or t.side!=s.player:continue
+		var item=s.province[i].trip
+		if item and item.side==s.player:moving.append([i,item])
+	for cargo in s.foreign:
+		var step=cargo.leg
+		moving.append([cargo.path[step],{"to":cargo.path[step+1],"due":cargo.due,"kind":0}])
+	for entry in moving:
+		var i=entry[0]
+		var t=entry[1]
 		var ratio=1.-float(t.due-s.tick)/war.routes.cart_ticks(i,t.to)
 		var p=war.routes.sample(i,t.to,ratio)+Vector3.UP*.65
 		if view.lens.is_position_behind(p):continue
@@ -266,6 +273,7 @@ func draw_hud():
 			var issued=z.rows.filter(func(row):return row.id>0).size()
 			label_text="合围%s    已发 %d / %d 路      战区  X"%[SITES[z.goal][0],issued,z.rows.size()]
 		btn(Rect2(26,y,365 if focus>=0 else 153,43),label_text,fronts.open.bind(self,focus),2 if active_zones else 0,true,"",17)
+		btn(Rect2(404 if focus>=0 else 188,y,139,43),"天下   O",world_board.open.bind(self),0,true,"诸侯实力、盟约与商队",17)
 	var names=["全景  F","军团 %d"%count,"军情 %d"%alerts.size(),"粮道","整备  K","军帐"]
 	var actions=[reset_view,formation.inspect_armies.bind(self),open_intel,grain_board.open.bind(self),command.open.bind(self),func():panel="menu"]
 	for k in names.size():
@@ -314,7 +322,7 @@ func draw_destinations():
 			route_line(path,JADE if own else DANGER)
 			hint="%s  →  %s     %s   ·   %.1f 小时"%[SITES[chosen_site][0],SITES[i][0],"增援" if own else "进攻",life.routes.travel(path)/10.]
 		elif not war.hostile(war.s.player,war.s.owners[i]) and war.s.owners[i]!=war.s.player:
-			hint=envoys.state(war,war.s.player,war.s.owners[i])+"，无法进攻或借道"
+			hint=envoys.state(war,war.s.player,war.s.owners[i])+"，不可进攻或驻扎"
 		else:
 			hint="无法抵达，请选择可通行的据点"
 	box(Rect2(401,25,638,62),INK,EDGE)
@@ -567,7 +575,7 @@ func draw_origins(x,y,dest):
 	for j in SITES.size():
 		if war.s.owners[j]!=war.s.player or not war.officers(j) or war.capacity(j)<=0:
 			continue
-		var path=life.routes.find(j,dest,war.s.owners)
+		var path=war.march_path(j,dest)
 		if path:
 			var available=war.officers(j)
 			var cap=available.map(func(id):return War.Careers.limit(war,id,mini(3,available.size()))).max()

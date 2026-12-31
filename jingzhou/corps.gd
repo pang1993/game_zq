@@ -162,7 +162,7 @@ static func alternatives(w,o):
 	for i in w.s.owners.size():
 		if w.Diplomacy.status(w.s,o.side,w.s.owners[i]) or i==o.path[-1] or (rush and w.s.owners[i]!=o.side):
 			continue
-		var path=w.routes.find(at,i,w.s.owners)
+		var path=w.march_path(at,i)
 		if path:
 			var extra=maxi(0,w.supply(path,o.men,rush)-w.supply(o.path,o.men,rush))
 			choices.append({"path":path,"extra":extra})

@@ -88,7 +88,7 @@ def main():
     parser.add_argument("--tools", type=Path)
     parser.add_argument("--keystore", type=Path)
     parser.add_argument("--password-file", type=Path)
-    parser.add_argument("--version-code", type=int, default=2408)
+    parser.add_argument("--version-code", type=int, default=2506)
     args = parser.parse_args()
     if args.tools and not (args.keystore and args.password_file):
         parser.error("APK requires --keystore and --password-file")

@@ -9,12 +9,18 @@ var offset=0
 var request=true
 var confirm=false
 var feedback=""
+var confirm_term=-1
+var guard=false
+var quotes=[]
+var buying=false
 
 func open(u,side=-1):
 	var s=u.war.s
 	if side<0:side=D.inbox(s)
-	if side<0:side=(s.player+1)%3
-	if side not in s.owners and 3-side-s.player in s.owners:side=3-side-s.player
+	if side<0 or side==s.player:
+		for k in range(1,s.realms.size()):
+			side=(s.player+k)%s.realms.size()
+			if side in s.owners:break
 	u.pins=true
 	u.dragging=0
 	u.panel="envoys"
@@ -27,6 +33,10 @@ func select(side):
 
 func change(index):
 	tab=index
+	confirm_term=-1
+	quotes=[]
+	guard=false
+	buying=false
 	route=0
 	target=0
 	offset=0
@@ -47,6 +57,8 @@ func reply(w,accept):
 
 func state(w,a,b):
 	var p=D.pair(w.s,a,b)
+	if w.s.realms[b].lord==a:return "臣属"
+	if w.s.realms[a].lord==b:return "宗主"
 	if a not in w.s.owners or b not in w.s.owners:return "失地"
 	return D.NAMES[p.kind]+("  ·  余 %.1f 时"%((p.until-w.s.tick)/10.) if p.kind else "")
 
@@ -54,7 +66,7 @@ func state(w,a,b):
 func ribbons(u):
 	var s=u.war.s
 	var row=0
-	for i in 3:
+	for i in s.realms.size():
 		if not D.status(s,s.player,i):continue
 		var pact=D.pair(s,s.player,i)
 		var box=Rect2(25,91+row*48,274,41)
@@ -78,46 +90,39 @@ func draw(u):
 	u.rule(122,175,1194)
 	u.label("往来势力",130,218,23,u.GOLD)
 	var ids=[]
-	for i in 3:
+	for i in s.realms.size():
 		if i==a:continue
-		var y=251+ids.size()*145
+		var y=251+ids.size()*88
 		ids.append(i)
-		var r=Rect2(124,y,338,130)
+		var r=Rect2(124,y,338,80)
 		var chosen=i==other
 		u.box(r,Color("2d4841") if chosen else u.PANEL,u.GOLD if chosen else u.EDGE,2 if chosen else 1)
-		u.box(Rect2(141,y+21,55,55),w.COLOR[i],u.GOLD)
-		u.label(w.SEAL[i],168,y+48,28,u.PAPER,1)
-		u.label(w.LORD[i],214,y+35,24,u.PAPER)
-		u.txt("往来 %+d"%D.pair(s,a,i).trust,443,y+35,16,u.GOLD,2)
-		u.txt("据点 %d    信义 %+d"%[s.owners.count(i),s.diplomacy.honor[i]],214,y+67,16,u.DIM)
-		u.txt("来使候见" if D.pair(s,a,i).sender==i else state(w,a,i),144,y+103,17,u.JADE if D.status(s,a,i) else u.GOLD)
+		u.box(Rect2(139,y+15,50,50),w.COLOR[i],u.GOLD)
+		u.label(w.SEAL[i],164,y+40,25,u.PAPER,1)
+		u.label(w.LORD[i],205,y+23,21,u.PAPER)
+		u.txt("往来 %+d"%D.pair(s,a,i).trust,440,y+23,16,u.GOLD,2)
+		u.txt("来使候见" if D.pair(s,a,i).sender==i else state(w,a,i),205,y+56,16,u.JADE if D.status(s,a,i) else u.GOLD)
+		u.txt("%d 地"%s.owners.count(i),440,y+56,16,u.DIM,2)
 		u.bind_hit(r,select.bind(i))
-	u.rule(125,556,335)
-	u.label("天下形势",130,599,22,u.GOLD)
-	u.txt("%s、%s两军    %s"%[w.SEAL[ids[0]],w.SEAL[ids[1]],state(w,ids[0],ids[1])],130,642,17)
-	u.txt("军力含驻军、行军与据点加成",130,686,16,u.DIM)
-	var powers=[]
-	for i in 3:powers.append(D.power(w,i))
-	for i in 3:
-		var y=720+29*i
-		u.txt(w.SEAL[i],130,y,16)
-		u.box(Rect2(160,y-6,200,12),u.PANEL)
-		u.box(Rect2(160,y-6,200.*powers[i]/maxi(1,powers.max()),12),w.COLOR[i])
-		u.txt(powers[i],449,y,16,u.PAPER,2)
+	u.txt("%s军   军力 %d   信义 %+d"%[w.LORD[other],D.power(w,other),s.diplomacy.honor[other]],125,707,17,u.GOLD)
+	u.btn(Rect2(124,742,338,48),"天下形势   ›",u.world_board.open.bind(u),2)
 	u.line(490,204,490,788,u.EDGE)
 	for k in 3:
 		u.btn(Rect2(520+k*186,202,174,47),["议和与结盟","盟军协作","外交纪事"][k],change.bind(k),2 if tab==k else 0,true,"",18)
-	u.txt("与"+w.LORD[other]+"    "+D.NAMES[p.kind],1309,225,19,u.GOLD,2)
+	u.btn(Rect2(1080,202,107,47),"条约",change.bind(3),2 if tab==3 else 0)
+	u.btn(Rect2(1198,202,107,47),"商路",change.bind(4),2 if tab==4 else 0)
 	if not s.diplomacy.enabled:
 		u.label("本局沿用无外交规则",530,330,28,u.PAPER)
 		u.txt("新开战役时可在选势力页开启外交，已有进度保留原规则。",530,395,19,u.DIM)
 		return
 	if tab==0:negotiate(u,w,a,p)
 	elif tab==1:cooperate(u,w,a,p)
-	else:history(u,s.diplomacy.history)
+	elif tab==2:history(u,s.diplomacy.history)
+	elif tab==3:contracts(u,w,a,p)
+	else:trade(u,w,a,p)
 	u.rule(521,731,786)
-	var note=feedback if feedback else ("守约到期，双方信义各增 4，间隔一日可再缔约。" if tab==0 else "双方不得借道，盟约到期或收粮地易主时，在途援粮撤回。")
-	if tab!=2:u.txt(note,528,769,17,u.GOLD if feedback else u.DIM)
+	var note=feedback if feedback else ("守约到期，双方信义各增 4，间隔一日可再缔约。" if tab==0 else "可在条约中另议借道与共同防御。盟约到期或收粮地易主，援粮撤回。")
+	if tab in [0,1]:u.txt(note,528,769,17,u.GOLD if feedback else u.DIM)
 
 func negotiate(u,w,a,p):
 	var s=w.s
@@ -134,7 +139,7 @@ func negotiate(u,w,a,p):
 		u.btn(Rect2(1140,386,143,50),"谢绝",reply.bind(w,false))
 	elif p.kind==D.ALLY:
 		u.label("两军互不攻伐，可向盟军求粮或约攻。",545,386,22,u.JADE)
-		u.txt("同一时间只能有一位盟友。",545,435,18,u.DIM)
+		u.txt("可与多方结盟，在条约页商议共同防御或借道。",545,435,18,u.DIM)
 	else:
 		u.label("意愿 %d    ·    门槛 %d"%[terms.score,terms.need],546,385,22,u.PAPER)
 		u.txt(terms.reason if terms.reason else "对方愿意接受",1284,385,18,u.GOLD if terms.reason else u.JADE,2)
@@ -200,3 +205,89 @@ func history(u,h):
 	u.btn(Rect2(526,747,142,45),"上一页",func():offset-=8,0,offset>0)
 	u.btn(Rect2(1161,747,142,45),"下一页",func():offset+=8,0,offset+8<h.size())
 	u.txt("%d / %d"%[offset/8+1,maxi(1,ceili(h.size()/8.0))],915,769,18,u.DIM,1)
+
+func conclude(w,k,at):
+	if (k>=D.Terms.MONEY or (k==D.Terms.TRADE and D.pair(w.s,w.s.player,other).trade)) and confirm_term!=k:
+		confirm_term=k
+		feedback="请再次确认    "+("禁运后在途货物损失，买方货款退回" if k==D.Terms.TRADE else D.Terms.INFO[k])
+		return
+	confirm_term=-1
+	feedback=w.s.diplomacy.history[0] if D.Terms.act(w,w.s.player,other,k,at) else "局势变化，交涉失败。"
+
+func shift(n):
+	route+=n
+	confirm_term=-1
+	feedback=""
+
+func contracts(u,w,a,p):
+	var sites=D.Terms.border(w,a,other)
+	var i=sites[posmod(route,sites.size())] if sites else -1
+	u.label(w.LORD[other]+"    /    "+state(w,a,other),525,291,22,u.PAPER)
+	u.txt("我方军力 %d    对方 %d"%[D.power(w,a),D.power(w,other)],1304,290,17,u.GOLD,2)
+	for k in D.Terms.NAMES.size():
+		var x=524+(k%3)*264
+		var y=329+(k/3)*92
+		var why=D.Terms.reason(w,a,other,k,i)
+		var title=D.Terms.NAMES[k]
+		if k<3 and [p.trade,p.access,p.defend][k]:title="停止"+title if k else "实行禁运"
+		if k==confirm_term:title="确认"+title
+		u.btn(Rect2(x,y,248,46),title,conclude.bind(w,k,i),1 if k==confirm_term else 2,not why,why,18)
+		var msg=["双方可贩运特产","仅可穿行，不能驻军","邻军自动调 30 兵 10 粮","30 钱  ·  往来 −12","40 粮  ·  往来 −12","割让下方据点及守军","每日纳贡，自动续盟","接收领地、驻军和将领","解除保护，停战一日"][k]
+		u.txt(why if why else msg,x+124,y+65,15,u.DIM if why else u.GOLD,1)
+	u.rule(525,609,778)
+	u.txt("割地选择",526,660,18,u.GOLD)
+	if i>=0:
+		u.btn(Rect2(641,638,48,45),"‹",shift.bind(-1))
+		u.txt(w.SITES[i][0]+"    /    驻军 %d"%w.s.men[i],847,660,18,u.PAPER,1)
+		u.btn(Rect2(1003,638,48,45),"›",shift.bind(1))
+		u.txt("驻将撤回，工程中止",1299,660,16,u.DIM,2)
+	else:u.txt("没有可交割边地",662,660,18,u.DIM)
+	u.txt(feedback if feedback else "索取钱粮、交割领地和变更臣属需要再次确认。",527,768,17,u.GOLD)
+
+func switch_trade(buy):
+	buying=buy
+	route=0
+	guard=false
+	feedback=""
+	quotes=[]
+
+func launch(w,q):
+	if w.Commerce.send(w,q.from,q.to,guard):
+		feedback=w.s.diplomacy.history[0]
+		quotes=[]
+		route=0
+	else:feedback="发运失败，请检查库存、护卫与运费。"
+
+func trade(u,w,a,p):
+	if not p.trade:
+		u.label("尚未开放商路",524,325,25,u.PAPER)
+		u.txt("先在议和页停战，再到条约页签订通商协定。",524,390,19,u.GOLD)
+		u.btn(Rect2(525,455,235,54),"查看条约",change.bind(3),2)
+		return
+	if not quotes:quotes=w.Commerce.options(w,other,a) if buying else w.Commerce.options(w,a,other)
+	u.btn(Rect2(524,279,165,46),"出售特产",switch_trade.bind(false),0 if buying else 2)
+	u.btn(Rect2(703,279,165,46),"购入特产",switch_trade.bind(true),2 if buying else 0)
+	u.btn(Rect2(1071,279,230,46),"在途商队",show_carts.bind(u))
+	if not quotes:
+		u.txt("两国之间没有可达的商路。",526,399,20,u.DIM)
+		return
+	route=posmod(route,quotes.size())
+	var q=quotes[route]
+	u.btn(Rect2(524,356,54,46),"‹",shift.bind(-1))
+	u.btn(Rect2(1246,356,54,46),"›",shift.bind(1))
+	u.label("%s   →   %s      %s    %d / %d"%[w.SITES[q.from][0],w.SITES[q.to][0],w.Province.SPECIAL[q.from],route+1,quotes.size()],913,380,22,u.PAPER,1)
+	var path=w.Operations.names(w,q.path)
+	u.txt(path.left(39),914,436,17,u.GOLD,1)
+	u.box(Rect2(524,468,776,118),u.PANEL,u.EDGE)
+	u.txt("%s    %.1f 时    货价 %d 钱    运费 %d 钱 2 粮    税 %d 钱"%[w.routes.mode(q.path),q.ticks/10.,q.price,q.cost,q.tariff],545,501,18)
+	u.txt("卖方净收 %d 钱    买方净付 %d 钱    库存 %d → %d 批"%[q.net,q.price-q.tariff,w.s.province[q.from].bins[0],w.s.province[q.to].bins[0]],545,550,18,u.GOLD)
+	var why=q.why
+	if guard and w.s.men[q.from]<60:why="出发地至少需 60 兵"
+	if not buying:u.btn(Rect2(524,608,233,49),"护卫 30 兵    "+("开" if guard else "关"),func():guard=not guard,2 if guard else 0)
+	u.btn(Rect2(1044,608,257,49),"预付货款并购入" if buying else "发运一批",launch.bind(w,q),1,not why,why)
+	u.txt(why if why else "买方预付，抵达后收税。途中封锁、易主或禁运则退货款，卖家损失货物。",525,692,17,u.GOLD if why else u.DIM)
+	u.txt(feedback if feedback else "货价随库存、在途数量和市场变化。每地每日限发一批，护卫结算后归营。",525,768,17,u.GOLD)
+
+func show_carts(u):
+	u.world_board.open(u)
+	u.world_board.change(2)

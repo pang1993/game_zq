@@ -163,8 +163,11 @@ func landscape(u):
 	if v.distance<115:return
 	var points=v.region.centers
 	var owners=u.war.s.owners
-	if owner_key!=owners:partition(points,owners)
-	if borders and v.distance>=200:
+	var layer=u.royal.layer if u.war.wide else 0
+	var network=War.Dominion.lines(u.war,u.war.s.player) if layer==2 else {}
+	var groups=u.war.s.court.index if layer==1 else owners
+	if owner_key!=groups:partition(points,groups)
+	if (borders or layer) and (v.distance>=200 or layer):
 		for i in cells.size():
 			var poly=PackedVector2Array()
 			for p in cells[i].polygon:
@@ -175,11 +178,16 @@ func landscape(u):
 				poly.append(v.lens.unproject_position(pos))
 			if poly.size()<3:continue
 			var col=War.COLOR[owners[i]]
-			if Geometry2D.triangulate_polygon(poly).size():u.draw_colored_polygon(poly,Color(col,.135))
+			if layer==1:col=Color.from_hsv(fmod(.39+.618*groups[i],1.),.72,.99)
+			if layer==2:col=(C.JADE if i in network else Color("ff5f49")) if owners[i]==u.war.s.player else C.INK
+			if Geometry2D.triangulate_polygon(poly).size():u.draw_colored_polygon(poly,Color(col,.29 if layer else .135))
 			for j in cells[i].edges:
 				u.draw_line(poly[j-1],poly[j],Color(C.INK,.45),3,true)
 				u.draw_line(poly[j-1],poly[j],Color(C.GOLD,.75),1.4,true)
-	if flows:
+	if layer==2:
+		for i in network:
+			if network[i]>=0:u.route_line([i,network[i]],C.JADE)
+	elif flows:
 		for a in points.size():
 			for b in u.life.routes.links[a]:
 				if a<b:
@@ -237,10 +245,15 @@ func controls(u):
 	u.btn(Rect2(542,26,81,44),"查找 G",open.bind(u),0,true,"",16)
 	if u.opened or u.following>=0:return
 	u.frame(Rect2(20,563,232,242))
-	u.label(u.theatre()+"形势",35,592,19,C.GOLD)
+	var caption=u.theatre()+"形势"
+	if u.war.wide and u.royal.layer==1 and u.chosen_site>=0:
+		var row=War.Dominion.area(u.war,u.chosen_site)
+		caption=row[0]+" · "+row[1]+"  "+row[3]
+	elif u.war.wide and u.royal.layer==2:caption="绿通粮 · 红孤立"
+	u.label(caption,35,592,16,C.GOLD)
 	u.txt("%d / %d"%[u.war.s.owners.count(u.war.s.player),u.SITES.size()],230,592,16,C.PAPER,2)
 	miniature(u,Rect2(33,616,206,132),true)
-	u.btn(Rect2(33,756,98,35),"势力",func():borders=not borders,2 if borders else 0,true,"",15)
+	u.btn(Rect2(33,756,98,35),"势力",func():u.royal.layer=0;borders=not borders,2 if borders else 0,true,"",15)
 	u.btn(Rect2(141,756,98,35),"水陆线路",func():flows=not flows,2 if flows else 0,true,"",15)
 
 # At continental scale, keep the smaller garrisons selectable without

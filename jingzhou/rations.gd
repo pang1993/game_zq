@@ -12,8 +12,15 @@ static func harvest(population):
 static func growth(output):
 	return maxi(4,output/2)
 
+static func isolated(w,i):
+	return w.wide and i not in w.Dominion.lines(w,w.s.owners[i])
+
+static func demand(men,cut):
+	var normal=upkeep(men)
+	return normal+normal/2+3 if cut else normal
+
 static func net(w,i):
-	return w.income(i)[0]-upkeep(w.s.men[i])
+	return w.income(i)[0]-demand(w.s.men[i],isolated(w,i))
 
 # Predict from the current population and works. Other future orders and
 # unprotected shipments are uncertain, so only include the order under review.
@@ -33,7 +40,8 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 		farm=s.tick+w.People.duration(w.facility(i).work,-1) if departing else w.facility(i).due
 	var days=(s.tick%w.DAY+delay)/w.DAY
 	var day=s.tick/w.DAY+1
-	var cost=upkeep(s.men[i])
+	var cut=isolated(w,i)
+	var cost=demand(s.men[i],cut)
 	var plan={}
 	# Midnight is settled before arrivals, including orders due at exactly 00:00.
 	for d in days+HORIZON:
@@ -44,7 +52,7 @@ static func forecast(w,i,extra_men=0,change=0,delay=0,departing=false,drafted=0)
 		var output=base+harvest(pop)
 		if d==days:
 			stock+=change
-			cost=upkeep(s.men[i]+extra_men)
+			cost=demand(s.men[i]+extra_men,cut)
 			plan={"net":output-cost,"day":0,"stock":maxi(0,stock),"debt":maxi(0,-stock)}
 			if stock<0:
 				plan.day=day+d
@@ -83,10 +91,10 @@ static func summary(plan):
 		status="预计第 %d 日断粮"%plan.day
 	return "每日净粮 %+d   %s"%[plan.net,status]
 
-static func settle(w,i,production):
+static func settle(w,i,production,cut=false):
 	var s=w.s
 	var was_short=s.unfed[i]>0
-	var balance=s.grain[i]+production-upkeep(s.men[i])
+	var balance=s.grain[i]+production-demand(s.men[i],cut)
 	s.grain[i]=maxi(0,balance)
 	# Only today's ration matters. Never roll yesterday's debt into a new day.
 	s.unfed[i]=maxi(0,-balance)

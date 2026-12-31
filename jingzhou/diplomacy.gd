@@ -50,6 +50,7 @@ static func status(s,a,b):
 
 static func seat(w,side):
 	var s=w.s
+	if w.wide:return w.Dominion.capital(w,side)
 	var at=w.scenario.home[side]
 	if s.owners[at]==side:return at
 	var best=-1
@@ -92,6 +93,7 @@ static func proposal(w,a,b,kind):
 	var balance=clampi((us-them)/75,-12,12)
 	var honor=s.diplomacy.honor[a]
 	var score=20+p.trust+honor+threat+balance-4*s.campaign.level
+	if w.wide and w.Dominion.staffed(w,a,0):score+=w.Careers.stat(w,w.Dominion.state(w,a).jobs[0],"charm")/8
 	var target=32 if kind==ALLY else 0
 	var reason=""
 	var home=seat(w,a)

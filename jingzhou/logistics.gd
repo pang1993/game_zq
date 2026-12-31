@@ -41,6 +41,8 @@ static func incoming(w,at):
 static func route(w,a,b):
 	if a<0 or b<0 or a>=w.s.owners.size() or b>=w.s.owners.size() or w.s.owners[a]!=w.s.owners[b]:
 		return []
+	if w.wide and w.s.court.locks:
+		return w.routes.find(a,b,w.s.owners,[],func(i,j):return not w.routes.afloat(i,j) and (w.Dominion.closed(w,w.s.owners[a],i) or w.Dominion.closed(w,w.s.owners[a],j)))
 	return w.routes.find(a,b,w.s.owners)
 
 static func fee(w,path):
@@ -203,6 +205,9 @@ static func arrive(w,o,b):
 		elif s.owners[b]!=o.side:
 			w.Rations.receive(w,b,o.cargo)
 			w.log_event("%s已易主，%s军粮队的 %d 粮被守军缴获。"%[SITES[b][0],w.SEAL[o.side],o.cargo])
+		elif w.wide and not w.routes.afloat(o.path[o.leg],b) and w.Dominion.closed(w,o.side,b):
+			w.Rations.receive(w,b,o.cargo/2)
+			w.log_event(SITES[b][0]+"遇关隘截粮，损失一半。")
 		elif o.leg+2<o.path.size():
 			o.leg+=1
 			o.erase("cleared")

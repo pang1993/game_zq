@@ -95,3 +95,14 @@ func workshops(i,level,watch):
 	box(forge+Vector3.UP*height,Vector3(.21,.07,.21),SLATE)
 	for k in level+1:
 		box(at+Vector3(-.31+.15*k,.11,.31),Vector3(.12,.15,.12),CLOTH if k%2 else GRAIN)
+
+func growth(i,tier,road):
+	for j in maxi(0,tier-1):
+		var p=Vector3(1.94 if j else -1.94,.06,-1.72)
+		box(p-Vector3.UP*.11,Vector3(1,.26,.87),BASE)
+		pavilion(p,.83,j+1,SLATE)
+	for j in road:
+		var p=Vector3(-.45 if j else .45,.08,[2.32,1.04,1.32][E.kind(i)])
+		box(p+Vector3.UP*.31,Vector3(.054,.64,.054),TIMBER)
+		box(p+Vector3.UP*.59,Vector3(.16,.23,.16),Color("f69243"))
+		crown(p+Vector3.UP*.71,.18,.15,SLATE,4)

@@ -37,7 +37,7 @@ static func power(w,h,men,units):
 	var bonus=1.0
 	for k in units.size():
 		var u=units[k]
-		var rating=w.Careers.stat(w,u.hero,"politics" if k==2 else "force")
+		var rating=w.Careers.stat(w,u.hero,("wit" if w.wide else "politics") if k==2 else "force")
 		strength+=u.men*(0.82+rating*0.0046)*w.readiness(u.hero)*(1.+w.Careers.affinity(u.hero,u.troop)/100.)
 		if u.men and k>0:
 			bonus+=rating*0.00055

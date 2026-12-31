@@ -21,6 +21,7 @@ const HEIGHT=406
 func resume_map(index):
 	preferred_id=-1
 	super(index)
+	royal.layer=0
 	opened=false
 	page=""
 
@@ -117,7 +118,7 @@ func _gui_input(event):
 	if panel=="finder" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		overview.close(self)
 		return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["world","sandbox","operations","chapters","fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and panel in ["court","world","sandbox","operations","chapters","fronts","annals","navy","envoys","prefecture","ledger","order","formation","armies","campaign","grain","intel","city","log","menu","help"]:
 		back()
 		hits.clear()
 		return
@@ -274,6 +275,10 @@ func draw_hud():
 			label_text="合围%s    已发 %d / %d 路      战区  X"%[SITES[z.goal][0],issued,z.rows.size()]
 		btn(Rect2(26,y,365 if focus>=0 else 153,43),label_text,fronts.open.bind(self,focus),2 if active_zones else 0,true,"",17)
 		btn(Rect2(404 if focus>=0 else 188,y,139,43),"天下   O",world_board.open.bind(self),0,true,"诸侯实力、盟约与商队",17)
+		if war.wide:
+			var x=554 if focus>=0 else 338
+			btn(Rect2(x,y,116,43),"朝堂  B",royal.open.bind(self),2,true,"州郡、财税、诸侯与名将",17)
+			btn(Rect2(x+127,y,132,43),["图层 · 疆域","图层 · 州郡","图层 · 补给"][royal.layer],royal.cycle.bind(self),2 if royal.layer else 0,true,"轮换疆域、州郡与都城补给线",17)
 	var names=["全景  F","军团 %d"%count,"军情 %d"%alerts.size(),"粮道","整备  K","军帐"]
 	var actions=[reset_view,formation.inspect_armies.bind(self),open_intel,grain_board.open.bind(self),command.open.bind(self),func():panel="menu"]
 	for k in names.size():
@@ -459,7 +464,15 @@ func draw_actions(x,y,i):
 		state="%s在建   %d%%     还需 %.1f 时"%[war.catalog(i)[city.kind].name,floori(War.Works.progress(city)*100),(city.due-war.s.tick)/10.]
 	if time<until:state=feedback
 	if war.s.unfed[i]:state="断粮！缺 %d 粮，守军战力降低 25%%"%war.s.unfed[i]
-	btn(Rect2(x+20,y+166,324,38),state+"   ›",prefecture.open.bind(self),1 if war.s.unfed[i] else 3,true,"州郡政务   V",15)
+	if war.wide:
+		var brief="钱 +%d   净粮 %+d   民心 %d"%[income[1],balance,war.s.economy[i].trust]
+		if busy:brief="%s在建   还需 %.1f 时"%[war.catalog(i)[city.kind].name,(city.due-war.s.tick)/10.]
+		if time<until:brief=feedback.left(14)
+		if war.s.unfed[i]:brief="缺粮 %d   守军战力 −25%%"%war.s.unfed[i]
+		btn(Rect2(x+20,y+166,220,38),brief,prefecture.open.bind(self),1 if war.s.unfed[i] else 3,true,state,14)
+		btn(Rect2(x+246,y+166,98,38),War.Dominion.area(war,i)[1]+"郡",royal.open.bind(self),2,true,"朝堂 · 州郡   B",16)
+	else:
+		btn(Rect2(x+20,y+166,324,38),state+"   ›",prefecture.open.bind(self),1 if war.s.unfed[i] else 3,true,"州郡政务   V",15)
 	if busy:
 		line(x+22,y+206,x+342,y+206,PANEL,4)
 		line(x+22,y+206,x+22+320*War.Works.progress(city),y+206,JADE,4)

@@ -6,9 +6,9 @@ const EDGE=Color("cde1e9")
 const SUN=Color("fff1bd")
 const GOLD=Color("e5a04b")
 const HIDE=Color("67353a")
-const CLOAK=["217855","297449","574258","479cca","bd2933","942b23","a84f2e","e27131","244a99","54357f","375279","34416b","b4a786","2b6e75","b34c46","d8831e","499577","508897","8c574f","942d3f"]
-const COAT=["b65429","d4ae86","3e3441","f7e9cb","bd6333","81625a","864232","b96239","55404a","382c39","72443a","49374b","d9ba8f","95664b","d8a371","78433c","bf8754","725149","98756a","a94630"]
-var page=Image.create(1792,2080,false,Image.FORMAT_RGBA8)
+const CLOAK=["217855","297449","574258","479cca","bd2933","942b23","a84f2e","e27131","244a99","54357f","375279","34416b","b4a786","2b6e75","b34c46","d8831e","499577","508897","8c574f","942d3f","e9e9cf","ba8929","e5eaf2","c32340","16708c","8655a1","bd4227","dab848","157f72","52678d","874964","628354","985c38"]
+const COAT=["b65429","d4ae86","3e3441","f7e9cb","bd6333","81625a","864232","b96239","55404a","382c39","72443a","49374b","d9ba8f","95664b","d8a371","78433c","bf8754","725149","98756a","a94630","c5b397","904a35","f8efdf","c74b23","403853","764128","9e5527","ded6be","bebaa6","804533","473542","bfb396","654736"]
+var page=Image.create(1792,CLOAK.size()*104,false,Image.FORMAT_RGBA8)
 var origin=Vector2i.ZERO
 
 func bar(x,y,w,h,c):
@@ -38,7 +38,7 @@ func paint(id,f):
 	var cloth=Color(CLOAK[id])
 	var hide=Color(COAT[id])
 	var dark=hide.darkened(.42)
-	var metal=EDGE if id in [3,12,14] else (Color("363147") if id in [2,8,11] else STEEL)
+	var metal=EDGE if id in [3,12,14,22,28] else (Color("363147") if id in [2,8,11,23,24,26] else STEEL)
 	var running=f>=1 and f<=8
 	var ph=(f-1)*PI*.25
 	var y=roundi(66+2*sin(2*ph)) if running else 66
@@ -127,11 +127,11 @@ func paint(id,f):
 	bar(x+3,face+4,5,1,Color("d57447"))
 	bar(x+9,face+6,4,1,HIDE)
 	if id==10:bar(x+4,face-1,7,5,INK)
-	if id not in [3,4,14,15]:
+	if id not in [3,4,14,15,22,23,28,30]:
 		for j in 8:
-			line(x+4+j,face+7,x+j-(j%3),face+(17 if id in [2,8,9] else 12)+j%3,INK,2)
+			line(x+4+j,face+7,x+j-(j%3),face+(17 if id in [2,8,9] else 12)+j%3,EDGE if id==21 else INK,2)
 	# Scholar's gauze cap, tied scarf, or crested helmet.
-	var scholar=id in [1,4,9,12,14,16,18]
+	var scholar=id in [1,4,9,12,14,16,18,20,25,26,27,30]
 	var helm=cloth if scholar or id in [2,17] else metal
 	oval(x-1,face-6,12,8,INK)
 	oval(x-1,face-6,11,7,helm)
@@ -146,6 +146,25 @@ func paint(id,f):
 		for k in 4:
 			line(x,face-13,x-9,face-19+k,cloth,3)
 			line(x-9,face-19+k,x-24,face-13+k+roundi(2*sin(ph)),cloth.lightened(.15*k),3)
+	# Twin pheasant feathers, silk kerchief and western helm.
+	if id==23:
+		for j in 2:
+			for i in 32:
+				var t=i/31.
+				var px=x+6-i-j*3
+				var py=face-11-sin(t*PI)*7+j*4+roundi(sin(ph+t)*t*3)
+				bar(px,py-2,2,5,INK)
+				bar(px,py-1,2,3,GOLD if i%5==0 else Color("fb3945"))
+	elif id==20:
+		bar(x-10,face-16,14,9,Color("364964"))
+		for i in 20:bar(x-i-7,face-9+roundi(sin(ph+i*.25)*2)+i/6,2,3,EDGE)
+	elif id in [22,28]:
+		for j in 7:line(x-10,face-7,x-20+j,face-15+j*2,EDGE,2)
+	elif id in [25,26,27]:
+		bar(x-9,face-19,13,8,INK)
+		bar(x-10,face-17,15,2,GOLD)
+		bar(x-4,face-19,3,9,cloth)
+		oval(x+3,face-6,2,2,Color("42d7b8"))
 	oval(x-5,y-29,9,6,INK)
 	oval(x-5,y-30,8,4,GOLD)
 	oval(x-5,y-29,7,3,metal)
@@ -153,13 +172,35 @@ func paint(id,f):
 	limb(x-4,y-27,hand.x,hand.y,5,metal)
 	var a=[-.93,-1.03,-.51,-.09,-1.31,-.96][clampi(f-8,0,5)]
 	var dir=Vector2.from_angle(a)
-	var spear=id in [2,3,7,8,13,17]
+	var spear=id in [2,3,7,8,13,17,22,23,24,28,29,31]
 	var tip=hand+dir*(49 if spear else 36)
 	var tail=hand-dir*(38 if spear else 8)
 	limb(tail.x,tail.y,tip.x,tip.y,3,HIDE if spear else EDGE)
 	var start=tip-dir*14
 	line(start.x,start.y,tip.x,tip.y,SUN,2)
-	if id==2:
+	if id==20:
+		for j in 8:
+			var ray=dir.rotated((j-3.5)*.166)
+			var end=hand+ray*(34-absf(j-3.5))
+			line(hand.x,hand.y,end.x,end.y,STEEL,6)
+			line(hand.x,hand.y,end.x,end.y,SUN,4)
+			line(hand.x,hand.y,end.x,end.y,EDGE)
+	elif id==21:
+		var prev=hand+dir.orthogonal()*24
+		var lower=hand-dir.orthogonal()*24
+		line(prev.x,prev.y,lower.x,lower.y,EDGE)
+		for j in 25:
+			var p=hand+dir.orthogonal()*(24-j*2)+dir*sin(j*PI/24)*11
+			line(prev.x,prev.y,p.x,p.y,HIDE,4)
+			line(prev.x,prev.y,p.x,p.y,GOLD,2)
+			prev=p
+	elif id in [23,24]:
+		for side in [-1,1]:
+			for j in 16:
+				var p=start+dir*(j-7)+dir.orthogonal()*side*(3+5*sin(j*.21))
+				bar(p.x,p.y,3,3,EDGE)
+				bar(p.x,p.y,1,2,GOLD)
+	elif id==2:
 		for j in 15:
 			var p=start+dir*j+dir.orthogonal()*sin(j*.63)*2.7
 			bar(p.x,p.y,2,3,EDGE)
@@ -192,7 +233,7 @@ func paint(id,f):
 		oval(x-5,y-21,2,2,INK)
 
 func _initialize():
-	for id in 20:
+	for id in CLOAK.size():
 		if id in [0,6]:continue
 		for f in 14:paint(id,f)
 	quit(page.save_png("res://skirmish/pixel/captains.png"))

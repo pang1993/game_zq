@@ -4,6 +4,7 @@ const War=preload("res://jingzhou/war.gd")
 const RATE=[1,2,4]
 const L=War.Logistics
 const R=War.Rations
+var royal=preload("res://jingzhou/royal_board.gd").new()
 var world_board=preload("res://jingzhou/world_board.gd").new()
 var envoys=preload("res://jingzhou/envoys.gd").new()
 var diplomacy_on=true
@@ -141,15 +142,17 @@ func refresh_district(i):
 	var wall=war.facility(i).levels[War.Works.WALL] if i in war.s.posts else 0
 	var p=war.s.province[i]
 	var watch=p.order>=85
-	var signature=[sector,tier,wall,p.shop,watch]
+	var town=war.s.court.towns[i] if war.wide else {"tier":0,"road":0}
+	var signature=[sector,tier,wall,p.shop,watch,town.tier,town.road]
 	if i in districts:
 		if districts[i].signature==signature:return
 		districts[i].node.queue_free()
 		districts.erase(i)
-	if not sector and not wall and not p.shop and not watch:return
+	if not sector and not wall and not p.shop and not watch and not town.road and town.tier<2:return
 	var g=District.new()
 	g.create(i,sector,tier,wall)
 	g.workshops(i,p.shop,watch)
+	g.growth(i,town.tier,town.road)
 	districts[i]={"signature":signature,"node":g.build(view.sites[i],view.region.masonry)}
 
 func paint_flags():
@@ -589,7 +592,7 @@ func back():
 		"operations":panel=""
 		"fronts":fronts.back(self)
 		"annals":annals.back(self)
-		"armies","envoys","navy","world": panel=""
+		"armies","envoys","navy","world","court": panel=""
 		"order": panel="intel" if from_intel else "target"
 		"intel": panel=""
 		"grain": panel=grain_board.previous
@@ -614,6 +617,9 @@ func _input(event):
 		return
 	if event.keycode==KEY_ESCAPE:
 		back()
+	elif event.keycode==KEY_B and panel in ["","court"] and war.wide:
+		if panel=="court":back()
+		else:royal.open(self)
 	elif event.keycode==KEY_O and panel in ["lords","sandbox","","world"]:
 		if panel=="lords":world_board.setup(self)
 		elif panel=="":world_board.open(self)
@@ -1220,6 +1226,9 @@ func _draw():
 		return
 	if panel=="sandbox":
 		world_board.choose(self)
+		return
+	if panel=="court":
+		royal.draw(self)
 		return
 	if panel=="world":
 		world_board.draw(self)

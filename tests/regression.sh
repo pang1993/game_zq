@@ -18,11 +18,11 @@ suite() {
     fi
     tail -1 "$log"
 }
-for t in realm realm_long treaties realms_campaign province operations balance field fronts fronts_campaign story story_campaign navy navy_campaign diplomacy diplomacy_campaign jingxiang maneuvers economy careers siege skirmish tactics gate gate_plan harbour plans; do
+for t in court realm realm_long treaties realms_campaign province operations balance field fronts fronts_campaign story story_campaign navy navy_campaign diplomacy diplomacy_campaign jingxiang maneuvers economy careers siege skirmish tactics gate gate_plan harbour plans; do
     suite "$t" --headless
 done
 if [ "${1:-}" = "--ui" ]; then
-    for t in realm_ui realms_ui province_ui operations_ui field_ui refinement_ui style_ui fronts_ui story_ui navy_ui diplomacy_ui jingxiang_ui maneuvers_ui corps_ui gate_ui legion gorge sites_ui harbour_ui guanyu jiangling pixel siege_ui drill skirmish_ui; do
+    for t in court_ui realm_ui realms_ui province_ui operations_ui field_ui refinement_ui style_ui fronts_ui story_ui navy_ui diplomacy_ui jingxiang_ui maneuvers_ui corps_ui gate_ui legion gorge sites_ui harbour_ui guanyu jiangling pixel siege_ui drill skirmish_ui; do
         suite "$t"
     done
 fi

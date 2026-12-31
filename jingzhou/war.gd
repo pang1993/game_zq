@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Dominion=preload("res://jingzhou/dominion.gd")
+const Legends=Dominion.COURT
 const Province=preload("res://jingzhou/province.gd")
 const House=preload("res://jingzhou/house.gd")
 const Operations=preload("res://jingzhou/operations.gd")
@@ -29,8 +31,8 @@ const SEAL=Realms.SEAL
 const COLOR=Realms.COLOR
 const People=preload("res://jingzhou/personnel.gd")
 const HERO=People.HERO
-const SLOT="user://tianxia_026.dat"
-const SAVE_VERSION=17
+const SLOT="user://tianxia_030.dat"
+const SAVE_VERSION=18
 const DAY=240
 const TICK=0.15
 const RECRUIT=50
@@ -65,6 +67,9 @@ func _init(network,side=2,diplomatic=false,naval=false,living=false,n=Realms.BAS
 	for h in range(People.RETAINERS,count_heroes):
 		s.station.append(People.FREE)
 	Realms.deploy(self)
+	s.court=Dominion.initial(self)
+	if wide and living:
+		for pair in Legends.KIN:Story.change(s,pair[0],pair[1],50)
 	Realms.sample(s)
 	if living:
 		Story.add(self,0,side,scenario.home[side],LORD[side]+"起兵，领有 %d 地。"%s.owners.count(side))
@@ -171,7 +176,7 @@ func computer_staff(side):
 			continue
 		var city=s.cities[i]
 		if s.tick>=DAY*2:
-			if s.operations and not candidates(i) and s.money[i]>=175:House.search(self,i,side)
+			if (wide or s.operations) and not candidates(i) and s.money[i]>=175:House.search(self,i,side)
 			for h in candidates(i):
 				if s.money[i]>=HERO[h].fee+60 and hire(i,h,side):
 					break
@@ -262,10 +267,14 @@ func income(i):
 	tax+=local.get("tax",0)
 	var bonus=People.effects(governor(i))
 	var growth=Careers.yield_bonus(self,governor(i))
-	return [food+bonus.grain+growth[0]+Economy.bonus(s,i,1),Economy.taxes(tax+Economy.bonus(s,i,2),s.economy[i].trust)+bonus.money+growth[1]]
+	var output=[food+bonus.grain+growth[0]+Economy.bonus(s,i,1),Economy.taxes(tax+Economy.bonus(s,i,2),s.economy[i].trust)+bonus.money+growth[1]]
+	return Dominion.adjust(self,i,output[0],output[1]) if wide else output
 
 func levy(i):
 	var terms=base_levy(i)
+	if terms and wide:
+		var n=Dominion.state(self,s.owners[i])
+		terms[0]+=10*(n.tech[1]+int(n.policy==2))
 	if terms and s.province[i].bins[1]:terms[1]-=12
 	return terms
 
@@ -316,7 +325,7 @@ func supply(path,men,urgent=false):
 		cost-=cost*building_bonus(path[0],Works.SPECIAL)/100
 	if s.operations and s.owners[path[0]]==s.player:
 		cost=roundi(cost*[.8,1.,1.15][s.campaign.level])
-	return cost
+	return Dominion.ration_cost(self,path,cost) if wide and path else cost
 
 func capacity(at):
 	return maxi(0,int((s.men[at]-10)/10)*10)
@@ -395,7 +404,8 @@ func attack(h,men):
 
 func readiness(h):
 	var march=10 if h>=0 and s.station[h]>=0 else 0
-	return (1.0-Campaign.penalty(self,h,march)/100.0)*Careers.fitness(self,h)
+	var command=1.05 if wide and s.factions[h]>=0 and Dominion.staffed(self,s.factions[h],1) else 1.
+	return (1.0-Campaign.penalty(self,h,march)/100.0)*Careers.fitness(self,h)*command
 
 func stronger_guard(h,current):
 	if h<0:
@@ -425,6 +435,7 @@ func defense_for(at,men,guard,extra_wall=0,hungry=null):
 	var bonus=Careers.stat(self,guard,"guard")*.001 if guard>=0 else 0.
 	if guard>=0:bonus=(1.+bonus)*Careers.fitness(self,guard)-1.
 	var wall=building_bonus(at,Works.WALL)+extra_wall*catalog(at)[Works.WALL].gain
+	if wide:wall+=Dominion.strength(self,at)
 	wall+=scenario.bonuses.get(at,{}).get("wall",0)
 	if SITES[at][1]==Region.PASS:wall+=Economy.bonus(s,at,3)
 	var readiness=Rations.DEFENSE_FACTOR if hungry else 1.0
@@ -483,6 +494,7 @@ func dispatch(side,a,b,h,men,cargo=0,urgent=false,units=[]):
 		Careers.note(self,id,SITES[a][0]+"出发，赴"+SITES[b][0])
 		s.campaign.fatigue[id]=mini(100,s.campaign.fatigue[id]+march_fatigue(id,urgent,mounted))
 	s.campaign.orders[side]+=1
+	if wide and s.owners[b]!=side:Dominion.state(self,side).mandate.last=s.tick
 	s.campaign.rest[a]=0
 	s.armies.append({"id":s.serial,"side":side,"path":path,"leg":0,"elapsed":0,
 		"hero":h,"men":men,"cargo":cargo,"urgent":urgent})
@@ -825,15 +837,18 @@ func daily():
 	for i in s.cities:
 		s.cities[i].appointed=false
 	Province.harvest(self)
+	var network={}
+	if wide:
+		for a in s.realms.size():network.merge(Dominion.lines(self,a))
 	for i in count_sites:
-		settle_local(i)
+		settle_local(i,wide and i not in network)
 		Province.computer(self,i)
 
-func settle_local(i):
+func settle_local(i,cut=false):
 	var yields=income(i)
-	Rations.settle(self,i,yields[0])
+	Rations.settle(self,i,yields[0],cut)
 	s.money[i]+=yields[1]
-	return Economy.settle(self,i,yields)
+	return Economy.settle(self,i,yields,cut)
 
 # Project the selected holding only. Freeze marches, combat and transfers.
 func outlook(i,plan):
@@ -856,7 +871,13 @@ func outlook(i,plan):
 	Economy.configure(trial,i,s.player,plan.mode,plan.budget,plan.cash,plan.stock)
 	var reserve=data.grain[i]-s.grain[i]
 	var receipts=data.money[i]-s.money[i]
-	var result=trial.settle_local(i)
+	if wide:Dominion.maintain(trial)
+	var result=trial.settle_local(i,Rations.isolated(trial,i))
+	if wide:
+		Dominion.settle(trial,i,i in Dominion.lines(trial,s.player))
+		result.money=data.money[i]
+		result.grain=data.grain[i]
+		result.trust=data.economy[i].trust
 	result.extra_food=reserve
 	result.extra_money=receipts
 	return result
@@ -876,7 +897,8 @@ func computer(side):
 		return false
 	var reinforced=Strategy.regional(self,side)
 	if not reinforced:reinforced=Strategy.redeploy(self,side)
-	if Harbour.computer(self,side):
+	var offensive=not wide or Dominion.Plans.can_attack(self,side)
+	if offensive and Harbour.computer(self,side):
 		return false
 	var best={}
 	var score=-INF
@@ -909,6 +931,7 @@ func computer(side):
 			if j in [GatePlan.SITE,Harbour.SITE] and s.owners[j]==side and exposed(side,j):
 				# Use the timed relief checks for threatened gates and ports.
 				continue
+			if not offensive and s.owners[j]!=side:continue
 			if j==GatePlan.SITE and s.owners[j]!=side:
 				var plan=gate_plan.assault(self,side,i,h)
 				if plan and plan.score>score:
@@ -929,6 +952,7 @@ func computer(side):
 						continue
 				if value<0:
 					continue
+				if wide and not Dominion.Plans.worth(self,side,i,j,count,value):continue
 				value+=120+Strategy.score(self,side,i,j)
 			elif s.men[j]<s.men[i]*0.45 and routes.links[j].any(func(k): return s.owners[k]!=side) and not routes.links[i].any(func(k):return hostile(side,s.owners[k])):
 				value=30
@@ -940,7 +964,7 @@ func computer(side):
 	# An immediate winning offensive takes precedence over reserve movements.
 	if score<120 and s.owners[GatePlan.SITE]==side and gate_plan.relieve(self,side):
 		return false
-	if score<120 and s.tick>=DAY*2 and Strategy.converge(self,side,goal):
+	if offensive and score<120 and s.tick>=DAY*2 and Strategy.converge(self,side,goal):
 		return false
 	if best:
 		if best.kind=="raid":
@@ -955,7 +979,7 @@ func computer(side):
 			elif best.kind=="attack":
 				log_event("%s军进攻南津关，中军将先破门。"%SEAL[side])
 		return false
-	if s.tick>=2*DAY and Strategy.muster(self,side,goal):
+	if offensive and s.tick>=2*DAY and Strategy.muster(self,side,goal):
 		return false
 	# Move a reserve officer to an unattended garrison, including after a
 	# successful attack has left all commanders on the same front.
@@ -983,8 +1007,10 @@ func step():
 	Commerce.advance(self)
 	# Buildings finished at midnight or enemy arrival count immediately.
 	finish_works()
+	if wide and (s.tick%10==0 or s.court.nations.any(func(n):return n.due==s.tick)):Dominion.maintain(self)
 	if s.tick%DAY==0:
 		daily()
+		if wide:Dominion.daily(self)
 		Realms.sample(s)
 		if not s.operations and (s.diplomacy.enabled or s.realms.size()>Realms.BASE):Realms.council(self)
 	Careers.advance(self)
@@ -1084,6 +1110,7 @@ func valid_save(data):
 		return false
 	if data.player not in range(data.realms.size()) or data.outcome not in [-1,0,1] or data.tick<80:
 		return false
+	if not Dominion.valid(self,data):return false
 	if not Story.valid(data,DAY) or not Navy.valid(data,routes) or not Economy.valid(data,DAY) or not Diplomacy.valid(data,DAY):return false
 	if not Commerce.valid(data,routes) or not Province.valid(self,data) or not House.valid(data) or not Operations.valid(data,routes.links):return false
 	if data.events.is_empty() or data.events.any(func(e):return typeof(e)!=TYPE_STRING):

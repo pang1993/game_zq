@@ -185,7 +185,7 @@ static func delegate(w,i):
 		return title+"还缺 %d 粮"%(cost.grain-food)
 	return "已达目标"
 
-static func settle(w,i,yields):
+static func settle(w,i,yields,cut=false):
 	var s=w.s
 	var d=s.economy[i]
 	var shortage=s.unfed[i]>0
@@ -194,7 +194,7 @@ static func settle(w,i,yields):
 	d.trust=recovery(d.trust,shortage)
 	var money=s.money[i]
 	var grain=s.grain[i]
-	var net=yields[0]-Rations.upkeep(s.men[i])
+	var net=yields[0]-Rations.demand(s.men[i],cut)
 	var result=delegate(w,i) if d.mode else "亲理"
 	var line="%d日  人口%+d  税+%d  净粮%+d  %s"%[s.tick/w.DAY+1,delta,yields[1],net,result]
 	if s.money[i]!=money:line+="  −%d钱"%(money-s.money[i])

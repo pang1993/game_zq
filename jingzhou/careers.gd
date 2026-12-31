@@ -66,10 +66,12 @@ static func earn(w,h,xp,merit,text):
 		if w.s.factions[h]==w.s.player:w.log_event("%s升至 %d 级，可在将册中研习。"%[w.HERO[h].name,level(c)])
 
 static func stat(w,h,key):
+	if w.wide and key in ["wit","charm"]:return w.Legends.talent(w,h,key)
 	var c=w.s.careers[h]
 	var index=["force","guard","politics"].find(key)
 	var gain=level(c)-1+c.study[index]*3
 	if index==1 and TALENT[h]==1 and level(c)>1:gain+=4
+	if w.wide:gain+=w.Legends.bonus(w,h,index)
 	return w.HERO[h][key]+gain+w.House.bonus(w.s,h,index)
 
 static func yield_bonus(w,h):
@@ -86,7 +88,11 @@ static func affinity(h,troop):
 	return (4 if APT[h]==troop else 0)+(3 if TALENT[h]==2 and troop==2 else 0)
 
 static func limit(w,h,count=1):
-	return LIMITS[w.s.careers[h].rank]+200*maxi(0,count-1)
+	var cap=LIMITS[w.s.careers[h].rank]+200*maxi(0,count-1)
+	if w.wide:
+		var p=w.s.court.heroes[h]
+		cap+=200*int(p.path[1]==2)+100*int(p.relic==4)
+	return cap
 
 static func local(w,h,side):
 	if h<0 or h>=w.count_heroes or w.pending or w.s.outcome:return false

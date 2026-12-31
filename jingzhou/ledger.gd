@@ -71,6 +71,7 @@ func draw(u):
 	for k in 2:
 		var text=["本军","俘虏营"][k]+"   "+str(roster(w,k==1).size())
 		u.btn(Rect2(361+168*k,88,154,47),text,tab.bind(w,k==1),2 if k==int(captive) else 0)
+	if w.wide and not captive and h>=0:u.btn(Rect2(918,88,186,47),"名将 · 官爵",u.royal.open.bind(u,h),2)
 	if captive or h<0:u.txt(w.date_text(),1113,111,18,C.DIM,2)
 	u.btn(Rect2(1150,88,164,47),"返回   Esc",u.back)
 	u.rule(126,157,1188)

@@ -100,8 +100,9 @@ def release(source, output, target, version):
     (folder / "开始游戏.txt").write_text(
         f"{GAME}   V{version}\n\n完整解压后，打开 {exe.name}。无需安装 Godot。\n"
         "标题页按 O 进入天下初展，可选天下六十四地或荆襄群雄逐鹿，N 入门，S 选战役，1 / 2 / 3 选择荆襄势力，V 试州郡政务，A 进演武。空格暂停或继续，Esc 返回。\n"
+        "天下六十四地开局后按 B 打开朝堂。点州郡委任太守，在国政调整税赋、研究技艺，名将页授官、加点和赐宝。地图左上可轮换州郡和补给图层。\n"
         "地图按 O 查看天下形势，D 议和、签约或通商。城中按 R 寻访，Y 打开将册。陆战按 D 临阵指挥，可部署、单挑、分军。\n"
-        "在大地图右上角打开军帐，可以手动保存进度。\n"
+        "在大地图右上角打开军帐，可以手动保存进度。本版请重新开局，旧版存档保留原处。\n"
         "Linux 需要桌面环境和中文字体。\n", encoding="utf-8-sig")
     if target == "macOS":
         run("codesign", "--verify", "--strict", exe)

@@ -10,6 +10,7 @@ const ZHIJIANG=6
 var region
 var links=[]
 var lengths={}
+var slope={}
 
 static func offline(wide=false):
 	var terrain=preload("res://gorge/region.gd").new(wide)
@@ -41,6 +42,17 @@ func _init(data):
 		connect_sites(key.x,key.y,curve.get_baked_length())
 
 func connect_sites(a,b,km):
+	if region.wide and not afloat(a,b):
+		var climb=0.
+		var curve=curves[Vector2i(a,b)][0]
+		var last=curve.sample_baked(0).y
+		for k in range(1,13):
+			var height=curve.sample_baked(k*km/12.).y
+			climb+=absf(height-last)
+			last=height
+		var penalty=mini(65,roundi(climb*2))+12*int(1 in [scenario.sites[a][1],scenario.sites[b][1]])
+		slope[Vector2i(a,b)]=penalty
+		slope[Vector2i(b,a)]=penalty
 	links[a].append(b)
 	links[b].append(a)
 	lengths[Vector2i(a,b)]=km
@@ -53,7 +65,7 @@ func afloat(a,b):
 func duration(a,b,urgent=false):
 	var key=Vector2i(a,b)
 	var speed=(6.7 if waterways[key] else 5.1) if key in waterways else (3.6 if key in ferries else 4.7)
-	var ticks=13+ceili(10.0*lengths[Vector2i(a,b)]/speed)
+	var ticks=13+slope.get(key,0)+ceili(10.0*lengths[Vector2i(a,b)]/speed)
 	return ceili(ticks*0.75) if urgent else ticks
 
 func cart_ticks(a,b):
@@ -118,7 +130,7 @@ func sample(a,b,ratio):
 
 # Only friendly strongholds or expressly permitted allies allow transit. A hostile site may be the
 # destination, but cannot be bypassed by issuing a longer order.
-func find(a,b,owner,allowed=[]):
+func find(a,b,owner,allowed=[],avoid=null):
 	if a==b or a<0 or b<0 or a>=links.size() or b>=links.size():
 		return []
 	var cost={a:0}
@@ -133,6 +145,7 @@ func find(a,b,owner,allowed=[]):
 				path.push_front(previous[path[0]])
 			return path
 		for n in links[v]:
+			if avoid!=null and avoid.call(v,n):continue
 			if n!=b and owner[n]!=owner[a] and owner[n] not in allowed:
 				continue
 			var next=cost[v]+duration(v,n)

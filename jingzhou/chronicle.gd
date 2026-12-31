@@ -80,6 +80,7 @@ const LIVES=[
 
 static func biography(w,h):
 	if h<LIVES.size():return LIVES[h]
+	if h in w.Legends.LIVES:return w.Legends.LIVES[h]
 	return "善领%s，临阵可用「%s」，治地方长于%s。"%[w.Battle.TROOPS[w.Careers.APT[h]],w.Battle.SKILLS[h][0],w.HERO[h].trait]
 
 static func initial(enabled):
@@ -100,6 +101,9 @@ static func relation(s,a,b):
 	if score<=-30:return "仇敌"
 	if s.story.teachers.get(a)==b:return "恩师"
 	if s.story.teachers.get(b)==a:return "门生"
+	if s.court:
+		if s.court.heroes[a].oath==b:return "结义"
+		if [mini(a,b),maxi(a,b)] in preload("res://jingzhou/legends.gd").KIN:return "亲族"
 	if ROOTS.has(key(a,b)):return ROOTS[key(a,b)][0]
 	return "挚友" if score>=60 else ("同袍" if score>=20 else ("不睦" if score<0 else "相识"))
 
@@ -133,6 +137,10 @@ static func cohesion(s,units):
 
 static func battle(w,b,r):
 	var s=w.s
+	if w.wide:
+		for j in 2:
+			for h in b.teams[j]:
+				if h>=0:w.Legends.record(w,h,("胜于" if j==r.winner else "败于")+w.SITES[b.at][0])
 	if not s.story:return
 	var side=b.sides[r.winner]
 	var lost=b.sides[1-r.winner]
@@ -223,6 +231,11 @@ static func refuge(w,h,avoid):
 	for k in s.station.size():
 		if s.station[k]<0 or s.factions[k]==avoid:continue
 		var value=link(s,h,k)*10+s.economy[s.station[k]].trust
+		if w.wide:
+			var realm=s.factions[k]
+			var n=w.Dominion.state(w,realm)
+			value+=s.owners.count(realm)*2+mini(30,n.silver/15)
+			if w.Dominion.staffed(w,realm,0):value+=w.Careers.stat(w,n.jobs[0],"charm")/3
 		if value>score:
 			score=value
 			best=s.station[k]

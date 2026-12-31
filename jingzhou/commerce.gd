@@ -26,7 +26,9 @@ static func quote(w,i,j):
 	var port=false
 	var blocked=false
 	for k in range(1,path.size()):
-		if not w.routes.afloat(path[k-1],path[k]):continue
+		if not w.routes.afloat(path[k-1],path[k]):
+			if w.wide and (w.Dominion.closed(w,s.owners[path[k-1]],path[k-1]) or w.Dominion.closed(w,s.owners[path[k]],path[k])):blocked=true
+			continue
 		port=true
 		if w.Navy.blocker(w,a,path[k-1],path[k],b)>=0:blocked=true
 	var demand=clampi(6-target.bins[0]-incoming(s,j),-3,6)
@@ -36,7 +38,7 @@ static func quote(w,i,j):
 	var why=""
 	if not path or a==b:why="没有连接两境的道路"
 	elif not allowed(w,a,b):why="须先议和并通商"
-	elif blocked:why="水面遭封锁"
+	elif blocked:why="商路遭封锁"
 	elif not p.bins[0] or p.order<40 or s.unfed[i]:why="缺货、断粮或治安低于 40"
 	elif p.trip or p.sent==s.tick/w.DAY or busy(s,i):why="本地商队已发"
 	elif target.bins[0]+incoming(s,j)>=w.Province.LIMIT:why="目的地满仓"
@@ -117,6 +119,8 @@ static func advance(w):
 		var j=t.path[t.leg+1]
 		if not allowed(w,t.a,t.b) or s.owners[t.path[0]]!=t.a or s.owners[t.path.back()]!=t.b or t.path.slice(t.leg).any(func(at):return s.owners[at] not in [t.a,t.b]):
 			finish(w,t,false,"因禁运或易主中断，退回货款")
+		elif w.wide and not w.routes.afloat(i,j) and (w.Dominion.closed(w,s.owners[i],i) or w.Dominion.closed(w,s.owners[j],j)):
+			finish(w,t,false,"遭关隘封锁，退回货款")
 		elif w.routes.afloat(i,j) and w.Navy.blocker(w,t.a,i,j,t.b)>=0:
 			finish(w,t,false,"遭封锁，退回货款")
 		elif s.tick>=t.due:

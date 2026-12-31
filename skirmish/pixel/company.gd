@@ -45,6 +45,13 @@ func material(kit,faction,leader=false):
 	materials.append(mat)
 	return mat
 
+# The first twenty retain their own sheet slots (0 and 6 use separate art).
+const NAMED=[20,21,22,53,42,58,60,61,62]
+static func captain_row(h):
+	if h>=0 and h<20:return h
+	var at=NAMED.find(h)
+	return 20+at if at>=0 else 29+posmod(h,4)
+
 func mount(general,faction):
 	var sprite=MeshInstance3D.new()
 	sprite.mesh=quad
@@ -53,7 +60,7 @@ func mount(general,faction):
 	if kit==3:
 		var mat=sprite.material_override
 		mat.set_shader_parameter("sheet",Patterns.texture("captains","pixel"))
-		mat.set_shader_parameter("captain",general.officer%20)
+		mat.set_shader_parameter("captain",captain_row(general.officer))
 		mat.set_shader_parameter("scale_px",.0385)
 	sprite.extra_cull_margin=4
 	general.add_child(sprite)

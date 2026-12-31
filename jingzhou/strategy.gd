@@ -21,6 +21,7 @@ static func choose(w,side):
 		if not w.hostile(side,s.owners[j]) or not w.routes.links[j].any(func(i):return s.owners[i]==side):
 			continue
 		var value=-w.defense(j)*0.35+(500 if request==j else 0)
+		if w.wide and w.Dominion.state(w,side).mandate.goal==j:value+=280
 		if not s.operations and (s.realms.size()>w.Realms.BASE or s.diplomacy.pairs.any(func(p):return p.trade or p.access or p.defend)) and s.realms[side].until>s.tick:
 			if s.realms[side].rival==s.owners[j]:value+=115
 			if side==1 and w.SITES[j][1]==w.Region.PORT:value+=70
@@ -76,6 +77,7 @@ static func prepare(w,side):
 static func score(w,side,from,to):
 	var c=w.s.campaign
 	var value=55 if c.focus[side]==to else 0
+	if w.wide and w.Dominion.state(w,side).mandate.goal==to:value+=175
 	if w.s.operations and not w.s.operations.result and to in w.Operations.goals(w.s,side):value+=200
 	if w.Diplomacy.objective(w,side)==to:value+=350
 	if c.last[to]>0 and w.s.tick-c.last[to]<=w.DAY*2:
@@ -156,7 +158,8 @@ static func formation(w,origin,h,men):
 	var flank=men*3/100*10
 	var team=[w.Corps.unit(h,men-flank,w.Careers.APT[h]),w.Corps.unit(deputy,flank,w.Careers.APT[deputy])]
 	if free and men>=150:
-		free.sort_custom(func(a,b):return w.Careers.stat(w,a,"politics")>w.Careers.stat(w,b,"politics"))
+		var key="wit" if w.wide else "politics"
+		free.sort_custom(func(a,b):return w.Careers.stat(w,a,key)>w.Careers.stat(w,b,key))
 		team[0].men-=flank
 		team.append(w.Corps.unit(free[0],flank,w.Careers.APT[free[0]]))
 	return team
